@@ -2,11 +2,13 @@
 // su ventana es un guion de su propio sitio (flotante.js) que dibuja el botón con su personaje y abre su chat en un iframe
 // de SU origen: la sesión y los permisos son de Sofía. Planta no le pasa datos, llaves ni la sesión de nadie.
 //
-// VITE_SOFIA_FLOTANTE_URL (pública, se fija al construir; va en las variables de Vercel): la dirección de Sofía, https://…
-// sin «/flotante.js». VACÍA (por omisión) = Planta queda idéntica a hoy: ni etiqueta, ni petición nueva, ni nada guardado.
-// Este repositorio es PÚBLICO: el valor nunca se escribe aquí (ni en .env.example, ni en pruebas).
+// VITE_SOFIA_FLOTANTE_URL (pública, se fija al construir): la dirección de Sofía, https://… sin «/flotante.js». Desde el
+// 3-dic-2026, sin la variable vale SOFIA_OMISION, el dominio oficial https://sofia.3gvelarias.com (el dueño autorizó los
+// dominios *.3gvelarias.com en este repositorio PÚBLICO; nunca IP ni direcciones internas). Para quitar a Sofía de
+// Planta: VITE_SOFIA_FLOTANTE_URL=apagado (o cualquier valor que no sea https) = ni etiqueta, ni petición nueva, ni nada
+// guardado.
 //
-// Con la variable puesta, el guion de Sofía se pide SOLO en los aparatos de Isa y solo en las pantallas internas (con
+// Con una dirección válida, el guion de Sofía se pide SOLO en los aparatos de Isa y solo en las pantallas internas (con
 // sesión, dentro del armazón): nunca en TV, terminal, anuncios, calendario público, Entrar ni el regreso de Cuentas 3G.
 //   - El aparato se marca una vez abriendo cualquier página con #sofia o ?sofia=1 (queda «sofia3g.visible=1» en el
 //     localStorage de Planta, la misma marca que usa flotante.js). #sofia-no o ?sofia=0 la quitan.
@@ -17,6 +19,8 @@
 // Aquí solo hay funciones puras (se prueban en Node, test/sofiaFlotante.test.mjs); quien lee la variable y monta es
 // SofiaFlotante.jsx.
 
+/** La dirección oficial de Sofía (dominio autorizado; no es secreto). */
+export const SOFIA_OMISION = 'https://sofia.3gvelarias.com';
 export const CLAVE_VISIBLE = 'sofia3g.visible';
 export const ID_GUION = 'sofia3g-guion';
 // Además de las rutas que flotante.js ya nunca usa (/tv, /terminal, /anuncios, …-tv), las públicas propias de Planta y
