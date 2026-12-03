@@ -1,0 +1,32 @@
+/* Rediseño 2 · Inicio por perfil (vista única de Planta, 28-nov-2026). TODO bajo :root[data-diseno="3g"]; clases propias
+   r2i-*; solo tokens del paquete (--g3-*) y del rediseño (--r2-*). Sin tarjetas dentro de tarjetas: cada área es una
+   sección con su lista de renglones (FilaLista), en columnas cuando hay ancho. */
+
+/* Áreas: una columna en celular; dos o tres en escritorio, cada una con su lista */
+:root[data-diseno="3g"] .r2i-areas {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0 32px; align-items: start;
+}
+:root[data-diseno="3g"] .r2i-area { min-width: 0; }
+:root[data-diseno="3g"] .r2i-icono { color: var(--g3-tinta-2); }
+
+/* Números de cada pantalla, a la derecha del renglón */
+:root[data-diseno="3g"] .r2i-cifras { display: grid; justify-items: end; gap: 2px; }
+:root[data-diseno="3g"] .r2i-cifra { font: var(--r2-t-secundario); white-space: nowrap; font-variant-numeric: tabular-nums; }
+:root[data-diseno="3g"] .r2i-cifra:not([class*="r2-tono--"]) { color: var(--g3-tinta-2); }
+:root[data-diseno="3g"] .r2i-cifra b { font-weight: 600; }
+:root[data-diseno="3g"] .r2i-cifra:not([class*="r2-tono--"]) b { color: var(--g3-tinta); }
+
+/* Lo que te espera: la tira va pegada al encabezado */
+:root[data-diseno="3g"] .r2i-urgentes { margin-top: 8px; }
+
+/* Error al leer los números: la nota y «Reintentar» en una fila */
+:root[data-diseno="3g"] .r2i-nota-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; }
+
+/* Avisos de Planta (solo administración) */
+:root[data-diseno="3g"] .r2i-avisos { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g3-linea); }
+:root[data-diseno="3g"] .r2i-aviso {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--g3-linea);
+  font: var(--r2-t-dato); color: var(--g3-tinta); overflow-wrap: anywhere;
+}
+:root[data-diseno="3g"] .r2i-aviso b { font-weight: 600; font-variant-numeric: tabular-nums; }
+:root[data-diseno="3g"] .r2i-aviso-icono { flex: none; margin-top: 2px; }

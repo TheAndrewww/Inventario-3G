@@ -20,6 +20,11 @@ import {
   claveOcultosG3, claveOrdenG3, guardarSubOrdenG3, EVENTO_SUBORDEN_G3, heredarAjustesDelMenu, EVENTO_PANEL_CALIDAD,
 } from './menuR2';
 import { usePanelCalidad } from '../../calidad/usePanelCalidad';
+// 28-nov · Vista única: con PLANTA_VISTA_UNICA encendida para el rol, «Inicio» va primero en el riel y el logo lleva ahí.
+// Apagada (o mientras se pregunta), el riel y el logo son los de siempre.
+import { House } from 'lucide-react';
+import { useVistaUnica } from '../../inicio/useVistaUnica';
+import { grupoInicioRiel, RUTA_INICIO } from '../../inicio/vistaUnica';
 import { MENU_GRUPOS } from '../../../components/layout/Sidebar';
 import { clases } from '../formato';
 
@@ -52,6 +57,7 @@ export default function Armazon() {
   }, []);
   // Pregunta una vez si el panel de calidad está encendido (solo administración y almacén; apagado no cambia nada)
   usePanelCalidad();
+  const vistaUnica = useVistaUnica();
   useEffect(() => { setAbierto(false); }, [pathname]);
 
   // Las vistas nuevas (<Pagina>) se registran aquí
@@ -62,12 +68,15 @@ export default function Armazon() {
   }, []);
   const contexto = useMemo(() => ({ usuario: user, registrarPagina }), [user, registrarPagina]);
 
-  const grupos = useMemo(() => rielR2(user?.rol, user?.id, ocultos).map((g) => {
-    const pos = (it) => { const i = orden.indexOf(it.clave); return i === -1 ? 999 : i; };
-    return { ...g, items: [...g.items].sort((a, b) => pos(a) - pos(b) || g.items.indexOf(a) - g.items.indexOf(b)) };
-  }), [user?.rol, user?.id, ocultos, orden, versionSub]); // eslint-disable-line react-hooks/exhaustive-deps
+  const grupos = useMemo(() => {
+    const riel = rielR2(user?.rol, user?.id, ocultos).map((g) => {
+      const pos = (it) => { const i = orden.indexOf(it.clave); return i === -1 ? 999 : i; };
+      return { ...g, items: [...g.items].sort((a, b) => pos(a) - pos(b) || g.items.indexOf(a) - g.items.indexOf(b)) };
+    });
+    return vistaUnica.activo ? [grupoInicioRiel(House, ocultos), ...riel] : riel;
+  }, [user?.rol, user?.id, ocultos, orden, versionSub, vistaUnica.activo]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const inicio = inicioDeRol(user?.rol);
+  const inicio = vistaUnica.activo ? RUTA_INICIO : inicioDeRol(user?.rol);
   const area = areaDeRuta(grupos, pathname);
   const tituloPagina = paginas.length ? paginas[paginas.length - 1].titulo : null;
   const titulo = tituloPagina || tituloDeRutaR2(pathname);

@@ -5,6 +5,8 @@ import { rutaInicialPorRol } from '../components/layout/Sidebar';
 import toast from 'react-hot-toast';
 import { modoCuentas3g, irACuentas3g, estadoServidorCuentas3g } from '../services/cuentas3g';
 import VistaEntrar from '../rediseno2/gestion/VistaEntrar';
+// 28-nov · Vista única: Inicio solo si el servidor ya dijo que es la entrada de esta persona; si no, la de siempre
+import { rutaDeEntrada, almacenDelNavegador } from '../rediseno2/inicio/vistaUnica';
 
 // Entrar con tu cuenta 3G (E1 · PLA-24). VITE_CUENTAS3G_MODO apagado = esta pantalla exactamente como siempre, sin
 // ninguna petición nueva. «ambos» (por omisión desde el 3-dic-2026): el botón arriba y el acceso de siempre abajo, pero
@@ -64,7 +66,7 @@ const LoginPage = () => {
       const from = location.state?.from;
       const destino = from?.pathname && from.pathname !== '/login' && from.pathname !== '/'
         ? `${from.pathname}${from.search || ''}`
-        : rutaInicialPorRol(user?.rol);
+        : rutaDeEntrada({ rol: user?.rol, userId: user?.id, almacen: almacenDelNavegador(), rutaDeSiempre: rutaInicialPorRol });
       navigate(destino, { replace: true });
     }
   }, [isAuthenticated, navigate, user, location.state]);
