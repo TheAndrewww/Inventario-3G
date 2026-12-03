@@ -10,6 +10,11 @@
  *   PLANTA_VISTA_UNICA_ARRANQUE  1 (pide la anterior para ese rol): al entrar a Planta se abre Inicio en vez de la pantalla
  *                                de siempre. Apagada, Inicio solo es una entrada más del menú.
  *
+ * Ajuste (no es bandera; solo cuenta con la vista encendida):
+ *   PLANTA_VISTA_UNICA_RECHAZOS_DIAS  cuántos días atrás cuenta almacén «Tus cambios rechazados» (por omisión 7; 0 = no
+ *                                     sale ese número). Un rechazo no cambia de estado ni se marca como visto, así que sin
+ *                                     ventana el número nunca bajaría.
+ *
  * Los números salen de las MISMAS funciones que usan las pantallas (los controladores de siempre, llamados por dentro con
  * la sesión de quien pide; ver `deControlador`), así que cuentan lo mismo que la pantalla a la que llevan y respetan sus
  * reglas por rol. Cada número se calcula solo para los roles que ven esa pantalla en el menú (ALL_MENU_ITEMS de
@@ -48,6 +53,15 @@ export const vistaUnicaPara = (rol, env = process.env) => {
     return a.todos || a.roles.has(normalizarRol(rol));
 };
 
+/** Días que cuenta «Tus cambios rechazados» (PLANTA_VISTA_UNICA_RECHAZOS_DIAS). Vacía o inválida = 7; 0 = no sale. */
+export const DIAS_RECHAZOS_POR_OMISION = 7;
+export const diasRechazos = (env = process.env) => {
+    const v = String(env.PLANTA_VISTA_UNICA_RECHAZOS_DIAS ?? '').trim();
+    if (v === '') return DIAS_RECHAZOS_POR_OMISION;
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 ? n : DIAS_RECHAZOS_POR_OMISION;
+};
+
 const arranquePuesto = (env) => SI.has(String(env.PLANTA_VISTA_UNICA_ARRANQUE ?? '').trim().toLowerCase());
 
 /** ¿Inicio es la pantalla de entrada de este rol? Solo si la vista está encendida para él. */
@@ -62,7 +76,7 @@ export const arranqueEncendido = (env = process.env) => vistaUnicaEncendida(env)
 // mismos roles que ven esa pantalla en el menú), de qué fuente sale y cómo se lee de ella. Tres textos: `texto` (completo,
 // al pasar el cursor), `etiqueta` (se entiende sola: la tira «Lo que te espera») y `corto` (junto al nombre de su pantalla).
 // `tono` solo marca alarma cuando el número es mayor que cero (mal = urgente, aviso = pendiente). Los textos y el tono pueden
-// depender del rol.
+// depender del rol y de los ajustes (`(rol, { dias })`); `activa(ajustes)`, si está, decide si el número sale.
 const COMPRAS = ['administrador', 'diseñador', 'compras'];
 const PRODUCCION = ['administrador', 'diseñador', 'almacen'];
 const ALMACEN = ['administrador', 'almacen'];
@@ -100,7 +114,8 @@ export const CIFRAS = [
         leer: (d) => d?.pendientes
     },
     {
-        // Mismo contador del menú de siempre: administración cuenta todas; compras, solo las reactivaciones; almacén, las suyas
+        // El contador de siempre (GET /api/solicitudes-cambio/contador; hoy ninguna pantalla lo pinta): administración cuenta
+        // todas las pendientes; compras, solo las reactivaciones; almacén, las suyas
         id: 'cambios_pendientes', ruta: '/solicitudes-cambio', roles: ['administrador', 'almacen', 'compras'], fuente: 'cambios',
         texto: (rol) => (rol === 'almacen' ? 'Tus cambios en espera de autorización' : 'Cambios por autorizar'),
         etiqueta: (rol) => (rol === 'almacen' ? 'cambios en espera' : 'cambios por autorizar'),
@@ -109,9 +124,14 @@ export const CIFRAS = [
         leer: (d) => d?.pendientes
     },
     {
-        id: 'cambios_rechazados', ruta: '/solicitudes-cambio', roles: ['almacen'], fuente: 'cambios',
-        texto: 'Tus cambios rechazados (por corregir)', etiqueta: 'cambios rechazados', corto: 'rechazados', tono: 'mal',
-        leer: (d) => d?.rechazadas
+        // Solo los rechazos RECIENTES de quien pide (PLANTA_VISTA_UNICA_RECHAZOS_DIAS). No sale de `rechazadas` del contador
+        // de siempre: ese cuenta todos los rechazos de la historia, y como un rechazo nunca cambia de estado ni se marca como
+        // visto, el número jamás bajaría. Se corrige pidiendo el cambio otra vez; el rechazado se queda como está.
+        id: 'cambios_rechazados', ruta: '/solicitudes-cambio', roles: ['almacen'], fuente: 'rechazosRecientes',
+        activa: ({ dias }) => dias > 0,
+        texto: (rol, { dias }) => `Tus cambios rechazados ${enLosUltimos(dias)} (revisa el motivo y vuelve a pedirlos)`,
+        etiqueta: 'cambios rechazados', corto: (rol, { dias }) => `rechazados ${enLosUltimos(dias)}`, tono: 'aviso',
+        leer: (n) => n
     },
     {
         id: 'obras_urgentes', ruta: '/produccion', roles: PRODUCCION, fuente: 'produccion',
@@ -141,13 +161,22 @@ export const CIFRAS = [
     }
 ];
 
-const valorDe = (campo, rol) => (typeof campo === 'function' ? campo(rol) : campo);
+function enLosUltimos(dias) {
+    return dias === 1 ? 'en el último día' : `en los últimos ${dias} días`;
+}
+
+const valorDe = (campo, rol, ajustes) => (typeof campo === 'function' ? campo(rol, ajustes) : campo);
 
 /** Los números que le tocan a un rol (sin calcular): [{ id, ruta, texto, etiqueta, corto, tono, fuente, leer }]. */
-export const cifrasDelRol = (rol) => {
+export const cifrasDelRol = (rol, env = process.env) => {
     const r = normalizarRol(rol);
-    return CIFRAS.filter((c) => c.roles.includes(r))
-        .map((c) => ({ ...c, texto: valorDe(c.texto, r), etiqueta: valorDe(c.etiqueta, r), corto: valorDe(c.corto, r), tono: valorDe(c.tono, r) }));
+    const ajustes = { dias: diasRechazos(env) };
+    return CIFRAS.filter((c) => c.roles.includes(r) && (!c.activa || c.activa(ajustes)))
+        .map((c) => ({
+            ...c,
+            texto: valorDe(c.texto, r, ajustes), etiqueta: valorDe(c.etiqueta, r, ajustes),
+            corto: valorDe(c.corto, r, ajustes), tono: valorDe(c.tono, r, ajustes)
+        }));
 };
 
 // ---------- Fuentes ----------
@@ -180,7 +209,23 @@ export const deControlador = (controlador, usuario, { query = {}, params = {} } 
         .catch((e) => { if (!listo) { listo = true; reject(e); } });
 });
 
-/** Las fuentes de verdad (cada una se pide una sola vez por resumen). Las pruebas pasan unas en memoria. */
+/**
+ * Filtro de «Tus cambios rechazados»: los de quien pide, rechazados (fecha_resolucion) en los últimos `dias` días. Un
+ * rechazo viejo sin fecha de resolución no cuenta. Sin usuario no hay filtro: se rechaza y el número sale vacío.
+ */
+export const filtroRechazosRecientes = (usuario, dias, ahora = new Date()) => {
+    if (usuario?.id == null) throw new Error('sin usuario');
+    return {
+        solicitante_id: usuario.id,
+        estado: 'rechazada',
+        fecha_resolucion: { [Op.gte]: new Date(ahora.getTime() - dias * 24 * 60 * 60 * 1000) }
+    };
+};
+
+/**
+ * Las fuentes de verdad (cada una se pide una sola vez por resumen), llamadas como fuente(usuario, { env, ahora }). Las
+ * pruebas pasan unas en memoria.
+ */
 export const fuentesPorOmision = {
     // GET /api/ordenes-compra/estadisticas (la tira de Órdenes de compra)
     compras: async (usuario) => deControlador((await import('../controllers/ordenesCompra.controller.js')).obtenerEstadisticas, usuario),
@@ -195,8 +240,14 @@ export const fuentesPorOmision = {
     tickets: async (usuario) => deControlador((await import('../controllers/pedidos.controller.js')).listarPedidosPendientes, usuario),
     // GET /api/pedidos-encargados/contador
     encargados: async (usuario) => deControlador((await import('../controllers/pedidosEncargados.controller.js')).contarPedidosEncargados, usuario),
-    // GET /api/solicitudes-cambio/contador (el número del menú)
+    // GET /api/solicitudes-cambio/contador (sus pendientes)
     cambios: async (usuario) => deControlador((await import('../controllers/solicitudesCambio.controller.js')).contarPendientes, usuario),
+    // Los rechazos recientes de quien pide (la pestaña «Rechazados» de Cambios por autorizar enseña todos, sin ventana)
+    rechazosRecientes: async (usuario, { env = process.env, ahora = new Date() } = {}) => {
+        const where = filtroRechazosRecientes(usuario, diasRechazos(env), ahora);
+        const { SolicitudCambio } = await import('../models/index.js');
+        return SolicitudCambio.count({ where });
+    },
     // GET /api/produccion/estadisticas
     produccion: async (usuario) => deControlador((await import('../controllers/produccion.controller.js')).obtenerEstadisticas, usuario),
     // GET /api/seguimiento/pendientes (solo administración)
@@ -216,11 +267,11 @@ const numeroONulo = (v) => {
  */
 export const armarResumen = async ({ usuario, fuentes = fuentesPorOmision, env = process.env, ahora = new Date() } = {}) => {
     const rol = normalizarRol(usuario?.rol);
-    const lista = cifrasDelRol(rol);
+    const lista = cifrasDelRol(rol, env);
     const nombres = [...new Set(lista.map((c) => c.fuente))];
     const resultados = await Promise.allSettled(nombres.map((n) => {
         const fuente = fuentes[n];
-        return fuente ? fuente(usuario) : Promise.reject(new Error(`sin fuente ${n}`));
+        return fuente ? Promise.resolve().then(() => fuente(usuario, { env, ahora })) : Promise.reject(new Error(`sin fuente ${n}`));
     }));
     const datos = Object.fromEntries(nombres.map((n, i) => [n, resultados[i]]));
     for (const [n, r] of Object.entries(datos)) {
@@ -248,4 +299,4 @@ export const armarResumen = async ({ usuario, fuentes = fuentesPorOmision, env =
     };
 };
 
-export default { alcanceVistaUnica, vistaUnicaEncendida, vistaUnicaPara, arranqueEnInicio, cifrasDelRol, armarResumen };
+export default { alcanceVistaUnica, vistaUnicaEncendida, vistaUnicaPara, arranqueEnInicio, diasRechazos, cifrasDelRol, armarResumen };

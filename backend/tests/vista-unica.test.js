@@ -43,7 +43,9 @@ const fuentesDePrueba = (cambios = {}) => {
             stockBajo: f('stockBajo', { resumen: { total: 12, agotados: 3 } }),
             tickets: f('tickets', { pedidos: [], total: 6 }),
             encargados: f('encargados', { pendientes: 1 }),
-            cambios: f('cambios', (u) => (u.rol === 'almacen' ? { pendientes: 2, rechazadas: 1 } : { pendientes: 9, rechazadas: 0 })),
+            // `rechazadas` del contador de siempre cuenta TODA la historia: Inicio ya no lo lee (ver rechazosRecientes)
+            cambios: f('cambios', (u) => (u.rol === 'almacen' ? { pendientes: 2, rechazadas: 40 } : { pendientes: 9, rechazadas: 0 })),
+            rechazosRecientes: f('rechazosRecientes', 1),
             produccion: f('produccion', { porEtapa: { diseno: 3, produccion: 8 }, urgentes: 2, total: 20 }),
             planta: f('planta', { pedidos: { vencidos: 1 }, tickets: { sinSubir: 0 }, calendario: { celdasNoEntendidas: 4 }, avisos: ['La lista de celdas del calendario no es de hoy'] }),
             ...cambios
@@ -152,12 +154,92 @@ test('resumen de almacén: tickets, pedidos de encargados, recepción, producci�
     assert.deepEqual(Object.fromEntries(d.cifras.map((c) => [c.id, c.valor])), {
         ordenes_por_recibir: 5, tickets_por_surtir: 6, pedidos_encargados: 1, cambios_pendientes: 2, cambios_rechazados: 1,
         obras_urgentes: 2, obras_en_produccion: 8
-    });
+    }, 'cambios_rechazados sale de los rechazos recientes (1), no de los 40 de toda la historia');
     const cambios = d.cifras.find((c) => c.id === 'cambios_pendientes');
     assert.equal(cambios.texto, 'Tus cambios en espera de autorización');
     assert.equal(cambios.etiqueta, 'cambios en espera');
     assert.equal(cambios.tono, null);
+    const rechazados = d.cifras.find((c) => c.id === 'cambios_rechazados');
+    assert.equal(rechazados.texto, 'Tus cambios rechazados en los últimos 7 días (revisa el motivo y vuelve a pedirlos)');
+    assert.equal(rechazados.corto, 'rechazados en los últimos 7 días');
+    assert.equal(rechazados.tono, 'aviso', 'un rechazo reciente es pendiente, no urgencia: no va antes que las obras urgentes');
     assert.ok(!d.cifras.some((c) => c.id === 'stock_bajo'), 'stock bajo es solo de administración, como su pantalla');
+});
+
+// ---------- «Tus cambios rechazados» (revisión: no debe quedarse fijo para siempre) ----------
+
+test('PLANTA_VISTA_UNICA_RECHAZOS_DIAS: 7 por omisión, 0 quita el número, lo inválido regresa a 7', () => {
+    assert.equal(V.diasRechazos({}), 7);
+    assert.equal(V.diasRechazos({ PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '  ' }), 7);
+    assert.equal(V.diasRechazos({ PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '0' }), 0);
+    assert.equal(V.diasRechazos({ PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '14' }), 14);
+    for (const v of ['-3', '1.5', 'siete', 'NaN']) assert.equal(V.diasRechazos({ PLANTA_VISTA_UNICA_RECHAZOS_DIAS: v }), 7, v);
+    assert.ok(V.cifrasDelRol('almacen', {}).some((c) => c.id === 'cambios_rechazados'));
+    assert.ok(!V.cifrasDelRol('almacen', { PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '0' }).some((c) => c.id === 'cambios_rechazados'));
+    assert.equal(V.cifrasDelRol('almacen', { PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '1' }).find((c) => c.id === 'cambios_rechazados').corto,
+        'rechazados en el último día');
+});
+
+test('con PLANTA_VISTA_UNICA_RECHAZOS_DIAS=0 el número no sale ni se consulta; la fuente recibe env y ahora', async () => {
+    const ahora = new Date('2026-12-03T12:00:00Z');
+    const vistos = [];
+    const fuentes = { ...fuentesDePrueba().fuentes, rechazosRecientes: async (u, op) => { vistos.push(op); return 2; } };
+    const apagado = await V.armarResumen({ usuario: { id: 7, rol: 'almacen' }, fuentes, env: { PLANTA_VISTA_UNICA: '1', PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '0' }, ahora });
+    assert.ok(!apagado.cifras.some((c) => c.id === 'cambios_rechazados'));
+    assert.deepEqual(vistos, [], 'sin número no se cuenta nada');
+    const env = { PLANTA_VISTA_UNICA: '1', PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '3' };
+    const d = await V.armarResumen({ usuario: { id: 7, rol: 'almacen' }, fuentes, env, ahora });
+    assert.equal(d.cifras.find((c) => c.id === 'cambios_rechazados').valor, 2);
+    assert.equal(vistos.length, 1);
+    assert.equal(vistos[0].env, env);
+    assert.equal(vistos[0].ahora, ahora);
+});
+
+test('rechazos recientes con el modelo real: solo los míos, rechazados dentro de la ventana; los viejos ya no cuentan', async () => {
+    const { Op } = await import('sequelize');
+    const Modelo = (await import('../src/models/SolicitudCambio.js')).default;
+    const ahora = new Date('2026-12-03T12:00:00Z');
+    const haceDias = (d) => new Date(ahora.getTime() - d * 24 * 60 * 60 * 1000);
+    // El escenario de la revisión: tres rechazos de hace meses, más otros casos que no deben contar
+    const filas = [
+        { solicitante_id: 7, estado: 'rechazada', fecha_resolucion: haceDias(95) },
+        { solicitante_id: 7, estado: 'rechazada', fecha_resolucion: haceDias(120) },
+        { solicitante_id: 7, estado: 'rechazada', fecha_resolucion: haceDias(150) },
+        { solicitante_id: 7, estado: 'rechazada', fecha_resolucion: null },
+        { solicitante_id: 8, estado: 'rechazada', fecha_resolucion: haceDias(1) },
+        { solicitante_id: 7, estado: 'pendiente', fecha_resolucion: null },
+        { solicitante_id: 7, estado: 'aprobada', fecha_resolucion: haceDias(1) }
+    ];
+    const original = Modelo.count;
+    const consultas = [];
+    Modelo.count = async ({ where }) => {
+        consultas.push(where);
+        const desde = where.fecha_resolucion[Op.gte];
+        return filas.filter((f) => f.solicitante_id === where.solicitante_id && f.estado === where.estado
+            && f.fecha_resolucion != null && f.fecha_resolucion >= desde).length;
+    };
+    try {
+        const contar = (env) => V.fuentesPorOmision.rechazosRecientes({ id: 7, rol: 'almacen' }, { env, ahora });
+        assert.equal(await contar({}), 0, 'los rechazos de hace meses ya no se quedan para siempre');
+        assert.equal(consultas[0].fecha_resolucion[Op.gte].toISOString(), haceDias(7).toISOString());
+
+        filas.push({ solicitante_id: 7, estado: 'rechazada', fecha_resolucion: haceDias(2) });
+        assert.equal(await contar({}), 1, 'un rechazo de hace 2 días sí cuenta');
+        assert.equal(await contar({ PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '1' }), 0, 'con 1 día, el de hace 2 ya no');
+        assert.equal(await contar({ PLANTA_VISTA_UNICA_RECHAZOS_DIAS: '100' }), 2);
+
+        // De punta a punta: el número de Inicio sale 0 con los rechazos viejos, así que no entra a «Lo que te espera»
+        filas.pop();
+        const d = await V.armarResumen({
+            usuario: { id: 7, rol: 'almacen' }, env: { PLANTA_VISTA_UNICA: '1' }, ahora,
+            fuentes: { ...fuentesDePrueba().fuentes, rechazosRecientes: V.fuentesPorOmision.rechazosRecientes }
+        });
+        assert.equal(d.cifras.find((c) => c.id === 'cambios_rechazados').valor, 0);
+    } finally {
+        Modelo.count = original;
+    }
+    assert.throws(() => V.filtroRechazosRecientes({ rol: 'almacen' }, 7, ahora), /sin usuario/);
+    await assert.rejects(V.fuentesPorOmision.rechazosRecientes({ rol: 'almacen' }, { env: {}, ahora }), /sin usuario/);
 });
 
 test('resumen de administración: todo, con los avisos del seguimiento de Planta', async () => {
@@ -270,7 +352,8 @@ test('las fuentes de siempre existen: cada controlador exporta lo que Inicio lla
         ['../src/controllers/solicitudesCambio.controller.js', 'contarPendientes'],
         ['../src/controllers/produccion.controller.js', 'obtenerEstadisticas'],
         ['../src/services/seguimientoPlanta.service.js', 'pendientesDePlanta'],
-        ['../src/models/index.js', 'OrdenCompra']
+        ['../src/models/index.js', 'OrdenCompra'],
+        ['../src/models/index.js', 'SolicitudCambio']
     ];
     for (const [archivo, nombre] of pares) {
         const m = await import(archivo);

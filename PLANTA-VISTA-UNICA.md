@@ -98,11 +98,18 @@ pantalla y respetan sus reglas por rol. No escriben nada ni mandan avisos.
 | Artículos en su mínimo o debajo | Stock bajo | admin | `GET /api/reportes/stock-bajo` |
 | Tickets de material por surtir | Tickets pendientes | admin, almacén | `GET /api/pedidos/pendientes` |
 | Pedidos de encargados sin atender | Pedidos de encargados | admin, almacén | `GET /api/pedidos-encargados/contador` |
-| Cambios por autorizar (almacén: los suyos en espera y rechazados) | Cambios por autorizar | admin, almacén, compras | `GET /api/solicitudes-cambio/contador` |
+| Cambios por autorizar (almacén: los suyos en espera) | Cambios por autorizar | admin, almacén, compras | `GET /api/solicitudes-cambio/contador` (solo `pendientes`) |
+| Tus cambios rechazados en los últimos 7 días (solo almacén; aviso, no urgencia) | Cambios por autorizar | almacén | conteo de sus solicitudes `rechazada` con `fecha_resolucion` dentro de la ventana (`PLANTA_VISTA_UNICA_RECHAZOS_DIAS`) |
 | Obras urgentes y obras en producción | Tablero de producción | admin, diseñador, almacén | `GET /api/produccion/estadisticas` |
 | Pedidos vencidos, tickets sin llegar a Drive, celdas del calendario sin entender | Pedidos de encargados / Avisos / Calendario | admin | `GET /api/seguimiento/pendientes` |
 
 Encargado, ventas y operador no tienen números por ahora: su Inicio solo trae accesos.
+
+**Por qué los rechazados llevan ventana de días.** Un cambio rechazado nunca cambia de estado: no se puede aprobar
+después, no se borra y no tiene marca de «visto». Contar todos los rechazos de la historia (lo que hace `rechazadas` del
+contador de siempre) dejaría el número fijo para siempre, en rojo y al frente de Inicio, sin nada que la persona pueda
+hacer. Por eso Inicio cuenta solo los rechazados en los últimos días (7 por omisión) y como aviso, no como urgencia. Se
+corrige pidiendo el cambio otra vez; el rechazado se queda como está.
 
 No se incluyeron las **instalaciones de hoy del calendario** porque el calendario se lee de Google Sheets. Esa hoja ya se
 quedó sin cuota de lecturas el 29-sep. Si Isa lo quiere, se puede agregar leyendo lo que el calendario ya tiene guardado.
@@ -119,7 +126,7 @@ que no se desfasen.
   `frontend/src/services/vistaUnica.service.js`. Se tocaron tres archivos de siempre, sin cambio con la vista apagada:
   `App.jsx` (ruta `/inicio` y entrada), `LoginPage.jsx` (entrada después del login) y `Armazon.jsx` (Inicio en el riel y
   en el logo).
-- Pruebas: `backend/tests/vista-unica.test.js` (17) y `frontend/test/vistaUnica.test.mjs` (18).
+- Pruebas: `backend/tests/vista-unica.test.js` (20) y `frontend/test/vistaUnica.test.mjs` (18).
 
 ## 3. Cómo se enciende
 
@@ -129,6 +136,7 @@ Variables del servidor de Planta (Railway). Se leen en cada petición; no hace f
 |---|---|---|
 | `PLANTA_VISTA_UNICA` | `1` (o `si`, `on`, `todos`) para todos los roles; o una lista de roles, p. ej. `compras` o `compras,almacen` (acepta `disenador` sin ñ). Para esos roles existen `/inicio`, «Inicio» en el riel y el logo a Inicio. | `/api/vista-unica/*` responde 404 **sin pedir sesión**; `/inicio` manda a la pantalla de siempre; el riel, el logo y la entrada quedan como hoy; no se guarda nada en el navegador. |
 | `PLANTA_VISTA_UNICA_ARRANQUE` (pide la anterior) | `1`: al entrar a Planta (`/` y después del login) se abre Inicio en vez de la pantalla de siempre. | Inicio solo es una entrada más del menú. |
+| `PLANTA_VISTA_UNICA_RECHAZOS_DIAS` (ajuste, no bandera; solo cuenta con la vista encendida para almacén) | Número de días que cuenta «Tus cambios rechazados» de almacén, p. ej. `14`. `0` quita ese número. | Sin poner (o inválida): 7 días. |
 
 Orden sugerido:
 
@@ -155,6 +163,10 @@ solo la siguiente vez que Planta pregunta.
   7. Desde el código no se puede saber cuáles tiene la base de producción.
 - **`backend/node_modules` está guardado en git** como un enlace a una carpeta de otra computadora (commit `aa2880a`). En
   una copia nueva hay que quitar ese enlace antes de `npm ci`.
+- **El contador de cambios (`GET /api/solicitudes-cambio/contador`) cuenta todos los rechazados de la historia.** Su
+  comentario dice «rechazadas no vistas», pero el modelo `SolicitudCambio` no tiene marca de visto y la consulta no tiene
+  fecha. Ninguna pantalla lo usa hoy (`solicitudesCambioService.contador` no se llama en ningún lado), así que nadie lo
+  ve. Inicio ya no lee ese campo (ver «Por qué los rechazados llevan ventana de días»).
 
 ## 5. Preguntas para Isa
 
@@ -176,3 +188,6 @@ solo la siguiente vez que Planta pregunta.
    para quien ve el calendario, o las órdenes por aprobar para compras.
 7. **Avisos de Planta** (tickets que no llegan a Drive, calendario sin leer, avisos que no salieron): hoy solo los ve
    administración. ¿Alguien más debe verlos?
+8. **Cambios rechazados de almacén**: Inicio cuenta los de los últimos 7 días (`PLANTA_VISTA_UNICA_RECHAZOS_DIAS`). ¿Les
+   sirve ese plazo, otro, o prefieren quitar el número (`0`)? Si quieren que se borre cuando la persona lo vea, hay que
+   agregar una marca de «visto» a las solicitudes de cambio; eso es un cambio a la base y no se hizo aquí.
