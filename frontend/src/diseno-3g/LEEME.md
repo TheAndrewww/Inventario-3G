@@ -10,6 +10,13 @@
   (`G3.mosaico(id)`), escritos en el JS sin pedir archivos.
 - **Proveedores → Finanzas** (`pages/ProveedoresPage.jsx`): antes decía «Ábrela desde Inicio 3G»; ahora es enlace a
   `https://finanzas.3gvelarias.com` (lo lee de `G3.sistemas`, sin cambiar el código).
+- **Íconos de pestaña y de app (kit de íconos, propuesta A):** los de Planta de `Plataforma-3G/iconos-apps/final/planta/`,
+  copiados tal cual en `public/iconos/`. `index.html`: `favicon.ico` (sizes 32x32) + `favicon.svg` y
+  `apple-touch-icon.png`; `public/manifest.json`: 192 y 512 «any», `icono.svg` y `maskable-512.png` «maskable», fondo
+  #0E1414. `theme-color` sigue en #be202e y los nombres («Inventario 3G») no cambiaron. Se quitaron `public/icono-oscuro.svg`,
+  `public/apple-touch-icon.png`, `public/icono-192.png` y `public/icono-512.png` (nadie más los usaba). `Logo3G.svg` y
+  `vite.svg` (notificaciones) siguen igual. La terminal y Tabletas de calidad son rutas de esta misma app: comparten estos
+  íconos (la app «3G Calidad» de la tableta es aparte y no vive en este repo).
 - Revisar la copia: `node Plataforma-3G/diseno-3g/herramientas/verificar-sistemas.mjs frontend/src/diseno-3g`.
 
 ## Diseño 3G v2.0.0 (3-dic-2026): alineado al libro de marca
@@ -116,7 +123,8 @@ c73b45e56fdb05d119f0088b8fc8f964f352a43adfead275118ba36a3473444c  fuentes/archiv
   cambia). Todas las marcas «3G» del rediseño 2 (riel, barra, entrada, TV, terminal, anuncios) ya usaban `.g3-logo-marca`.
 - Icono de pestaña: `public/icono-oscuro.svg` (isologo en cuadro oscuro). `apple-touch-icon` → `public/apple-touch-icon.png`
   y los íconos de `public/manifest.json` → `public/icono-192.png` y `public/icono-512.png` (todos de `Plataforma-3G/diseno-3g/marca/`).
-  `public/Logo3G.svg` (ícono de las notificaciones) no se tocó.
+  `public/Logo3G.svg` (ícono de las notificaciones) no se tocó. **3-dic-2026:** esos cuatro archivos se quitaron; los íconos de Planta viven
+  en `public/iconos/` (ver v2.1.0 arriba).
 
 ## Reglas para seguir trabajando
 
