@@ -1,7 +1,7 @@
-/*! Diseño 3G v1.1.0 — diseno-3g.css
-   Sistema de diseño común de 3G Velarias. Estilo "mezcla": Google Workspace (riel con píldora, superficies
-   limpias, botones píldora) + Apple (vidrio translúcido, esquinas muy redondas, interruptores tipo iOS).
-   Color de acción: azul acero 3G #0e4e92. Guía completa en DESIGN.md.
+/*! Diseño 3G v2.0.0 — diseno-3g.css
+   Sistema de diseño común de 3G Arquitectura Textil, alineado al libro de marca (dic 2026): letra Archivo (alojada,
+   sin Google Fonts), neutros de la marca (Gris profundo #0E1414, Blanco #FAFCFC, Niebla #E4E7E7) y el ROJO 3G
+   #BE202E como color de acción. El azul 3G #0E4E92 queda para foco e información. Guía completa en DESIGN.md.
 
    CONTRATO DEL INTERRUPTOR
    - Todo vive bajo html[data-diseno="3g"]. Sin ese atributo este archivo NO cambia nada de la página:
@@ -16,62 +16,74 @@
    - Carga este archivo DESPUÉS del CSS del sistema. Supone html con font-size de 100 % (16 px). */
 
 /* ============================================================================================
+   0. LETRA — Archivo (SIL OFL 1.1, fuentes/OFL.txt), variable 100–900 y ancho 62–125 %.
+   Se sirve junto a este archivo: copia también la carpeta fuentes/. Un @font-face no cambia la página por sí
+   solo: el navegador solo descarga el archivo cuando algo usa la familia "Archivo" (y eso pasa bajo el atributo).
+   ============================================================================================ */
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  src: url("fuentes/archivo-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  src: url("fuentes/archivo-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* ============================================================================================
    1. TOKENS — claro
    ============================================================================================ */
 :root[data-diseno="3g"] {
   color-scheme: light;
-  /* Neutros sin tinte */
-  --g3-fondo: #f5f5f5;
-  --g3-superficie: #ffffff;
-  --g3-contenedor: #efefef;
-  --g3-contenedor-alto: #e5e5e5;
-  --g3-tinta: #1f1f1f;
-  --g3-tinta-2: #5e5e5e;
-  --g3-tinta-3: #6b6b6b;
-  --g3-linea: #e3e3e3;
-  --g3-linea-fuerte: #c7c7c7;
-  --g3-linea-campo: #8f8f8f;
-  --g3-hover: rgba(0, 0, 0, 0.05);
-  --g3-presionado: rgba(0, 0, 0, 0.09);
+  /* Neutros de la marca (tinte del Gris profundo)*/
+  --g3-fondo: #eef1f1;
+  --g3-superficie: #fafcfc;
+  --g3-contenedor: #e4e7e7;
+  --g3-contenedor-alto: #d7dcdc;
+  --g3-tinta: #0e1414;
+  --g3-tinta-2: #5c5d5d;
+  --g3-tinta-3: #636767;
+  --g3-linea: #dce1e1;
+  --g3-linea-fuerte: #bfc6c6;
+  --g3-linea-campo: #7a8282;
+  --g3-hover: rgba(14, 20, 20, 0.05);
+  --g3-presionado: rgba(14, 20, 20, 0.09);
   --g3-segmento-activo: #ffffff;
   /* Acción: azul acero 3G */
-  --g3-primario: #0e4e92;
-  --g3-primario-hover: #0b3f77;
+  --g3-primario: #be202e;
+  --g3-primario-hover: #a31b27;
   --g3-sobre-primario: #ffffff;
-  --g3-primario-suave: #d6e4f5;
-  --g3-sobre-primario-suave: #062448;
-  --g3-primario-tinte: rgba(14, 78, 146, 0.08);
-  --g3-foco: rgba(14, 78, 146, 0.6);
+  --g3-primario-suave: #fbe6e8;
+  --g3-sobre-primario-suave: #8e1622;
+  --g3-primario-tinte: rgba(190, 32, 46, 0.08);
+  --g3-foco: rgba(14, 78, 146, 0.65);
   --g3-foco-anillo: rgba(14, 78, 146, 0.22);
   /* Marca: el rojo 3G solo vive en el logo (el del isologo original, #BE202E) */
   --g3-rojo-3g: #be202e;
   /* Estados */
-  --g3-ok: #137333;           --g3-ok-suave: #e6f4ea;
-  --g3-aviso: #8a5a00;        --g3-aviso-suave: #fbeac4;
-  --g3-mal: #b3261e;          --g3-mal-suave: #fadedb;
-  --g3-mal-hover: #8c1d18;    --g3-sobre-mal: #ffffff;
-  --g3-neutro: #5e5e5e;       --g3-neutro-suave: #ebebeb;
-  --g3-info: #1a5fb4;         --g3-info-suave: #dbe7fb;
+  --g3-ok: #137333;           --g3-ok-suave: #e3f2e8;
+  --g3-aviso: #8a5a00;        --g3-aviso-suave: #fbebc8;
+  --g3-mal: #b4380e;          --g3-mal-suave: #fce6dc;
+  --g3-mal-hover: #8f2c0a;    --g3-sobre-mal: #ffffff;
+  --g3-neutro: #5c5d5d;       --g3-neutro-suave: #e4e7e7;
+  --g3-info: #0e4e92;         --g3-info-suave: #dce7f4;
   /* Tipos de trabajo */
-  --g3-instalacion: #1a5fb4;    --g3-instalacion-suave: #dbe7fb;
-  --g3-mantenimiento: #086b74;  --g3-mantenimiento-suave: #d2f0ee;
+  --g3-instalacion: #0e4e92;    --g3-instalacion-suave: #dce7f4;
+  --g3-mantenimiento: #086b74;  --g3-mantenimiento-suave: #d2efee;
   --g3-garantia: #6b3fbf;       --g3-garantia-suave: #e9e1f8;
   /* Vidrio, velo y aviso flotante */
-  --g3-vidrio: rgba(255, 255, 255, 0.72);
-  --g3-vidrio-fuerte: rgba(255, 255, 255, 0.9);
+  --g3-vidrio: rgba(250, 252, 252, 0.78);
+  --g3-vidrio-fuerte: rgba(250, 252, 252, 0.92);
   --g3-vidrio-borde: rgba(255, 255, 255, 0.6);
   --g3-desenfoque: blur(24px) saturate(1.7);
-  --g3-velo: rgba(12, 12, 12, 0.32);
-  --g3-flotante-fondo: #2b2b2b;
-  --g3-flotante-tinta: #f2f2f2;
-  --g3-flotante-accion: #9cc3f0;
+  --g3-velo: rgba(14, 20, 20, 0.34);
+  --g3-flotante-fondo: #0e1414;
+  --g3-flotante-tinta: #eef1f1;
+  --g3-flotante-accion: #f2606e;
   /* Sombras */
-  --g3-sombra-1: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
-  --g3-sombra-2: 0 2px 6px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.08);
-  --g3-sombra-3: 0 8px 24px rgba(0, 0, 0, 0.12), 0 24px 60px rgba(0, 0, 0, 0.14);
-  /* Letras: Outfit para títulos, la del sistema para texto */
-  --g3-f-titulo: "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --g3-f-texto: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --g3-sombra-1: 0 1px 2px rgba(14, 20, 20, 0.06), 0 1px 3px rgba(14, 20, 20, 0.04);
+  --g3-sombra-2: 0 2px 6px rgba(14, 20, 20, 0.06), 0 12px 32px rgba(14, 20, 20, 0.08);
+  --g3-sombra-3: 0 8px 24px rgba(14, 20, 20, 0.12), 0 24px 60px rgba(14, 20, 20, 0.14);
+  /* Letra: Archivo en todo (libro de marca); respaldo Arial / Helvetica */
+  --g3-f-titulo: "Archivo", Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --g3-f-texto: "Archivo", Arial, "Helvetica Neue", Helvetica, sans-serif;
   --g3-f-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
   /* Tamaños de letra (mínimo 12 px) */
   --g3-t-min: 0.75rem;     /* 12 */
@@ -82,11 +94,14 @@
   --g3-t-xl: 1.875rem;     /* 30 */
   --g3-t-2xl: 2.5rem;      /* 40 */
   /* Radios */
-  --g3-r-ch: 10px;
-  --g3-r-md: 16px;
-  --g3-r-gr: 22px;
-  --g3-r-hoja: 28px;
+  --g3-r-ch: 8px;
+  --g3-r-md: 12px;
+  --g3-r-gr: 16px;
+  --g3-r-hoja: 20px;
   --g3-r-pildora: 999px;
+  --g3-r-boton: 10px;      /* v2: botones rectos de esquina suave (antes píldora) */
+  /* Marca (constantes del libro de marca, iguales en los dos temas) */
+  --g3-gris-profundo: #0e1414; --g3-blanco-marca: #fafcfc; --g3-niebla: #e4e7e7; --g3-arena: #e9e2d6; --g3-azul-3g: #0e4e92;
   /* Espacios (= clases 1, 2, 3, 4, 6, 9 de Tailwind) */
   --g3-e1: 4px; --g3-e2: 8px; --g3-e3: 12px; --g3-e4: 16px; --g3-e6: 24px; --g3-e9: 36px;
   /* Medidas y movimiento */
@@ -100,8 +115,8 @@
   --g3-curva: cubic-bezier(0.2, 0.8, 0.2, 1);
   --g3-rapido: 0.15s;
   --g3-normal: 0.25s;
-  --g3-flecha-selector: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235e5e5e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --g3-fondo-lanzador: radial-gradient(1200px 600px at 10% -10%, rgba(214, 228, 245, 0.9) 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #ebebeb 0%, transparent 55%), var(--g3-fondo);
+  --g3-flecha-selector: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c5d5d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --g3-fondo-lanzador: radial-gradient(1200px 600px at 10% -10%, rgba(233, 226, 214, 0.85) 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #e4e7e7 0%, transparent 55%), var(--g3-fondo);
 }
 
 /* ============================================================================================
@@ -110,54 +125,54 @@
 :root[data-diseno="3g"][data-g3-tema="oscuro"],
 :root[data-diseno="3g"]:not([data-g3-tema]):is(.dark, [data-theme="dark"], [data-tema="oscuro"]) {
   color-scheme: dark;
-  --g3-fondo: #121212; --g3-superficie: #1c1c1c; --g3-contenedor: #262626; --g3-contenedor-alto: #303030;
-  --g3-tinta: #e8e8e8; --g3-tinta-2: #b5b5b5; --g3-tinta-3: #949494;
-  --g3-linea: #333333; --g3-linea-fuerte: #474747; --g3-linea-campo: #7a7a7a;
-  --g3-hover: rgba(255, 255, 255, 0.06); --g3-presionado: rgba(255, 255, 255, 0.1); --g3-segmento-activo: #424242;
-  --g3-primario: #9cc3f0; --g3-primario-hover: #b6d3f4; --g3-sobre-primario: #04213f;
-  --g3-primario-suave: #173a63; --g3-sobre-primario-suave: #d6e4f5;
-  --g3-primario-tinte: rgba(156, 195, 240, 0.12); --g3-foco: rgba(156, 195, 240, 0.7); --g3-foco-anillo: rgba(156, 195, 240, 0.25);
-  --g3-rojo-3g: #d9203d;
-  --g3-ok: #81c995; --g3-ok-suave: #1e3a2a; --g3-aviso: #f0c066; --g3-aviso-suave: #3b2f12;
-  --g3-mal: #ffb4ab; --g3-mal-suave: #4a1c18; --g3-mal-hover: #ffcdc7; --g3-sobre-mal: #3a0b07;
-  --g3-neutro: #b5b5b5; --g3-neutro-suave: #2b2b2b; --g3-info: #a8c8ff; --g3-info-suave: #1c2d47;
-  --g3-instalacion: #a8c8ff; --g3-instalacion-suave: #1c2d47;
+  --g3-fondo: #0e1414; --g3-superficie: #151c1c; --g3-contenedor: #1e2626; --g3-contenedor-alto: #283131;
+  --g3-tinta: #eef1f1; --g3-tinta-2: #b9c1c1; --g3-tinta-3: #96a0a0;
+  --g3-linea: #263030; --g3-linea-fuerte: #3a4545; --g3-linea-campo: #7e8a8a;
+  --g3-hover: rgba(238, 241, 241, 0.06); --g3-presionado: rgba(238, 241, 241, 0.1); --g3-segmento-activo: #303a3a;
+  --g3-primario: #f2606e; --g3-primario-hover: #f57b86; --g3-sobre-primario: #2b0508;
+  --g3-primario-suave: #3d1519; --g3-sobre-primario-suave: #ffd0d4;
+  --g3-primario-tinte: rgba(242, 96, 110, 0.12); --g3-foco: rgba(143, 182, 232, 0.75); --g3-foco-anillo: rgba(143, 182, 232, 0.25);
+  --g3-rojo-3g: #be202e;
+  --g3-ok: #7fd19b; --g3-ok-suave: #173527; --g3-aviso: #f0c066; --g3-aviso-suave: #3b2f12;
+  --g3-mal: #ff9c7a; --g3-mal-suave: #45200f; --g3-mal-hover: #ffb59a; --g3-sobre-mal: #3a1105;
+  --g3-neutro: #b9c1c1; --g3-neutro-suave: #262e2e; --g3-info: #9dc0ee; --g3-info-suave: #18293f;
+  --g3-instalacion: #9dc0ee; --g3-instalacion-suave: #18293f;
   --g3-mantenimiento: #73d6dc; --g3-mantenimiento-suave: #123a3c;
   --g3-garantia: #cdb6ff; --g3-garantia-suave: #2f2447;
-  --g3-vidrio: rgba(30, 30, 30, 0.72); --g3-vidrio-fuerte: rgba(32, 32, 32, 0.92); --g3-vidrio-borde: rgba(255, 255, 255, 0.08);
+  --g3-vidrio: rgba(21, 28, 28, 0.74); --g3-vidrio-fuerte: rgba(21, 28, 28, 0.92); --g3-vidrio-borde: rgba(255, 255, 255, 0.08);
   --g3-velo: rgba(0, 0, 0, 0.5);
-  --g3-flotante-fondo: #e8e8e8; --g3-flotante-tinta: #1f1f1f; --g3-flotante-accion: #0e4e92;
+  --g3-flotante-fondo: #eef1f1; --g3-flotante-tinta: #0e1414; --g3-flotante-accion: #be202e;
   --g3-sombra-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --g3-sombra-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.35);
   --g3-sombra-3: 0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 60px rgba(0, 0, 0, 0.5);
   --g3-flecha-selector: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b5b5b5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --g3-fondo-lanzador: radial-gradient(1200px 600px at 10% -10%, rgba(23, 58, 99, 0.75) 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #222222 0%, transparent 55%), var(--g3-fondo);
+  --g3-fondo-lanzador: radial-gradient(1200px 600px at 10% -10%, rgba(190, 32, 46, 0.16) 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #1e2626 0%, transparent 55%), var(--g3-fondo);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-diseno="3g"][data-g3-tema="auto"] {
     color-scheme: dark;
-    --g3-fondo: #121212; --g3-superficie: #1c1c1c; --g3-contenedor: #262626; --g3-contenedor-alto: #303030;
-    --g3-tinta: #e8e8e8; --g3-tinta-2: #b5b5b5; --g3-tinta-3: #949494;
-    --g3-linea: #333333; --g3-linea-fuerte: #474747; --g3-linea-campo: #7a7a7a;
-    --g3-hover: rgba(255, 255, 255, 0.06); --g3-presionado: rgba(255, 255, 255, 0.1); --g3-segmento-activo: #424242;
-    --g3-primario: #9cc3f0; --g3-primario-hover: #b6d3f4; --g3-sobre-primario: #04213f;
-    --g3-primario-suave: #173a63; --g3-sobre-primario-suave: #d6e4f5;
-    --g3-primario-tinte: rgba(156, 195, 240, 0.12); --g3-foco: rgba(156, 195, 240, 0.7); --g3-foco-anillo: rgba(156, 195, 240, 0.25);
-    --g3-rojo-3g: #d9203d;
-    --g3-ok: #81c995; --g3-ok-suave: #1e3a2a; --g3-aviso: #f0c066; --g3-aviso-suave: #3b2f12;
-    --g3-mal: #ffb4ab; --g3-mal-suave: #4a1c18; --g3-mal-hover: #ffcdc7; --g3-sobre-mal: #3a0b07;
-    --g3-neutro: #b5b5b5; --g3-neutro-suave: #2b2b2b; --g3-info: #a8c8ff; --g3-info-suave: #1c2d47;
-    --g3-instalacion: #a8c8ff; --g3-instalacion-suave: #1c2d47;
+    --g3-fondo: #0e1414; --g3-superficie: #151c1c; --g3-contenedor: #1e2626; --g3-contenedor-alto: #283131;
+    --g3-tinta: #eef1f1; --g3-tinta-2: #b9c1c1; --g3-tinta-3: #96a0a0;
+    --g3-linea: #263030; --g3-linea-fuerte: #3a4545; --g3-linea-campo: #7e8a8a;
+    --g3-hover: rgba(238, 241, 241, 0.06); --g3-presionado: rgba(238, 241, 241, 0.1); --g3-segmento-activo: #303a3a;
+    --g3-primario: #f2606e; --g3-primario-hover: #f57b86; --g3-sobre-primario: #2b0508;
+    --g3-primario-suave: #3d1519; --g3-sobre-primario-suave: #ffd0d4;
+    --g3-primario-tinte: rgba(242, 96, 110, 0.12); --g3-foco: rgba(143, 182, 232, 0.75); --g3-foco-anillo: rgba(143, 182, 232, 0.25);
+    --g3-rojo-3g: #be202e;
+    --g3-ok: #7fd19b; --g3-ok-suave: #173527; --g3-aviso: #f0c066; --g3-aviso-suave: #3b2f12;
+    --g3-mal: #ff9c7a; --g3-mal-suave: #45200f; --g3-mal-hover: #ffb59a; --g3-sobre-mal: #3a1105;
+    --g3-neutro: #b9c1c1; --g3-neutro-suave: #262e2e; --g3-info: #9dc0ee; --g3-info-suave: #18293f;
+    --g3-instalacion: #9dc0ee; --g3-instalacion-suave: #18293f;
     --g3-mantenimiento: #73d6dc; --g3-mantenimiento-suave: #123a3c;
     --g3-garantia: #cdb6ff; --g3-garantia-suave: #2f2447;
-    --g3-vidrio: rgba(30, 30, 30, 0.72); --g3-vidrio-fuerte: rgba(32, 32, 32, 0.92); --g3-vidrio-borde: rgba(255, 255, 255, 0.08);
+    --g3-vidrio: rgba(21, 28, 28, 0.74); --g3-vidrio-fuerte: rgba(21, 28, 28, 0.92); --g3-vidrio-borde: rgba(255, 255, 255, 0.08);
     --g3-velo: rgba(0, 0, 0, 0.5);
-    --g3-flotante-fondo: #e8e8e8; --g3-flotante-tinta: #1f1f1f; --g3-flotante-accion: #0e4e92;
+    --g3-flotante-fondo: #eef1f1; --g3-flotante-tinta: #0e1414; --g3-flotante-accion: #be202e;
     --g3-sombra-1: 0 1px 2px rgba(0, 0, 0, 0.4);
     --g3-sombra-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.35);
     --g3-sombra-3: 0 8px 24px rgba(0, 0, 0, 0.45), 0 24px 60px rgba(0, 0, 0, 0.5);
     --g3-flecha-selector: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b5b5b5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    --g3-fondo-lanzador: radial-gradient(1200px 600px at 10% -10%, rgba(23, 58, 99, 0.75) 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #222222 0%, transparent 55%), var(--g3-fondo);
+    --g3-fondo-lanzador: radial-gradient(1200px 600px at 10% -10%, rgba(190, 32, 46, 0.16) 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #1e2626 0%, transparent 55%), var(--g3-fondo);
   }
 }
 
@@ -215,10 +230,10 @@
    «3G» del HTML se queda para lectores de pantalla y no se ve. Los archivos sueltos están en marca/. */
 [data-diseno="3g"] .g3-logo-marca {
   display: block; width: 36px; height: 36px; border-radius: 11px; flex: none; overflow: hidden;
-  background: #111614 url("data:image/svg+xml,%3Csvg width='1800' height='972' viewBox='0 0 1800 972' fill='none' xmlns='http://www.w3.org/2000/svg'%3E %3Cpath d='M1357.13 568.052C1357.52 575.787 1358.29 581.589 1358.29 587.391C1358.29 646.954 1357.91 706.518 1358.68 766.082C1358.68 778.072 1354.81 786.194 1346.3 793.93C1296.02 841.117 1236.46 870.125 1168.39 879.021C1050.42 894.879 939.413 873.993 839.624 807.854C735.194 738.234 674.083 639.219 657.451 515.063C640.82 393.615 664.027 279.902 737.128 179.34C809.842 79.1641 910.791 23.4681 1032.24 6.06309C1133.58 -8.63447 1232.2 3.35562 1324.64 50.1558C1430.62 103.918 1499.08 187.849 1526.15 304.656C1531.18 326.702 1526.93 332.504 1504.5 332.504C1436.42 332.504 1367.96 332.504 1298.73 332.504C1296.02 327.089 1293.31 322.061 1290.99 316.646C1266.24 260.95 1223.69 227.687 1164.52 214.923C1123.52 206.027 1082.52 206.801 1042.68 218.017C951.403 244.318 901.122 306.976 884.49 398.256C876.755 441.575 878.688 484.507 893.773 525.893C924.328 609.824 985.826 656.237 1072.85 670.161C1102.25 674.802 1131.25 674.029 1159.88 668.614C1216.73 657.784 1261.99 629.162 1294.86 581.202C1301.82 571.532 1308.79 566.891 1320.78 567.665C1332.38 568.438 1344.37 568.052 1357.13 568.052Z' fill='white'/%3E %3Cpath d='M1799.22 552.967C1719.54 552.967 1642.19 552.967 1564.83 552.967C1560.58 539.817 1559.03 405.992 1562.9 373.502C1568.31 373.115 1574.12 372.342 1579.92 372.342C1644.9 372.342 1709.87 372.342 1774.85 372.342C1797.29 372.342 1799.99 375.049 1799.99 397.482C1799.99 443.38 1799.99 489.149 1799.99 534.789C1799.99 540.203 1799.61 545.232 1799.22 552.967Z' fill='%23BE202E'/%3E %3Cpath d='M206.468 612.917C210.722 624.908 213.43 634.577 216.911 643.86C228.514 675.189 250.56 695.688 283.436 703.424C316.313 711.546 349.189 712.706 381.291 701.103C420.743 686.792 442.015 655.463 439.308 616.012C437.761 589.324 424.224 569.985 402.564 555.674C381.678 541.75 358.085 535.562 332.944 534.788C309.737 534.015 286.531 534.788 263.324 534.402C245.145 534.402 242.051 531.694 242.051 513.902C241.793 470.841 241.793 427.78 242.051 384.718C242.051 367.313 245.532 364.606 263.711 364.606C284.21 364.219 304.709 365.38 325.208 363.832C340.293 363.059 355.764 360.738 369.688 355.71C408.753 341.786 429.252 308.523 426.158 267.525C423.45 227.687 398.696 199.452 357.698 190.556C335.265 185.914 312.832 187.075 291.172 194.81C256.749 207.187 237.023 231.941 228.901 266.364C227.354 272.166 226.58 277.968 225.42 285.316C219.231 285.703 213.43 286.477 207.628 286.477C151.932 286.477 96.2359 286.477 40.5399 286.477C18.1067 286.477 15.0125 282.609 17.3332 260.563C31.644 127.124 124.857 30.043 258.296 9.93052C324.822 -0.125707 390.574 2.58176 454.392 25.7884C537.55 55.9571 595.566 110.88 619.547 197.905C631.537 241.997 631.923 286.864 621.094 331.343C612.198 368.861 594.019 401.737 566.171 428.811C562.303 432.421 558.565 436.16 554.955 440.028C554.568 440.414 554.181 441.188 553.407 443.122C558.436 446.603 563.464 450.857 568.492 454.725C621.094 494.563 647.781 547.165 650.102 612.917C654.357 726.243 591.312 816.363 490.75 860.842C420.356 892.171 346.095 898.36 270.673 891.011C249.787 889.077 228.514 885.209 208.402 879.408C95.8491 848.079 30.0969 773.044 4.9563 660.104C3.40919 653.142 2.24886 646.18 1.08852 638.832C-2.0057 615.625 0.314954 612.917 23.1349 612.917C38.2192 612.917 53.3036 612.917 68.7747 612.917C107.968 612.917 147.033 612.917 185.968 612.917C192.544 612.917 199.119 612.917 206.468 612.917Z' fill='white'/%3E %3Cpath d='M1374.92 970.687C1374.92 831.447 1374.92 694.528 1374.92 554.901C1278.23 554.901 1182.69 554.901 1086 554.901C1085.23 547.939 1084.07 543.298 1083.68 539.043C1083.68 491.341 1083.68 443.638 1083.68 395.935C1084.07 376.596 1087.93 372.342 1106.89 372.342C1246.13 372.342 1385.37 372.342 1524.61 372.342C1543.95 372.342 1547.81 376.21 1547.81 395.935C1548.07 579.526 1548.07 763.117 1547.81 946.707C1547.81 967.593 1543.95 971.848 1523.83 971.848C1478.97 971.848 1433.71 971.848 1388.85 971.848C1384.98 971.848 1381.11 971.074 1374.92 970.687Z' fill='white'/%3E %3C/svg%3E") center / 78% auto no-repeat;
+  background: #0e1414 url("data:image/svg+xml,%3Csvg width='1800' height='972' viewBox='0 0 1800 972' fill='none' xmlns='http://www.w3.org/2000/svg'%3E %3Cpath d='M1357.13 568.052C1357.52 575.787 1358.29 581.589 1358.29 587.391C1358.29 646.954 1357.91 706.518 1358.68 766.082C1358.68 778.072 1354.81 786.194 1346.3 793.93C1296.02 841.117 1236.46 870.125 1168.39 879.021C1050.42 894.879 939.413 873.993 839.624 807.854C735.194 738.234 674.083 639.219 657.451 515.063C640.82 393.615 664.027 279.902 737.128 179.34C809.842 79.1641 910.791 23.4681 1032.24 6.06309C1133.58 -8.63447 1232.2 3.35562 1324.64 50.1558C1430.62 103.918 1499.08 187.849 1526.15 304.656C1531.18 326.702 1526.93 332.504 1504.5 332.504C1436.42 332.504 1367.96 332.504 1298.73 332.504C1296.02 327.089 1293.31 322.061 1290.99 316.646C1266.24 260.95 1223.69 227.687 1164.52 214.923C1123.52 206.027 1082.52 206.801 1042.68 218.017C951.403 244.318 901.122 306.976 884.49 398.256C876.755 441.575 878.688 484.507 893.773 525.893C924.328 609.824 985.826 656.237 1072.85 670.161C1102.25 674.802 1131.25 674.029 1159.88 668.614C1216.73 657.784 1261.99 629.162 1294.86 581.202C1301.82 571.532 1308.79 566.891 1320.78 567.665C1332.38 568.438 1344.37 568.052 1357.13 568.052Z' fill='white'/%3E %3Cpath d='M1799.22 552.967C1719.54 552.967 1642.19 552.967 1564.83 552.967C1560.58 539.817 1559.03 405.992 1562.9 373.502C1568.31 373.115 1574.12 372.342 1579.92 372.342C1644.9 372.342 1709.87 372.342 1774.85 372.342C1797.29 372.342 1799.99 375.049 1799.99 397.482C1799.99 443.38 1799.99 489.149 1799.99 534.789C1799.99 540.203 1799.61 545.232 1799.22 552.967Z' fill='%23BE202E'/%3E %3Cpath d='M206.468 612.917C210.722 624.908 213.43 634.577 216.911 643.86C228.514 675.189 250.56 695.688 283.436 703.424C316.313 711.546 349.189 712.706 381.291 701.103C420.743 686.792 442.015 655.463 439.308 616.012C437.761 589.324 424.224 569.985 402.564 555.674C381.678 541.75 358.085 535.562 332.944 534.788C309.737 534.015 286.531 534.788 263.324 534.402C245.145 534.402 242.051 531.694 242.051 513.902C241.793 470.841 241.793 427.78 242.051 384.718C242.051 367.313 245.532 364.606 263.711 364.606C284.21 364.219 304.709 365.38 325.208 363.832C340.293 363.059 355.764 360.738 369.688 355.71C408.753 341.786 429.252 308.523 426.158 267.525C423.45 227.687 398.696 199.452 357.698 190.556C335.265 185.914 312.832 187.075 291.172 194.81C256.749 207.187 237.023 231.941 228.901 266.364C227.354 272.166 226.58 277.968 225.42 285.316C219.231 285.703 213.43 286.477 207.628 286.477C151.932 286.477 96.2359 286.477 40.5399 286.477C18.1067 286.477 15.0125 282.609 17.3332 260.563C31.644 127.124 124.857 30.043 258.296 9.93052C324.822 -0.125707 390.574 2.58176 454.392 25.7884C537.55 55.9571 595.566 110.88 619.547 197.905C631.537 241.997 631.923 286.864 621.094 331.343C612.198 368.861 594.019 401.737 566.171 428.811C562.303 432.421 558.565 436.16 554.955 440.028C554.568 440.414 554.181 441.188 553.407 443.122C558.436 446.603 563.464 450.857 568.492 454.725C621.094 494.563 647.781 547.165 650.102 612.917C654.357 726.243 591.312 816.363 490.75 860.842C420.356 892.171 346.095 898.36 270.673 891.011C249.787 889.077 228.514 885.209 208.402 879.408C95.8491 848.079 30.0969 773.044 4.9563 660.104C3.40919 653.142 2.24886 646.18 1.08852 638.832C-2.0057 615.625 0.314954 612.917 23.1349 612.917C38.2192 612.917 53.3036 612.917 68.7747 612.917C107.968 612.917 147.033 612.917 185.968 612.917C192.544 612.917 199.119 612.917 206.468 612.917Z' fill='white'/%3E %3Cpath d='M1374.92 970.687C1374.92 831.447 1374.92 694.528 1374.92 554.901C1278.23 554.901 1182.69 554.901 1086 554.901C1085.23 547.939 1084.07 543.298 1083.68 539.043C1083.68 491.341 1083.68 443.638 1083.68 395.935C1084.07 376.596 1087.93 372.342 1106.89 372.342C1246.13 372.342 1385.37 372.342 1524.61 372.342C1543.95 372.342 1547.81 376.21 1547.81 395.935C1548.07 579.526 1548.07 763.117 1547.81 946.707C1547.81 967.593 1543.95 971.848 1523.83 971.848C1478.97 971.848 1433.71 971.848 1388.85 971.848C1384.98 971.848 1381.11 971.074 1374.92 970.687Z' fill='white'/%3E %3C/svg%3E") center / 78% auto no-repeat;
   color: transparent; font-size: 0; line-height: 0; user-select: none;
   /* El filo claro de 1 px solo se nota en oscuro, donde el cuadro se perdería contra el fondo. */
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 2px 6px rgba(17, 22, 20, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 2px 6px rgba(14, 20, 20, 0.22);
 }
 [data-diseno="3g"] .g3-logo small { display: block; font: 500 var(--g3-t-min)/1.3 var(--g3-f-texto); color: var(--g3-tinta-2); }
 
@@ -231,7 +246,7 @@
 [data-diseno="3g"] .g3-riel-grupo { font-size: var(--g3-t-min); font-weight: 600; color: var(--g3-tinta-2); padding: 14px 16px 6px; letter-spacing: 0.02em; }
 [data-diseno="3g"] .g3-riel-item {
   display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 16px; width: 100%;
-  border: 0; border-radius: var(--g3-r-pildora); background: transparent; color: var(--g3-tinta);
+  border: 0; border-radius: var(--g3-r-md); background: transparent; color: var(--g3-tinta);
   font: 500 var(--g3-t-base)/1.25 var(--g3-f-texto); text-align: left; text-decoration: none; cursor: pointer;
 }
 [data-diseno="3g"] .g3-riel-item:hover { background: var(--g3-contenedor-alto); text-decoration: none; }
@@ -264,7 +279,7 @@
 [data-diseno="3g"] .g3-busca { position: relative; flex: 1 1 220px; min-width: 0; max-width: 380px; }
 [data-diseno="3g"] .g3-busca > :is(svg, .g3-icono) { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--g3-tinta-2); pointer-events: none; z-index: 1; }
 [data-diseno="3g"] .g3-busca input {
-  width: 100%; min-height: 40px; margin: 0; border: 0; border-radius: var(--g3-r-pildora);
+  width: 100%; min-height: 40px; margin: 0; border: 0; border-radius: var(--g3-r-md);
   background: var(--g3-contenedor); color: var(--g3-tinta); padding: 0 14px 0 40px;
   font: 400 var(--g3-t-base)/1.3 var(--g3-f-texto); -webkit-appearance: none; appearance: none;
 }
@@ -324,7 +339,7 @@
 /* ---------- Botones píldora ---------- */
 [data-diseno="3g"] .g3-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 40px; padding: 0 18px; margin: 0; border: 1px solid var(--g3-linea-fuerte); border-radius: var(--g3-r-pildora);
+  min-height: 40px; padding: 0 18px; margin: 0; border: 1px solid var(--g3-linea-fuerte); border-radius: var(--g3-r-boton);
   background: transparent; color: var(--g3-primario); font: 600 var(--g3-t-base)/1.2 var(--g3-f-texto);
   white-space: nowrap; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: background-color var(--g3-rapido), color var(--g3-rapido), box-shadow var(--g3-rapido), border-color var(--g3-rapido);
@@ -529,12 +544,12 @@
 /* ---------- Segmentado (segundo nivel y vistas) ---------- */
 [data-diseno="3g"] .g3-segmentado {
   display: inline-flex; gap: 2px; padding: 3px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
-  border-radius: var(--g3-r-pildora); background: var(--g3-contenedor-alto); vertical-align: middle; justify-self: start;
+  border-radius: var(--g3-r-md); background: var(--g3-contenedor-alto); vertical-align: middle; justify-self: start;
 }
 [data-diseno="3g"] .g3-segmentado::-webkit-scrollbar { display: none; }
 [data-diseno="3g"] .g3-segmentado > :is(button, a, label) {
   display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; margin: 0; flex: none;
-  border: 0; border-radius: var(--g3-r-pildora); background: transparent; color: var(--g3-tinta-2);
+  border: 0; border-radius: calc(var(--g3-r-md) - 3px); background: transparent; color: var(--g3-tinta-2);
   font: 600 var(--g3-t-ch)/1.2 var(--g3-f-texto); white-space: nowrap; text-decoration: none; cursor: pointer;
 }
 [data-diseno="3g"] .g3-segmentado > :is(button, a, label):hover { color: var(--g3-tinta); }
@@ -691,7 +706,7 @@
 }
 [data-diseno="3g"] .g3-dialogo:not([open]) { display: none; }
 [data-diseno="3g"] .g3-dialogo--ancho { width: min(640px, calc(100% - 32px)); }
-[data-diseno="3g"] :is(dialog.g3-cajon, dialog.g3-dialogo)::backdrop { background: rgba(12, 12, 12, 0.36); }
+[data-diseno="3g"] :is(dialog.g3-cajon, dialog.g3-dialogo)::backdrop { background: rgba(14, 20, 20, 0.36); }
 [data-diseno="3g"] .g3-cajon-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 20px 12px; }
 [data-diseno="3g"] .g3-cajon-cab :is(h2, h3) { font: 600 var(--g3-t-lg)/1.25 var(--g3-f-titulo); margin: 0; min-width: 0; }
 [data-diseno="3g"] .g3-cajon-cuerpo { display: grid; gap: 14px; align-content: start; grid-auto-rows: max-content; padding: 6px 20px 20px; overflow-y: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
@@ -709,7 +724,7 @@
 }
 [data-diseno="3g"] .g3-aviso-flotante > span { flex: 1; min-width: 0; }
 [data-diseno="3g"] .g3-aviso-flotante button {
-  flex: none; min-height: 36px; padding: 0 12px; margin: 0; border: 0; border-radius: var(--g3-r-pildora); background: transparent;
+  flex: none; min-height: 36px; padding: 0 12px; margin: 0; border: 0; border-radius: var(--g3-r-boton); background: transparent;
   color: var(--g3-flotante-accion); font: 700 var(--g3-t-ch)/1 var(--g3-f-texto); cursor: pointer;
 }
 
