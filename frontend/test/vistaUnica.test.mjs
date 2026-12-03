@@ -197,6 +197,7 @@ describe('cableado (apagada = como hoy)', () => {
   const app = leer('src/App.jsx');
   const armazon = leer('src/rediseno2/fundacion/armazon/Armazon.jsx');
   const login = leer('src/pages/LoginPage.jsx');
+  const regreso = leer('src/pages/EntrarRegresoPage.jsx');
 
   it('/inicio solo existe con la vista encendida; si no, a la pantalla de siempre', () => {
     assert.match(app, /<Route path="inicio" element={<SoloConVistaUnica><VistaInicio \/><\/SoloConVistaUnica>} \/>/);
@@ -206,6 +207,13 @@ describe('cableado (apagada = como hoy)', () => {
   it('la entrada («/» y después del login) pasa por rutaDeEntrada con la de siempre de respaldo', () => {
     assert.match(app, /rutaDeEntrada\(\{ rol: user\?\.rol, userId: user\?\.id, almacen: almacenDelNavegador\(\), rutaDeSiempre: rutaInicialPorRol \}\)/);
     assert.match(login, /rutaDeEntrada\(\{ rol: user\?\.rol, userId: user\?\.id, almacen: almacenDelNavegador\(\), rutaDeSiempre: rutaInicialPorRol \}\)/);
+  });
+
+  it('el regreso de Cuentas 3G (/entrar/regreso) también entra por rutaDeEntrada, sin saltarse ARRANQUE', () => {
+    assert.match(regreso, /rutaDeEntrada\(\{ rol: usuario\?\.rol, userId: usuario\?\.id, almacen: almacenDelNavegador\(\), rutaDeSiempre: rutaInicialPorRol \}\)/);
+    assert.doesNotMatch(regreso, /: rutaInicialPorRol\(usuario\?\.rol\)/, 'la pantalla de siempre solo como respaldo de rutaDeEntrada');
+    // el destino pedido antes de ir a Cuentas 3G sigue mandando, igual que en el login
+    assert.match(regreso, /destino && destino !== '\/login' && destino !== '\/' \? destino\s*:/);
   });
 
   it('el riel y el logo solo cambian con la vista encendida', () => {

@@ -123,10 +123,10 @@ que no se desfasen.
   `backend/src/routes/vistaUnica.routes.js` (`/api/vista-unica/yo` y `/resumen`, montadas en `server.js` junto a calidad).
   Las dos banderas se agregaron a `banderasPlanta()` (`/salud`).
 - Pantalla: `frontend/src/rediseno2/inicio/` (`VistaInicio.jsx`, `vistaUnica.js`, `useVistaUnica.js`, `inicio.css`) y
-  `frontend/src/services/vistaUnica.service.js`. Se tocaron tres archivos de siempre, sin cambio con la vista apagada:
-  `App.jsx` (ruta `/inicio` y entrada), `LoginPage.jsx` (entrada después del login) y `Armazon.jsx` (Inicio en el riel y
-  en el logo).
-- Pruebas: `backend/tests/vista-unica.test.js` (20) y `frontend/test/vistaUnica.test.mjs` (18).
+  `frontend/src/services/vistaUnica.service.js`. Se tocaron cuatro archivos de siempre, sin cambio con la vista apagada:
+  `App.jsx` (ruta `/inicio` y entrada), `LoginPage.jsx` (entrada después del login), `EntrarRegresoPage.jsx` (entrada
+  después de Cuentas 3G) y `Armazon.jsx` (Inicio en el riel y en el logo).
+- Pruebas: `backend/tests/vista-unica.test.js` (20) y `frontend/test/vistaUnica.test.mjs` (19).
 
 ## 3. Cómo se enciende
 
@@ -135,7 +135,7 @@ Variables del servidor de Planta (Railway). Se leen en cada petición; no hace f
 | Variable | Encendida | Apagada (por omisión) |
 |---|---|---|
 | `PLANTA_VISTA_UNICA` | `1` (o `si`, `on`, `todos`) para todos los roles; o una lista de roles, p. ej. `compras` o `compras,almacen` (acepta `disenador` sin ñ). Para esos roles existen `/inicio`, «Inicio» en el riel y el logo a Inicio. | `/api/vista-unica/*` responde 404 **sin pedir sesión**; `/inicio` manda a la pantalla de siempre; el riel, el logo y la entrada quedan como hoy; no se guarda nada en el navegador. |
-| `PLANTA_VISTA_UNICA_ARRANQUE` (pide la anterior) | `1`: al entrar a Planta (`/` y después del login) se abre Inicio en vez de la pantalla de siempre. | Inicio solo es una entrada más del menú. |
+| `PLANTA_VISTA_UNICA_ARRANQUE` (pide la anterior) | `1`: al entrar a Planta (`/`, después del login y al regresar de Cuentas 3G) se abre Inicio en vez de la pantalla de siempre. | Inicio solo es una entrada más del menú. |
 | `PLANTA_VISTA_UNICA_RECHAZOS_DIAS` (ajuste, no bandera; solo cuenta con la vista encendida para almacén) | Número de días que cuenta «Tus cambios rechazados» de almacén, p. ej. `14`. `0` quita ese número. | Sin poner (o inválida): 7 días. |
 
 Orden sugerido:
