@@ -1,31 +1,37 @@
 /* Rediseño 2 · Planta · pantallas de piso: TV de producción y terminal de las áreas (DISENO-v2 §3.6 y §4.16).
    TODO bajo :root[data-diseno="3g"]. La envoltura .r2-piso[data-tema] declara SUS tokens: no le afectan el tema de la raíz
    ni lo que deje la ola 3. TV: oscuro por omisión, letra mínima 22 px, renglón de 104 px, 8 obras por página.
-   Terminal: claro por omisión, objetivos de 64–80 px, renglón de 88 px. */
+   Terminal: claro por omisión, objetivos de 64–80 px, renglón de 88 px.
+   Diseño 3G v2 (3-dic-2026): los tokens de piso son los MISMOS valores del paquete v2 (claro y oscuro), escritos aquí porque
+   el piso no sigue el tema de la raíz: acción en Rojo 3G (#BE202E; en oscuro #F2606E con texto #2B0508), errores en óxido,
+   foco e información en Azul 3G, neutros de la marca (Gris profundo #0E1414, Blanco #FAFCFC, Niebla #E4E7E7) y letra Archivo
+   (viene de --g3-f-texto/--g3-f-titulo del paquete). Solo variables y colores de siempre: nada de :has, :is ni color-mix
+   aquí, porque lo ven las TV y tabletas con navegador viejo (Chrome < 87). */
 
 /* ---------- Tokens de piso ---------- */
 :root[data-diseno="3g"] .r2-piso[data-tema="claro"] {
   color-scheme: light;
-  --g3-fondo: #f2f2f2; --g3-superficie: #ffffff; --g3-contenedor: #ebebeb; --g3-contenedor-alto: #e0e0e0;
-  --g3-tinta: #141414; --g3-tinta-2: #4a4a4a; --g3-tinta-3: #5e5e5e;
-  --g3-linea: #dcdcdc; --g3-linea-fuerte: #b8b8b8; --g3-linea-campo: #7a7a7a; --g3-hover: rgba(0, 0, 0, 0.05);
-  --g3-primario: #0e4e92; --g3-primario-hover: #0b3f77; --g3-sobre-primario: #ffffff; --g3-primario-suave: #d6e4f5; --g3-sobre-primario-suave: #062448;
-  --g3-primario-tinte: rgba(14, 78, 146, 0.1); --g3-foco: rgba(14, 78, 146, 0.6); --g3-foco-anillo: rgba(14, 78, 146, 0.22);
-  --g3-ok: #0f6b2c; --g3-ok-suave: #e1f2e6; --g3-aviso: #7a4f00; --g3-aviso-suave: #fbe7bd; --g3-mal: #a8221b; --g3-mal-suave: #f9dcd8;
-  --g3-info: #155aa8; --g3-info-suave: #d8e5fa; --g3-neutro: #4a4a4a; --g3-neutro-suave: #e6e6e6;
-  --g3-sobre-mal: #ffffff;
+  --g3-fondo: #eef1f1; --g3-superficie: #fafcfc; --g3-contenedor: #e4e7e7; --g3-contenedor-alto: #d7dcdc;
+  --g3-tinta: #0e1414; --g3-tinta-2: #5c5d5d; --g3-tinta-3: #636767;
+  --g3-linea: #dce1e1; --g3-linea-fuerte: #bfc6c6; --g3-linea-campo: #7a8282; --g3-hover: rgba(14, 20, 20, 0.05);
+  --g3-primario: #be202e; --g3-primario-hover: #a31b27; --g3-sobre-primario: #ffffff; --g3-primario-suave: #fbe6e8; --g3-sobre-primario-suave: #8e1622;
+  --g3-primario-tinte: rgba(190, 32, 46, 0.08); --g3-foco: rgba(14, 78, 146, 0.65); --g3-foco-anillo: rgba(14, 78, 146, 0.22);
+  --g3-ok: #137333; --g3-ok-suave: #e3f2e8; --g3-aviso: #8a5a00; --g3-aviso-suave: #fbebc8; --g3-mal: #b4380e; --g3-mal-suave: #fce6dc;
+  --g3-info: #0e4e92; --g3-info-suave: #dce7f4; --g3-neutro: #5c5d5d; --g3-neutro-suave: #e4e7e7;
+  --g3-instalacion: #0e4e92; --g3-instalacion-suave: #dce7f4; --g3-mantenimiento: #086b74; --g3-mantenimiento-suave: #d2efee;
+  --g3-garantia: #6b3fbf; --g3-garantia-suave: #e9e1f8; --g3-sobre-mal: #ffffff;
 }
 :root[data-diseno="3g"] .r2-piso[data-tema="oscuro"] {
   color-scheme: dark;
-  --g3-fondo: #0d0d0d; --g3-superficie: #171717; --g3-contenedor: #222222; --g3-contenedor-alto: #2c2c2c;
-  --g3-tinta: #f2f2f2; --g3-tinta-2: #c4c4c4; --g3-tinta-3: #a3a3a3;
-  --g3-linea: #2e2e2e; --g3-linea-fuerte: #4a4a4a; --g3-linea-campo: #8a8a8a; --g3-hover: rgba(255, 255, 255, 0.06);
-  --g3-primario: #9cc3f0; --g3-primario-hover: #b6d3f4; --g3-sobre-primario: #04213f; --g3-primario-suave: #173a63; --g3-sobre-primario-suave: #d6e4f5;
-  --g3-primario-tinte: rgba(156, 195, 240, 0.14); --g3-foco: rgba(156, 195, 240, 0.7); --g3-foco-anillo: rgba(156, 195, 240, 0.25);
-  --g3-ok: #7ddc95; --g3-ok-suave: #173a24; --g3-aviso: #ffcc66; --g3-aviso-suave: #3d300f; --g3-mal: #ff8a80; --g3-mal-suave: #4a1a16;
-  --g3-info: #9cc3f0; --g3-info-suave: #1a2c45; --g3-neutro: #c4c4c4; --g3-neutro-suave: #262626;
-  --g3-instalacion: #a8c8ff; --g3-instalacion-suave: #1c2d47; --g3-mantenimiento: #73d6dc; --g3-mantenimiento-suave: #123a3c;
-  --g3-garantia: #cdb6ff; --g3-garantia-suave: #2f2447; --g3-sobre-mal: #3a0b07;
+  --g3-fondo: #0e1414; --g3-superficie: #151c1c; --g3-contenedor: #1e2626; --g3-contenedor-alto: #283131;
+  --g3-tinta: #eef1f1; --g3-tinta-2: #b9c1c1; --g3-tinta-3: #96a0a0;
+  --g3-linea: #263030; --g3-linea-fuerte: #3a4545; --g3-linea-campo: #7e8a8a; --g3-hover: rgba(238, 241, 241, 0.06);
+  --g3-primario: #f2606e; --g3-primario-hover: #f57b86; --g3-sobre-primario: #2b0508; --g3-primario-suave: #3d1519; --g3-sobre-primario-suave: #ffd0d4;
+  --g3-primario-tinte: rgba(242, 96, 110, 0.12); --g3-foco: rgba(143, 182, 232, 0.75); --g3-foco-anillo: rgba(143, 182, 232, 0.25);
+  --g3-ok: #7fd19b; --g3-ok-suave: #173527; --g3-aviso: #f0c066; --g3-aviso-suave: #3b2f12; --g3-mal: #ff9c7a; --g3-mal-suave: #45200f;
+  --g3-info: #9dc0ee; --g3-info-suave: #18293f; --g3-neutro: #b9c1c1; --g3-neutro-suave: #262e2e;
+  --g3-instalacion: #9dc0ee; --g3-instalacion-suave: #18293f; --g3-mantenimiento: #73d6dc; --g3-mantenimiento-suave: #123a3c;
+  --g3-garantia: #cdb6ff; --g3-garantia-suave: #2f2447; --g3-sobre-mal: #3a1105;
 }
 :root[data-diseno="3g"] .r2-piso { background: var(--g3-fondo); color: var(--g3-tinta); font-family: var(--g3-f-texto); }
 :root[data-diseno="3g"] .r2-piso-punto { width: 16px; height: 16px; border-radius: 50%; flex: none; background: var(--g3-primario); }
