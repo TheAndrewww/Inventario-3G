@@ -5,10 +5,12 @@
 //        producción (ProyectoTimeline y sus partes) dentro de .g3tv-mapa, bajo html[data-g3-tv] (pantallas de TV, ola 3).
 // Lee las clases que de verdad aparecen en src/ (con sus variantes hover:, focus:, md:…) y escribe una regla por clase.
 // Reglas de color (resumen):
-//   gris → neutros (fondo, superficie, contenedor, tinta, líneas)       rojo 700-900 → azul acero (acción, era la marca)
+//   gris → neutros (fondo, superficie, contenedor, tinta, líneas)       rojo 700-900 → acción (Rojo 3G)
 //   rojo 50-600 y rosa → «mal» (errores, peligro)                       azul, cielo → «info» (claros) y acción (fuertes)
 //   verde, esmeralda → «ok»       amarillo, ámbar, naranja → «aviso»    morado, violeta, índigo → lila (garantía)
 //   turquesa, cian → mantenimiento.  Fondos fuertes llevan su color de texto (contraste en claro y oscuro).
+//   Anillos de foco → --g3-foco (Azul 3G), de cualquier color: focus:/focus-visible:/focus-within:ring-*, y el ring-* suelto
+//   que solo se prende al enfocar (focus:ring-2 … ring-blue-500). Los demás anillos (marcos fijos) siguen la regla de bordes.
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,9 +38,28 @@ const FAMILIAS = 'red|rose|pink|gray|slate|zinc|neutral|stone|blue|sky|indigo|vi
 const VARIANTES = 'hover|focus|focus-within|focus-visible|active|disabled|group-hover|placeholder|sm|md|lg|xl';
 const RE = new RegExp(`(?<![\\w-])((?:(?:${VARIANTES}):)*)(bg|text|border|border-[lrtbxy]|ring|divide|from|via|to|placeholder)-(white|black|(?:${FAMILIAS})-(?:50|[1-9]00))(?![\\w-])`, 'g');
 const clases = new Map();
+// ring-* sin variante: ¿se usa como foco? Cuenta por línea: «foco» si la línea solo prende el anillo con focus:ring(-N)
+// (sin un ring / ring-N suelto); «fijo» si no. Solo es de foco si nunca se usa como marco fijo.
+const ANCHO_FOCO = /(?<![\w-])(?:[\w-]+:)*(?:focus|focus-visible|focus-within):ring(?:-[0-8])?(?![\w-])/;
+const ANCHO_FIJO = /(?<![\w:-])ring(?:-[0-8])?(?![\w-])/;
+const usoAnillo = new Map();
 for (const a of archivos) {
-  const t = readFileSync(a, 'utf8');
-  for (const m of t.matchAll(RE)) clases.set(m[0], { variantes: m[1] ? m[1].slice(0, -1).split(':') : [], util: m[2], color: m[3] });
+  for (const linea of readFileSync(a, 'utf8').split('\n')) {
+    for (const m of linea.matchAll(RE)) {
+      clases.set(m[0], { variantes: m[1] ? m[1].slice(0, -1).split(':') : [], util: m[2], color: m[3] });
+      if (m[2] !== 'ring' || m[1]) continue;
+      const u = usoAnillo.get(m[0]) || { foco: 0, fijo: 0 };
+      if (ANCHO_FOCO.test(linea) && !ANCHO_FIJO.test(linea)) u.foco++; else u.fijo++;
+      usoAnillo.set(m[0], u);
+    }
+  }
+}
+const VARIANTES_FOCO = ['focus', 'focus-visible', 'focus-within'];
+function anilloDeFoco(clase, variantes) {
+  if (variantes.some((v) => VARIANTES_FOCO.includes(v))) return true;
+  const u = usoAnillo.get(clase);
+  if (u && u.foco && u.fijo) console.warn(`${clase}: se usa como foco y como marco fijo; se queda con el color de marco`);
+  return Boolean(u && u.foco && !u.fijo);
 }
 
 // ---------- color de Tailwind → token ----------
@@ -95,7 +116,6 @@ function borde(color, util) {
   if (color === 'black') return 'var(--g3-tinta)';
   const [n, s] = [color.replace(/-\d+$/, ''), +color.match(/\d+$/)[0]];
   const f = familia(n);
-  if (util === 'ring' && (f === 'rojo' || f === 'azul') && s >= 300) return 'var(--g3-primario)'; // anillos de foco
   if (f === 'gris') {
     if (s <= 200) return 'var(--g3-linea)';
     if (s <= 400) return 'var(--g3-linea-fuerte)';
@@ -147,7 +167,8 @@ for (const [clase, { variantes, util, color }] of orden) {
     cuerpo = lado ? `border-${lado}-color: ${v};` : util === 'border-x' ? `border-left-color: ${v}; border-right-color: ${v};` : util === 'border-y' ? `border-top-color: ${v}; border-bottom-color: ${v};` : `border-color: ${v};`;
     destino = reglasBorde;
   } else if (util === 'ring') {
-    cuerpo = `--tw-ring-color: ${borde(color, 'ring')};`; destino = reglasBorde;
+    // Foco = Azul 3G siempre (nunca el rojo de acción); un marco fijo usa el color de su estado (mal, aviso, info…)
+    cuerpo = `--tw-ring-color: ${anilloDeFoco(clase, variantes) ? 'var(--g3-foco)' : borde(color, 'ring')};`; destino = reglasBorde;
   } else if (util === 'divide') {
     const sel = selector(clase, variantes, util) + ' > :not([hidden]) ~ :not([hidden])';
     reglasBorde.push({ sel, cuerpo: `border-color: ${borde(color, util)};`, mq: medio(variantes) });

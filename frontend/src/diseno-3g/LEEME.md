@@ -19,8 +19,12 @@
 - **Colores sueltos:** «Atrasadas» y urgente del tablero → `--g3-mal`; «hoy» del calendario → `--g3-primario`; avisos
   flotantes «mal» → óxido; escenario de Anuncios → Gris profundo. `theme-color` del navegador y del manifest → #be202e.
   Iconos de pestaña y de app → los de `Plataforma-3G/diseno-3g/marca/` v2 (cuadro #0E1414).
-- **No se tocó:** la TV clásica (`src/tv-clasico`), correos y PDF del servidor, `planta-mapa-tailwind.css` (generado, sigue
-  igual: el rojo 700–900 y el azul 500+ de Tailwind ya se pintaban con `--g3-primario`, que ahora es el Rojo 3G).
+- **No se tocó:** la TV clásica (`src/tv-clasico`), correos y PDF del servidor.
+- **`planta-mapa-tailwind.css`** (regenerado con el script): el rojo 700–900 y el azul 500+ de Tailwind se siguen pintando con
+  `--g3-primario` (ahora el Rojo 3G), **menos los anillos de foco**: `focus:`/`focus-visible:`/`focus-within:ring-*` (y un
+  `ring-*` suelto que solo se prende al enfocar) van a `--g3-foco` (Azul 3G), de cualquier color. Los anillos fijos siguen la
+  regla de bordes: urgente (`ring-red-400`) y «hay que cerrar» (`ring-red-500`) → `--g3-mal`; falla → `--g3-aviso`. Al
+  regenerar se fueron ~220 reglas de clases que ya no aparecen en `src/`.
 
 ## Solo el diseño nuevo (16-oct-2026)
 
@@ -74,7 +78,7 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 |---|---|---|
 | `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v2.0.0** (`Plataforma-3G/diseno-3g/`, 3-dic-2026; `sistemas.json` y `puentes/` siguen iguales que en v1). SHA-256 abajo. |
 | `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
-| `planta-mapa-tailwind.css` | **Generado** por `generar-mapa-tailwind.mjs` | Re-pinta con tokens las ~390 clases de color de Tailwind que usa Planta (gris → neutros, rojo 700–900 y azul fuerte → acción `--g3-primario`, que en v2 es el Rojo 3G; estados…). Si se agregan colores nuevos: `node src/diseno-3g/generar-mapa-tailwind.mjs` desde `frontend/`. |
+| `planta-mapa-tailwind.css` | **Generado** por `generar-mapa-tailwind.mjs` | Re-pinta con tokens las ~170 clases de color de Tailwind que usa Planta (gris → neutros, rojo 700–900 y azul fuerte → acción `--g3-primario`, que en v2 es el Rojo 3G; anillos de foco → `--g3-foco`; estados…). Si se agregan colores nuevos: `node src/diseno-3g/generar-mapa-tailwind.mjs` desde `frontend/`. |
 | `planta-3g.css` | Propio de Planta | Armazón (riel, barra, pestañas, barra inferior), radios, sombras, tablas, formularios y modales de siempre bajo el interruptor. |
 | `menuPlanta.js` | Propio | Grupos del riel (Almacén, Compras, Producción, Calendario, Herramientas y cuadrillas, Administración), títulos claros de cada pantalla y secciones con pestañas (Tickets de material, Compras). **Permisos y rutas salen de `ALL_MENU_ITEMS`** (`components/layout/Sidebar.jsx`); si se agrega una pantalla allí y no aquí, aparece en «Otros». |
 | `RutaDiseno3G.jsx` | Propio (ola 2) | En cada cambio de ruta llama `forzarDiseno3G()` (lo monta `App.jsx`). Hasta el 16-oct-2026 llamaba `G3.aplicar()`. |
