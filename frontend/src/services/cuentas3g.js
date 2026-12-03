@@ -2,28 +2,32 @@
 // sessionStorage) y, al regresar a /entrar/regreso, manda { code, code_verifier, nonce } al servidor de Planta, que
 // canjea, valida y contesta igual que /auth/login: { usuario, token }.
 //
-// VITE_CUENTAS3G_MODO (pública, al construir): «apagado» o sin poner = la pantalla de siempre, sin ninguna petición nueva;
-// «ambos» = botón «Entrar con tu cuenta 3G» más el acceso de siempre; «solo» = solo el botón (el acceso de siempre vuelve
-// a salir únicamente si el servidor tiene puesta la llave de emergencia). Sin VITE_CUENTAS3G_EMISOR o
-// VITE_CUENTAS3G_CLIENTE_ID se queda en «apagado». Las tres son públicas: ningún secreto vive en la pantalla.
+// VITE_CUENTAS3G_MODO (pública, al construir): «ambos» (POR OMISIÓN desde el 3-dic-2026) = botón «Entrar con tu cuenta 3G»
+// más el acceso de siempre; «solo» = solo el botón (el acceso de siempre vuelve a salir únicamente si el servidor tiene
+// puesta la llave de emergencia); «apagado» = la pantalla de siempre, sin ninguna petición nueva. El botón solo sale cuando
+// el SERVIDOR de Planta también está encendido (/api/auth/cuentas3g/estado): mientras siga apagado, nada cambia a la vista.
+// Emisor, cliente y origen tienen valores por omisión no secretos (ver cuentas3gValores.js): ningún secreto vive en la
+// pantalla.
+
+import { configCuentas3g, destinoInterno, idaDesdeOtroOrigen } from './cuentas3gValores.js';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 const IDA = 'cuentas3g-ida';
 const DIEZ_MIN = 10 * 60 * 1000;
+// Variable por variable (no el objeto import.meta.env entero): así Vite no mete en el JS público ninguna otra VITE_.
+const C3G = configCuentas3g({
+  VITE_CUENTAS3G_MODO: import.meta.env.VITE_CUENTAS3G_MODO,
+  VITE_CUENTAS3G_EMISOR: import.meta.env.VITE_CUENTAS3G_EMISOR,
+  VITE_CUENTAS3G_CLIENTE_ID: import.meta.env.VITE_CUENTAS3G_CLIENTE_ID,
+  VITE_CUENTAS3G_ORIGEN: import.meta.env.VITE_CUENTAS3G_ORIGEN,
+});
 
-const emisor = () => String(import.meta.env.VITE_CUENTAS3G_EMISOR || '').trim().replace(/\/+$/, '');
-const clienteId = () => String(import.meta.env.VITE_CUENTAS3G_CLIENTE_ID || '').trim();
+export const modoCuentas3g = () => C3G.modo;
 
-export const modoCuentas3g = () => {
-  const m = String(import.meta.env.VITE_CUENTAS3G_MODO || '').trim().toLowerCase();
-  if (m !== 'ambos' && m !== 'solo') return 'apagado';
-  return emisor() && clienteId() ? m : 'apagado';
-};
+export const emisorCuentas3g = () => C3G.emisor;
 
-export const emisorCuentas3g = () => emisor();
-
-// Solo rutas internas: empiezan con «/» y no con «//» (DISEÑO §2.6).
-const destinoSeguro = (d) => (typeof d === 'string' && d.startsWith('/') && !d.startsWith('//') && !d.startsWith('/\\') ? d : null);
+// Solo rutas internas: empiezan con «/», no con «//» ni «/\», sin caracteres de control (DISEÑO §2.6).
+const destinoSeguro = destinoInterno;
 
 // Con el servidor en «apagado», o con un servidor anterior a PLA-23, las rutas /auth/cuentas3g… no existen, y la petición
 // sin sesión cae en las rutas de Planta que piden sesión: responde 401 «No se proporcionó token…» (no 404). Las rutas
@@ -33,8 +37,17 @@ const rutaNoEncendida = (r, cuerpo) => r.status === 404 || (r.status === 401 && 
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const aleatorio = (n) => b64u(crypto.getRandomValues(new Uint8Array(n)));
 
-/** «Entrar con tu cuenta 3G»: guarda la ida y manda a Cuentas 3G. */
+/**
+ * «Entrar con tu cuenta 3G»: guarda la ida y manda a Cuentas 3G. Fuera de planta.3gvelarias.com (la dirección vieja de Vercel,
+ * una vista previa…) primero manda a planta.3gvelarias.com/entrar/cuentas3g?despues=…, porque Cuentas 3G solo acepta el
+ * regreso registrado de ese dominio (el servidor canjea con CUENTAS3G_REGRESO fijo).
+ */
 export async function irACuentas3g(destino) {
+  const otroOrigen = idaDesdeOtroOrigen(window.location.origin, C3G.origen, destino);
+  if (otroOrigen) {
+    window.location.assign(otroOrigen);
+    return;
+  }
   const state = aleatorio(16);
   const nonce = aleatorio(16);
   const verificador = aleatorio(32);
@@ -45,7 +58,7 @@ export async function irACuentas3g(destino) {
     throw new Error('Este navegador no deja guardar la entrada (modo privado sin almacenamiento). Prueba en una ventana normal.');
   }
   const q = new URLSearchParams({
-    client_id: clienteId(),
+    client_id: C3G.clienteId,
     redirect_uri: `${window.location.origin}/entrar/regreso`,
     response_type: 'code',
     scope: 'openid',
@@ -54,7 +67,7 @@ export async function irACuentas3g(destino) {
     code_challenge: reto,
     code_challenge_method: 'S256',
   });
-  window.location.assign(`${emisor()}/autorizar?${q}`);
+  window.location.assign(`${C3G.emisor}/autorizar?${q}`);
 }
 
 /** Al regresar: compara el state, canjea en el servidor de Planta y devuelve { token, usuario, destino }. */

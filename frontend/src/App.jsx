@@ -41,6 +41,7 @@ import StockBajoPage from './pages/StockBajoPage';
 import EntradasSalidasPage from './pages/EntradasSalidasPage';
 import AvisosProduccionPage from './pages/AvisosProduccionPage';
 import EntrarRegresoPage from './pages/EntrarRegresoPage';
+import EntrarCuentas3gPage from './pages/EntrarCuentas3gPage';
 import { modoCuentas3g } from './services/cuentas3g';
 import RutaDiseno3G from './diseno-3g/RutaDiseno3G';
 import { useVersionCheck } from './hooks/useVersionCheck';
@@ -113,8 +114,11 @@ function App() {
         <Route path="/terminal" element={<TerminalAreaPage />} />
         <Route path="/terminal/:area" element={<TerminalAreaPage />} />
         {/* Regreso de Cuentas 3G (E1 · PLA-24): pública y fuera del AuthProvider. Solo con VITE_CUENTAS3G_MODO en «ambos»
-            o «solo»; apagado, la ruta no existe (como hoy). */}
+            (por omisión) o «solo»; con «apagado», la ruta no existe. */}
         {modoCuentas3g() !== 'apagado' && <Route path="/entrar/regreso" element={<EntrarRegresoPage />} />}
+        {/* Entrada directa con Cuentas 3G (3-dic-2026): /entrar/cuentas3g?despues=/ruta, pública y fuera del AuthProvider.
+            Existe siempre: si Cuentas 3G está apagada, manda a /login con el mismo destino. */}
+        <Route path="/entrar/cuentas3g" element={<EntrarCuentas3gPage />} />
 
         {/* Resto de la aplicación con autenticación */}
         <Route path="/*" element={

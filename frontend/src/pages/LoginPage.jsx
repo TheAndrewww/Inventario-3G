@@ -6,10 +6,11 @@ import toast from 'react-hot-toast';
 import { modoCuentas3g, irACuentas3g, estadoServidorCuentas3g } from '../services/cuentas3g';
 import VistaEntrar from '../rediseno2/gestion/VistaEntrar';
 
-// Entrar con tu cuenta 3G (E1 · PLA-24). VITE_CUENTAS3G_MODO apagado (o sin poner) = esta pantalla exactamente como
-// siempre, sin ninguna petición nueva. «ambos»: el botón arriba y el acceso de siempre abajo. «solo»: solo el botón; el
-// formulario vuelve únicamente si el servidor tiene la llave de emergencia (solo Dirección) o si el servidor todavía no
-// está en «solo». Se ve igual con el diseño de siempre y con Diseño 3G (excepción de §3.5).
+// Entrar con tu cuenta 3G (E1 · PLA-24). VITE_CUENTAS3G_MODO apagado = esta pantalla exactamente como siempre, sin
+// ninguna petición nueva. «ambos» (por omisión desde el 3-dic-2026): el botón arriba y el acceso de siempre abajo, pero
+// SOLO cuando el servidor también dice «ambos» o «solo»; mientras pregunta, o con el servidor apagado o sin respuesta, la
+// pantalla es la de siempre (el botón nunca aparece para luego esconderse). «solo»: solo el botón; el formulario vuelve
+// únicamente si el servidor tiene la llave de emergencia (solo Dirección) o si el servidor todavía no está en «solo».
 const MODO_C3G = modoCuentas3g();
 
 const LoginPage = () => {
@@ -39,8 +40,11 @@ const LoginPage = () => {
 
   const modoServidor = servidorC3g?.modo;
   const emergenciaC3g = MODO_C3G === 'solo' && !!servidorC3g?.emergencia;
-  const botonC3g = conC3g && modoServidor !== 'apagado';
+  // El botón depende de lo que dice el servidor (no de la variable sola): así no se ve un instante mientras llega el estado.
+  const botonC3g = conC3g && (modoServidor === 'ambos' || modoServidor === 'solo');
   const conFormulario = !conC3g || MODO_C3G === 'ambos' || modoServidor === 'apagado' || modoServidor === 'ambos' || emergenciaC3g;
+  // Sin botón ni aviso de «solo», la pantalla es la de siempre (el error va bajo el formulario, sin el bloque vacío de arriba).
+  const vistaC3g = botonC3g || !conFormulario;
 
   const entrarConC3g = async () => {
     setYendoC3g(true);
@@ -100,7 +104,7 @@ const LoginPage = () => {
   };
 
   return (
-    <VistaEntrar formData={formData} handleChange={handleChange} handleSubmit={handleSubmit} loading={loading} error={error} conC3g={conC3g}
+    <VistaEntrar formData={formData} handleChange={handleChange} handleSubmit={handleSubmit} loading={loading} error={error} conC3g={vistaC3g}
       botonC3g={botonC3g} conFormulario={conFormulario} emergenciaC3g={emergenciaC3g} yendoC3g={yendoC3g} entrarConC3g={entrarConC3g} />
   );
 };
