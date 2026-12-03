@@ -142,6 +142,7 @@ export const banderasPlanta = async () => {
     const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
     const { subirProduccionEncendida } = await import('../services/subirProduccion.service.js');
+    const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -174,7 +175,10 @@ export const banderasPlanta = async () => {
         { nombre: 'CALIDAD_AVAL_CIERRA', encendida: calidadAvalCierra() },
         { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() },
         // 3-dic: «Subir producción» desde la ventana de la obra del tablero (apagada: las rutas responden 404)
-        { nombre: 'TALLER_SUBIR_PRODUCCION', encendida: subirProduccionEncendida() }
+        { nombre: 'TALLER_SUBIR_PRODUCCION', encendida: subirProduccionEncendida() },
+        // 28-nov: vista única (Inicio por perfil). La de arranque solo cuenta con PLANTA_VISTA_UNICA encendida para alguien.
+        { nombre: 'PLANTA_VISTA_UNICA', encendida: vistaUnicaEncendida() },
+        { nombre: 'PLANTA_VISTA_UNICA_ARRANQUE', encendida: arranqueEncendido() }
     ];
 };
 
