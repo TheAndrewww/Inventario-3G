@@ -76,8 +76,8 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 
 | Archivo | Origen | Qué es |
 |---|---|---|
-| `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v2.0.0** (`Plataforma-3G/diseno-3g/`, 3-dic-2026; `sistemas.json` y `puentes/` siguen iguales que en v1). SHA-256 abajo. |
-| `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
+| `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v2.0.0** (`Plataforma-3G/diseno-3g/`, 3-dic-2026; `sistemas.json` y `puentes/` siguen iguales que en v1). SHA-256 abajo. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
+| `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. |
 | `planta-mapa-tailwind.css` | **Generado** por `generar-mapa-tailwind.mjs` | Re-pinta con tokens las ~170 clases de color de Tailwind que usa Planta (gris → neutros, rojo 700–900 y azul fuerte → acción `--g3-primario`, que en v2 es el Rojo 3G; anillos de foco → `--g3-foco`; estados…). Si se agregan colores nuevos: `node src/diseno-3g/generar-mapa-tailwind.mjs` desde `frontend/`. |
 | `planta-3g.css` | Propio de Planta | Armazón (riel, barra, pestañas, barra inferior), radios, sombras, tablas, formularios y modales de siempre bajo el interruptor. |
 | `menuPlanta.js` | Propio | Grupos del riel (Almacén, Compras, Producción, Calendario, Herramientas y cuadrillas, Administración), títulos claros de cada pantalla y secciones con pestañas (Tickets de material, Compras). **Permisos y rutas salen de `ALL_MENU_ITEMS`** (`components/layout/Sidebar.jsx`); si se agrega una pantalla allí y no aquí, aparece en «Otros». |
