@@ -9,8 +9,8 @@ import {
 import VistaProveedores from '../rediseno2/gestion/VistaProveedores';
 
 // B3 paso 1 · PLA-11 (solo con Diseño 3G): liga a la otra mitad de «Proveedores», que vive en Finanzas.
-// La dirección de Finanzas es privada: Planta no la escribe en su JS público. Si una página con sesión la configuró
-// (G3.configurar), es enlace; si no, dice «Ábrela desde Inicio 3G», como el selector de apps.
+// Desde Diseño 3G v2.1.0 la dirección sale de G3.sistemas (dominio oficial https://finanzas.3gvelarias.com) y es enlace.
+// Si algún día faltara, dice «Ábrela desde Inicio 3G», como antes.
 const VISTA_FINANZAS = '/#vista=proveedores-a-credito';
 const urlFinanzas = () => {
   try {
