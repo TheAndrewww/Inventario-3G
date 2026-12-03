@@ -142,8 +142,10 @@
 @keyframes r2-pub-gira { to { transform: rotate(360deg); } }
 
 /* ---------- Anuncios ---------- */
+/* Escenario (Diseño 3G v2): Gris profundo #0E1414 de la marca y textos en los neutros claros del paquete (igual en los dos
+   temas: es el fondo de la imagen). Colores con rgba() de comas para las TV con navegador viejo. */
 :root[data-diseno="3g"] .r2-pub-anuncios {
-  --r2-pub-escenario: #0d0d0d; --r2-pub-sobre-escenario: #f2f2f2; --r2-pub-sobre-escenario-2: #c4c4c4; --r2-pub-velo: rgb(13 13 13 / 0.78);
+  --r2-pub-escenario: #0e1414; --r2-pub-sobre-escenario: #eef1f1; --r2-pub-sobre-escenario-2: #b9c1c1; --r2-pub-velo: rgba(14, 20, 20, 0.78);
   position: fixed; inset: 0; overflow: hidden;
 }
 :root[data-diseno="3g"] .r2-pub-escenario { position: absolute; inset: 0; background: var(--r2-pub-escenario); }
@@ -162,11 +164,11 @@
   background: var(--r2-pub-velo); color: var(--r2-pub-sobre-escenario); font: 600 22px/28px var(--g3-f-texto); font-variant-numeric: tabular-nums;
 }
 :root[data-diseno="3g"] .r2-pub-puntos { display: inline-flex; align-items: center; gap: 8px; }
-:root[data-diseno="3g"] .r2-pub-punto { width: 10px; height: 10px; border-radius: 5px; background: rgb(242 242 242 / 0.45); transition: width 0.3s ease-out, background-color 0.3s ease-out; }
+:root[data-diseno="3g"] .r2-pub-punto { width: 10px; height: 10px; border-radius: 5px; background: rgba(238, 241, 241, 0.45); transition: width 0.3s ease-out, background-color 0.3s ease-out; }
 :root[data-diseno="3g"] .r2-pub-punto--activo { width: 28px; background: var(--r2-pub-sobre-escenario); }
 :root[data-diseno="3g"] .r2-pub-avance {
   position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 4px; transform-origin: left center;
-  background: rgb(242 242 242 / 0.7); animation: r2-pub-avance 16s linear forwards;
+  background: rgba(238, 241, 241, 0.7); animation: r2-pub-avance 16s linear forwards;
 }
 @keyframes r2-pub-avance { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 :root[data-diseno="3g"] .r2-pub-estado {
@@ -192,7 +194,7 @@
   aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 12px;
   background: var(--g3-contenedor); box-shadow: inset 0 0 0 1px var(--g3-linea);
 }
-:root[data-diseno="3g"] .r2-pub-admin-imagen img { width: 100%; height: 100%; object-fit: contain; background: #0d0d0d; }
+:root[data-diseno="3g"] .r2-pub-admin-imagen img { width: 100%; height: 100%; object-fit: contain; background: var(--g3-gris-profundo, #0e1414); }
 :root[data-diseno="3g"] .r2-pub-admin-hueso { width: 100%; height: 100%; border-radius: 0; }
 :root[data-diseno="3g"] .r2-pub-admin-sin-imagen { display: inline-flex; align-items: center; gap: 8px; font: 500 14px/20px var(--g3-f-texto); color: var(--g3-tinta-2); }
 :root[data-diseno="3g"] .r2-pub-admin-texto { margin: 0; font: 500 15px/22px var(--g3-f-texto); color: var(--g3-tinta); overflow-wrap: anywhere; }

@@ -5,7 +5,7 @@
 :root[data-diseno="3g"] {
   /* Placa del código de barras y del QR: es la imagen del código (se lee igual en claro y en oscuro), no la interfaz */
   --r2-inv-placa: #ffffff;
-  --r2-inv-placa-error: #8c1d18; /* texto de error sobre la placa blanca (6.8:1) */
+  --r2-inv-placa-error: #8f2c0a; /* texto de error sobre la placa blanca: óxido de Diseño 3G v2 (8.3:1) */
 }
 
 /* Lo pegado arriba (--r2-tope): ya lo calcula la fundación en .r2-pagina (revisión final) */

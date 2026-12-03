@@ -1,8 +1,9 @@
 /* Rediseño 2 · Planta · estilos de oficina (DISENO-v2 §3 y §4).
    TODO vive bajo :root[data-diseno="3g"]: con el diseño apagado este archivo no cambia nada.
    Va después de los CSS del paquete Diseño 3G (usa sus tokens --g3-*). Clases propias: r2-*.
-   Identidad que se conserva: riel con selección en píldora, barra de vidrio, barra inferior de 5 lugares, botones píldora,
-   azul acero solo para acción/selección/foco, rojo 3G solo en el logo, Outfit solo en títulos. */
+   Identidad que se conserva: riel con selección en píldora, barra de vidrio, barra inferior de 5 lugares.
+   Diseño 3G v2 (3-dic-2026, libro de marca): Rojo 3G para acción y selección, Azul 3G solo para foco e información, óxido
+   para errores, neutros de la marca, letra Archivo en todo (alojada en src/diseno-3g/fuentes) y botones de esquina 10 px. */
 
 /* =========================================================================================
    1. Tokens del rediseño 2
@@ -46,13 +47,13 @@
   --r2-z-tabla: 10; --r2-z-filtros: 18; --r2-z-encabezado: 20; --r2-z-barra: 40; --r2-z-cajon: 45; --r2-z-riel: 47;
   --r2-z-dialogo: 50; --r2-z-visor: 60; --r2-z-menu: 70;
   /* Avisos flotantes (fondo oscuro en claro): íconos legibles sobre ese fondo */
-  --r2-flotante-ok: #81c995; --r2-flotante-mal: #ffb4ab;
+  --r2-flotante-ok: #7fd19b; --r2-flotante-mal: #ff9c7a; /* = ok y mal (óxido) del paquete v2 en oscuro */
   --r2-velo-oscuro: rgba(0, 0, 0, 0.82);
   --r2-negro-foto: #0b0b0b; /* fondo del visor de la cámara (es la imagen, no la interfaz) */
 }
-:root[data-diseno="3g"][data-g3-tema="oscuro"] { --r2-flotante-ok: #137333; --r2-flotante-mal: #b3261e; }
+:root[data-diseno="3g"][data-g3-tema="oscuro"] { --r2-flotante-ok: #137333; --r2-flotante-mal: #b4380e; }
 @media (prefers-color-scheme: dark) {
-  :root[data-diseno="3g"][data-g3-tema="auto"] { --r2-flotante-ok: #137333; --r2-flotante-mal: #b3261e; }
+  :root[data-diseno="3g"][data-g3-tema="auto"] { --r2-flotante-ok: #137333; --r2-flotante-mal: #b4380e; }
 }
 @media (max-width: 1200px) { :root[data-diseno="3g"] { --r2-relleno: 20px; } }
 @media (max-width: 720px) {
@@ -354,7 +355,7 @@
 :root[data-diseno="3g"] .r2-busqueda { position: relative; flex: 1 1 260px; max-width: 420px; min-width: 0; }
 :root[data-diseno="3g"] .r2-busqueda-lupa { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--g3-tinta-2); pointer-events: none; }
 :root[data-diseno="3g"] .r2-busqueda-campo {
-  width: 100%; height: var(--r2-control); margin: 0; padding: 0 40px 0 40px; border: 1px solid transparent; border-radius: var(--g3-r-pildora);
+  width: 100%; height: var(--r2-control); margin: 0; padding: 0 40px 0 40px; border: 1px solid transparent; border-radius: var(--g3-r-md);
   background: var(--g3-contenedor); color: var(--g3-tinta); font: var(--r2-t-campo); -webkit-appearance: none; appearance: none;
 }
 :root[data-diseno="3g"] .r2-busqueda-campo::-webkit-search-cancel-button { display: none; }
@@ -384,7 +385,7 @@
 :root[data-diseno="3g"] .r2-chip-cuenta { color: var(--g3-tinta-2); font-variant-numeric: tabular-nums; }
 :root[data-diseno="3g"] .r2-filtro--puesto .r2-chip-cuenta { color: inherit; }
 :root[data-diseno="3g"] .r2-quitar-filtros {
-  height: var(--r2-control); padding: 0 12px; border: 0; border-radius: var(--g3-r-pildora); background: transparent;
+  height: var(--r2-control); padding: 0 12px; border: 0; border-radius: var(--g3-r-boton, 10px); background: transparent;
   color: var(--g3-primario); font: 600 0.875rem/1.25rem var(--g3-f-texto); cursor: pointer; white-space: nowrap;
 }
 :root[data-diseno="3g"] .r2-quitar-filtros:hover { background: var(--g3-primario-tinte); }
@@ -422,7 +423,7 @@
 
 /* Segmentado y pestañas */
 :root[data-diseno="3g"] .r2-segmentado {
-  display: inline-flex; align-items: center; gap: 2px; padding: 3px; min-height: 36px; border-radius: var(--g3-r-pildora);
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px; min-height: 36px; border-radius: var(--g3-r-md);
   background: var(--g3-contenedor); max-width: 100%; overflow-x: auto; scrollbar-width: none;
 }
 :root[data-diseno="3g"] .r2-segmentado--ancho { display: flex; width: 100%; }
@@ -433,7 +434,7 @@
 }
 :root[data-diseno="3g"] .r2-segmento {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 0 14px; flex: none;
-  border: 0; border-radius: var(--g3-r-pildora); background: transparent; color: var(--g3-tinta-2);
+  border: 0; border-radius: calc(var(--g3-r-md) - 3px); background: transparent; color: var(--g3-tinta-2);
   font: 600 0.875rem/1.25rem var(--g3-f-texto); cursor: pointer; white-space: nowrap;
 }
 :root[data-diseno="3g"] .r2-segmento:hover { color: var(--g3-tinta); }
@@ -572,7 +573,7 @@
    ========================================================================================= */
 :root[data-diseno="3g"] .r2-boton {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
-  height: var(--r2-control); padding: 0 18px; margin: 0; border: 1px solid transparent; border-radius: var(--g3-r-pildora);
+  height: var(--r2-control); padding: 0 18px; margin: 0; border: 1px solid transparent; border-radius: var(--g3-r-boton, 10px);
   font: var(--r2-t-boton); white-space: nowrap; text-decoration: none; cursor: pointer; user-select: none;
   transition: background-color var(--g3-rapido) ease-out, border-color var(--g3-rapido) ease-out, color var(--g3-rapido) ease-out;
 }

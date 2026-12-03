@@ -1,4 +1,4 @@
-/*! Diseño 3G v1.1.0 — diseno-3g.js (sin dependencias, sin CDN)
+/*! Diseño 3G v2.0.0 — diseno-3g.js (sin dependencias, sin CDN)
    API (window.G3):
      G3.activo()                      → true si html[data-diseno="3g"]
      G3.aplicar()                     → lee ?diseno=3g|actual y localStorage('diseno-3g') y pone/quita el atributo
@@ -33,11 +33,13 @@
     return;
   }
 
-  var VERSION = '1.1.0';
+  var VERSION = '2.0.0';
   var CLAVE = 'diseno-3g';
   var CLAVE_TEMA = 'diseno-3g-tema';
   var RAIZ = document.documentElement;
-  var FUENTES_URL = 'https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap';
+  /* v2: la letra (Archivo) viene en diseno-3g.css con @font-face y archivos locales (fuentes/). Ya no se pide a Google.
+     Un sistema puede seguir pidiendo una hoja de letras propia con G3_CONFIG.fuentesUrl. */
+  var FUENTES_URL = null;
   /* Una sola línea y sin comillas dobles dentro: hay sistemas que comparan su copia contra este texto. */
   var FRAGMENTO = "<style>:root:not([data-diseno='3g']) .g3-si{display:none!important}</style><script>(function(d,k){try{var x=d.hasAttribute('data-g3-excluir'),r=window.G3_RUTAS_SIN_DISENO||[],p=location.pathname,i,s;for(i=0;i<r.length&&!x;i++){s=r[i];x=s instanceof RegExp?s.test(p):(s=String(s),s.slice(-1)==='/'&&(s=s.slice(0,-1)),p===s||p.indexOf(s+'/')===0)}if(x){d.removeAttribute('data-diseno');return}var q=new URLSearchParams(location.search).get('diseno');if(q==='3g'||q==='actual')localStorage.setItem(k,q);else q=localStorage.getItem(k);if(q==='3g'){d.setAttribute('data-diseno','3g');var t=localStorage.getItem(k+'-tema');if(/^(auto|claro|oscuro)$/.test(t))d.setAttribute('data-g3-tema',t)}else if(q==='actual')d.removeAttribute('data-diseno')}catch(e){}})(document.documentElement,'diseno-3g')<\/script>";
   var PARTES = FRAGMENTO.match(/^<style>(.*)<\/style><script>(.*)<\/script>$/);
@@ -146,6 +148,7 @@
     var cfg = window.G3_CONFIG || {};
     if (cfg.fuentes === false || RAIZ.hasAttribute('data-g3-sin-fuentes')) return;
     if (document.getElementById('g3-fuentes')) return;
+    if (!(cfg.fuentesUrl || FUENTES_URL)) return;
     var l = document.createElement('link');
     l.id = 'g3-fuentes';
     l.rel = 'stylesheet';
@@ -293,12 +296,12 @@
     ':host{all:initial;' +
     '--s:var(--g3-superficie,#fff);--t:var(--g3-tinta,#1f1f1f);--t2:var(--g3-tinta-2,#5e5e5e);--c:var(--g3-contenedor,#efefef);' +
     '--ca:var(--g3-contenedor-alto,#e5e5e5);--l:var(--g3-linea,#e3e3e3);--lc:var(--g3-linea-campo,#8f8f8f);' +
-    '--p:var(--g3-primario,#0e4e92);--ps:var(--g3-primario-suave,#d6e4f5);--sps:var(--g3-sobre-primario-suave,#062448);' +
-    '--h:var(--g3-hover,rgba(0,0,0,.05));--f:var(--g3-foco,rgba(14,78,146,.6));' +
+    '--p:var(--g3-primario,#be202e);--ps:var(--g3-primario-suave,#fbe6e8);--sps:var(--g3-sobre-primario-suave,#8e1622);' +
+    '--h:var(--g3-hover,rgba(14,20,20,.05));--f:var(--g3-foco,rgba(14,78,146,.65));' +
     '--v:var(--g3-vidrio-fuerte,rgba(255,255,255,.9));--vb:var(--g3-vidrio-borde,rgba(255,255,255,.6));' +
     '--sh:var(--g3-sombra-3,0 8px 24px rgba(0,0,0,.12),0 24px 60px rgba(0,0,0,.14));' +
-    '--ft:var(--g3-f-titulo,"Outfit",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);' +
-    'font-family:var(--g3-f-texto,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif);' +
+    '--ft:var(--g3-f-titulo,"Archivo",Arial,"Helvetica Neue",Helvetica,sans-serif);' +
+    'font-family:var(--g3-f-texto,"Archivo",Arial,"Helvetica Neue",Helvetica,sans-serif);' +
     'color:var(--t);-webkit-font-smoothing:antialiased;line-height:1.4}' +
     '*,*::before,*::after{box-sizing:border-box}svg{display:block;flex:none}' +
     '@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}';

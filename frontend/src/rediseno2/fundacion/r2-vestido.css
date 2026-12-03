@@ -4,49 +4,28 @@
    blancas con sombra y esquinas redondas, encabezados de tabla con color, estados en píldora).
    - Se carga DESPUÉS de r2.css y r2-piso.css (main.jsx). Cada regla lleva :not([data-vestido="no"]) en :root: así gana a las
      reglas de cada grupo (gestion.css, produccion.css…) sin !important, y con <html data-vestido="no"> se apaga entero.
-   - Paleta: grises + rojo 3G (el azul acero se queda solo para «información»). Oscuro: mismos tonos, más suaves. */
+   - Paleta (Diseño 3G v2, 3-dic-2026): los colores salen TODOS de los tokens del paquete. El rojo de acción, el fondo, los
+     contenedores, las líneas, el foco y las sombras ya no se fuerzan aquí: Rojo 3G #BE202E (oscuro #F2606E), neutros de la
+     marca y foco en Azul 3G. Antes este archivo ponía su propio rojo #c8102e y un fondo gris azulado #eef0f3.
+   - El brillo rojo del botón principal, la selección del riel y la cifra activa usa el Rojo 3G (190, 32, 46). */
 
-/* ───────────── 1. Tokens: el rojo 3G manda ───────────── */
+/* ───────────── 1. Tokens propios del vestido (los --g3-* vienen del paquete v2) ───────────── */
 :root[data-diseno="3g"]:not([data-vestido="no"]):not([data-g3-tema="oscuro"]):not([data-g3-tema="auto"]) {
-  --g3-fondo: #eef0f3;
-  --g3-contenedor: #eceef1;
-  --g3-contenedor-alto: #e2e5e9;
-  --g3-linea: #e4e6ea;
-  --g3-primario: #c8102e;
-  --g3-primario-hover: #a10c24;
-  --g3-sobre-primario: #ffffff;
-  --g3-primario-suave: #fde4e7;
-  --g3-sobre-primario-suave: #8a0c20;
-  --g3-primario-tinte: rgba(200, 16, 46, 0.06);
-  --g3-foco: rgba(200, 16, 46, 0.55);
-  --g3-foco-anillo: rgba(200, 16, 46, 0.2);
-  --g3-sombra-1: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
-  --g3-sombra-2: 0 2px 4px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.08);
-  --r2v-pizarra: #2f3542;
-  --r2v-pizarra-2: #454d5d;
-  --r2v-cebra: #f8f9fb;
+  --r2v-pizarra: #0e1414;   /* Gris profundo (cabecera de tabla y tira de info) */
+  --r2v-pizarra-2: #283131;
+  --r2v-cebra: rgba(14, 20, 20, 0.025);
 }
 @media (prefers-color-scheme: light) {
   :root[data-diseno="3g"][data-g3-tema="auto"]:not([data-vestido="no"]) {
-    --g3-fondo: #eef0f3; --g3-contenedor: #eceef1; --g3-contenedor-alto: #e2e5e9; --g3-linea: #e4e6ea;
-    --g3-primario: #c8102e; --g3-primario-hover: #a10c24; --g3-sobre-primario: #ffffff; --g3-primario-suave: #fde4e7;
-    --g3-sobre-primario-suave: #8a0c20; --g3-primario-tinte: rgba(200, 16, 46, 0.06); --g3-foco: rgba(200, 16, 46, 0.55);
-    --g3-foco-anillo: rgba(200, 16, 46, 0.2);
-    --r2v-pizarra: #2f3542; --r2v-pizarra-2: #454d5d; --r2v-cebra: #f8f9fb;
+    --r2v-pizarra: #0e1414; --r2v-pizarra-2: #283131; --r2v-cebra: rgba(14, 20, 20, 0.025);
   }
 }
 :root[data-diseno="3g"][data-g3-tema="oscuro"]:not([data-vestido="no"]) {
-  --g3-primario: #ff8a95; --g3-primario-hover: #ffa8b0; --g3-sobre-primario: #3b0008;
-  --g3-primario-suave: #4a1219; --g3-sobre-primario-suave: #ffd9dd; --g3-primario-tinte: rgba(255, 138, 149, 0.1);
-  --g3-foco: rgba(255, 138, 149, 0.7); --g3-foco-anillo: rgba(255, 138, 149, 0.25);
-  --r2v-pizarra: #2a2f3a; --r2v-pizarra-2: #353b48; --r2v-cebra: rgba(255, 255, 255, 0.02);
+  --r2v-pizarra: #283131; --r2v-pizarra-2: #303a3a; --r2v-cebra: rgba(255, 255, 255, 0.02);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-diseno="3g"][data-g3-tema="auto"]:not([data-vestido="no"]) {
-    --g3-primario: #ff8a95; --g3-primario-hover: #ffa8b0; --g3-sobre-primario: #3b0008;
-    --g3-primario-suave: #4a1219; --g3-sobre-primario-suave: #ffd9dd; --g3-primario-tinte: rgba(255, 138, 149, 0.1);
-    --g3-foco: rgba(255, 138, 149, 0.7); --g3-foco-anillo: rgba(255, 138, 149, 0.25);
-    --r2v-pizarra: #2a2f3a; --r2v-pizarra-2: #353b48; --r2v-cebra: rgba(255, 255, 255, 0.02);
+    --r2v-pizarra: #283131; --r2v-pizarra-2: #303a3a; --r2v-cebra: rgba(255, 255, 255, 0.02);
   }
 }
 
@@ -55,7 +34,7 @@
   background: radial-gradient(900px 320px at 100% -80px, var(--g3-primario-tinte) 0%, transparent 70%), var(--g3-fondo);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel {
-  background: var(--g3-superficie); border-right: 1px solid var(--g3-linea); box-shadow: 2px 0 12px rgba(16, 24, 40, 0.04);
+  background: var(--g3-superficie); border-right: 1px solid var(--g3-linea); box-shadow: 2px 0 12px rgba(14, 20, 20, 0.04);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel-grupo-titulo {
   text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.6875rem; color: var(--g3-tinta-3); padding-top: 10px;
@@ -67,12 +46,12 @@
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel-item[aria-current="page"],
 :root[data-diseno="3g"]:not([data-vestido="no"]) a.r2-riel-item[aria-current="page"]:hover {
   background: linear-gradient(135deg, var(--g3-primario) 0%, var(--g3-primario-hover) 100%); color: var(--g3-sobre-primario);
-  box-shadow: 0 4px 12px rgba(200, 16, 46, 0.28);
+  box-shadow: 0 4px 12px rgba(190, 32, 46, 0.28);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel-item[aria-current="page"] > svg { color: inherit; }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-barra {
   background: color-mix(in srgb, var(--g3-superficie) 88%, transparent); border-bottom: 1px solid var(--g3-linea);
-  box-shadow: 0 1px 0 rgba(16, 24, 40, 0.02);
+  box-shadow: 0 1px 0 rgba(14, 20, 20, 0.02);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-barra-area {
   text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.75rem; color: var(--g3-primario);
@@ -91,7 +70,7 @@
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-encabezado-dato {
   padding: 2px 10px; border-radius: 999px; background: var(--g3-contenedor); color: var(--g3-tinta-2); font-weight: 500;
 }
-:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-encabezado--pestanas { box-shadow: 0 2px 8px rgba(16, 24, 40, 0.05); }
+:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-encabezado--pestanas { box-shadow: 0 2px 8px rgba(14, 20, 20, 0.05); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-pestana:is([aria-current="page"], [aria-selected="true"]) { color: var(--g3-primario); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-pestana::after { height: 3px; }
 @media (max-width: 860px) {
@@ -114,7 +93,7 @@
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-cifra--activa,
 :root[data-diseno="3g"]:not([data-vestido="no"]) button.r2-tira-cifra--activa:hover {
   background: linear-gradient(135deg, var(--g3-primario) 0%, var(--g3-primario-hover) 100%); color: var(--g3-sobre-primario);
-  border-top-color: transparent; box-shadow: 0 6px 16px rgba(200, 16, 46, 0.3);
+  border-top-color: transparent; box-shadow: 0 6px 16px rgba(190, 32, 46, 0.3);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-cifra--activa .r2-tira-punto { background: var(--g3-sobre-primario); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-valor { font-size: 1.625rem; line-height: 1.875rem; font-weight: 700; }
@@ -122,12 +101,12 @@
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-punto { position: absolute; top: 12px; right: 12px; }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-palomita { position: absolute; top: 10px; right: 10px; }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-info {
-  align-self: stretch; gap: 16px; padding: 10px 18px; border-radius: 16px; color: #fff;
+  align-self: stretch; gap: 16px; padding: 10px 18px; border-radius: 16px; color: var(--g3-blanco-marca);
   background: linear-gradient(135deg, var(--r2v-pizarra) 0%, var(--r2v-pizarra-2) 100%); box-shadow: var(--g3-sombra-1);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-info .r2-tira-dato { flex-direction: column; align-items: flex-start; gap: 0; }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-info .r2-tira-texto { color: rgba(255, 255, 255, 0.75); }
-:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-info .r2-tira-valor--info { color: #fff; font-size: 1.25rem; line-height: 1.625rem; font-weight: 700; }
+:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-info .r2-tira-valor--info { color: var(--g3-blanco-marca); font-size: 1.25rem; line-height: 1.625rem; font-weight: 700; }
 @media (max-width: 720px) {
   :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-cifra { min-width: 108px; min-height: 64px; padding: 8px 12px; }
   :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tira-valor { font-size: 1.375rem; line-height: 1.625rem; }
@@ -142,7 +121,7 @@
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-filtro--puesto { background: var(--g3-primario-suave); color: var(--g3-sobre-primario-suave); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-segmentado { background: var(--g3-contenedor-alto); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-segmento[aria-checked="true"] {
-  background: var(--g3-primario); color: var(--g3-sobre-primario); box-shadow: 0 2px 6px rgba(200, 16, 46, 0.3);
+  background: var(--g3-primario); color: var(--g3-sobre-primario); box-shadow: 0 2px 6px rgba(190, 32, 46, 0.3);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-segmento[aria-checked="true"] .r2-segmento-cuenta { color: inherit; opacity: 0.85; }
 
@@ -151,14 +130,14 @@
   background: var(--g3-superficie); border-radius: 16px; box-shadow: var(--g3-sombra-2); margin-bottom: 8px;
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead th {
-  height: 44px; background: var(--r2v-pizarra); color: #fff; border-bottom: 0;
+  height: 44px; background: var(--r2v-pizarra); color: var(--g3-blanco-marca); border-bottom: 0;
   font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em;
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead tr:first-child th:first-child { border-top-left-radius: 16px; }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead tr:first-child th:last-child { border-top-right-radius: 16px; }
-:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead .r2-ordenar:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead .r2-ordenar:hover { background: rgba(255, 255, 255, 0.12); color: var(--g3-blanco-marca); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead .r2-casilla,
-:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead input { accent-color: #fff; }
+:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla thead input { accent-color: var(--g3-blanco-marca); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla :is(td, th):first-child { padding-left: 16px; }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla :is(td, th):last-child { padding-right: 16px; }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla tbody tr.r2-renglon:nth-child(even) { background: var(--r2v-cebra); }
@@ -203,9 +182,9 @@
 
 /* ───────────── 8. Botones ───────────── */
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-boton--principal {
-  background: linear-gradient(135deg, var(--g3-primario) 0%, var(--g3-primario-hover) 100%); box-shadow: 0 4px 12px rgba(200, 16, 46, 0.28);
+  background: linear-gradient(135deg, var(--g3-primario) 0%, var(--g3-primario-hover) 100%); box-shadow: 0 4px 12px rgba(190, 32, 46, 0.28);
 }
-:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-boton--principal:hover { filter: brightness(1.06); box-shadow: 0 6px 16px rgba(200, 16, 46, 0.34); }
+:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-boton--principal:hover { filter: brightness(1.06); box-shadow: 0 6px 16px rgba(190, 32, 46, 0.34); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-boton--contorno { background: var(--g3-superficie); border-color: var(--g3-linea); box-shadow: var(--g3-sombra-1); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-boton--contorno:hover { border-color: var(--g3-primario); color: var(--g3-primario); }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-boton--tonal:hover { background: var(--g3-primario); color: var(--g3-sobre-primario); }
@@ -237,7 +216,7 @@
   display: grid; gap: 2px; margin: 2px 0 6px 21px; padding-left: 10px; border-left: 2px solid var(--g3-primario-suave);
 }
 :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel-item--hijo { min-height: 34px; font-size: 0.8125rem; padding: 0 12px; }
-:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel-item--hijo[aria-current="page"] { box-shadow: 0 3px 10px rgba(200, 16, 46, 0.25); }
+:root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel-item--hijo[aria-current="page"] { box-shadow: 0 3px 10px rgba(190, 32, 46, 0.25); }
 @media (min-width: 861px) and (max-width: 1200px) {
   /* Riel compacto (solo íconos): sin flecha ni submenú; la entrada lleva a la sección */
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) :is(.r2-riel-flecha, .r2-riel-submenu) { display: none; }

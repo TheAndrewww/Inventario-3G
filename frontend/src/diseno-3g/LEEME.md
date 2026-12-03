@@ -1,5 +1,31 @@
 # Diseño 3G en Planta (Inventario 3G)
 
+## Diseño 3G v2.0.0 (3-dic-2026): alineado al libro de marca
+
+- **Paquete:** `diseno-3g.css` y `diseno-3g.js` son la copia sin cambios de **v2.0.0** (`Plataforma-3G/diseno-3g/`). Misma API y
+  mismas clases que v1: no cambió ninguna pantalla, petición ni ruta. `sistemas.json` y `puentes/tailwind-preset.cjs` no
+  cambiaron en v2 (mismo SHA-256).
+- **Letra Archivo alojada** en `fuentes/` (woff2 latin + latin-ext y la licencia `OFL.txt`), junto a `diseno-3g.css`. Vite
+  resuelve la `url("fuentes/…")` relativa del `@font-face` y publica los archivos en `/assets/` (estáticos, sin sesión). Ya no
+  se pide Outfit a Google. La TV clásica no lleva `data-diseno`, así que no usa ni descarga Archivo.
+- **Acción = Rojo 3G #BE202E** (oscuro #F2606E con texto #2B0508); **errores = óxido** #B4380E; **foco e información = Azul 3G**
+  #0E4E92; **neutros de la marca** (fondo #EEF1F1, superficie #FAFCFC, Niebla #E4E7E7, tinta #0E1414).
+- **Oficina:** `r2-vestido.css` ya no fuerza su rojo #c8102e (hover #a10c24, oscuro #ff8a95, foco rojo) ni su fondo gris
+  azulado #eef0f3: hereda los tokens del paquete. La «pizarra» de las cabeceras de tabla y de la tira de info pasa a Gris
+  profundo #0E1414. Botones `r2-boton` de esquina 10 px (`--g3-r-boton`), búsqueda y segmentado de 12 px, como el paquete.
+- **Piso** (terminal, Anuncios, calendario en pantalla completa): los tokens propios de `.r2-piso[data-tema]` son ahora los
+  valores del paquete v2 (antes azul acero #0e4e92 / #9cc3f0 y grises #f2f2f2 / #0d0d0d). Mismos tamaños de TV y terminal.
+  Sin `:has`, `:is` ni `color-mix` nuevos (TV y tabletas con Chrome < 87).
+- **Colores sueltos:** «Atrasadas» y urgente del tablero → `--g3-mal`; «hoy» del calendario → `--g3-primario`; avisos
+  flotantes «mal» → óxido; escenario de Anuncios → Gris profundo. `theme-color` del navegador y del manifest → #be202e.
+  Iconos de pestaña y de app → los de `Plataforma-3G/diseno-3g/marca/` v2 (cuadro #0E1414).
+- **No se tocó:** la TV clásica (`src/tv-clasico`), correos y PDF del servidor.
+- **`planta-mapa-tailwind.css`** (regenerado con el script): el rojo 700–900 y el azul 500+ de Tailwind se siguen pintando con
+  `--g3-primario` (ahora el Rojo 3G), **menos los anillos de foco**: `focus:`/`focus-visible:`/`focus-within:ring-*` (y un
+  `ring-*` suelto que solo se prende al enfocar) van a `--g3-foco` (Azul 3G), de cualquier color. Los anillos fijos siguen la
+  regla de bordes: urgente (`ring-red-400`) y «hay que cerrar» (`ring-red-500`) → `--g3-mal`; falla → `--g3-aviso`. Al
+  regenerar se fueron ~220 reglas de clases que ya no aparecen en `src/`.
+
 ## Solo el diseño nuevo (16-oct-2026)
 
 Decisión del dueño: todos ven solo el Diseño 3G con el rediseño 2 y ya no hay forma de volver a lo viejo. Incluye las
@@ -50,8 +76,9 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 
 | Archivo | Origen | Qué es |
 |---|---|---|
-| `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v1.1.0** (`Plataforma-3G/diseno-3g/`, 12-oct-2026; `puentes/` sigue igual que en v1.0.0). `diseno-3g.css` lleva además la marca de **v1.2.0 (marca original) 7-nov-2026** (ver abajo). SHA-256 abajo. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
-| `planta-mapa-tailwind.css` | **Generado** por `generar-mapa-tailwind.mjs` | Re-pinta con tokens las ~390 clases de color de Tailwind que usa Planta (gris → neutros, rojo de marca → azul acero, estados…). Si se agregan colores nuevos: `node src/diseno-3g/generar-mapa-tailwind.mjs` desde `frontend/`. |
+| `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v2.0.0** (`Plataforma-3G/diseno-3g/`, 3-dic-2026; `sistemas.json` y `puentes/` siguen iguales que en v1). SHA-256 abajo. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
+| `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. |
+| `planta-mapa-tailwind.css` | **Generado** por `generar-mapa-tailwind.mjs` | Re-pinta con tokens las ~170 clases de color de Tailwind que usa Planta (gris → neutros, rojo 700–900 y azul fuerte → acción `--g3-primario`, que en v2 es el Rojo 3G; anillos de foco → `--g3-foco`; estados…). Si se agregan colores nuevos: `node src/diseno-3g/generar-mapa-tailwind.mjs` desde `frontend/`. |
 | `planta-3g.css` | Propio de Planta | Armazón (riel, barra, pestañas, barra inferior), radios, sombras, tablas, formularios y modales de siempre bajo el interruptor. |
 | `menuPlanta.js` | Propio | Grupos del riel (Almacén, Compras, Producción, Calendario, Herramientas y cuadrillas, Administración), títulos claros de cada pantalla y secciones con pestañas (Tickets de material, Compras). **Permisos y rutas salen de `ALL_MENU_ITEMS`** (`components/layout/Sidebar.jsx`); si se agrega una pantalla allí y no aquí, aparece en «Otros». |
 | `RutaDiseno3G.jsx` | Propio (ola 2) | En cada cambio de ruta llama `forzarDiseno3G()` (lo monta `App.jsx`). Hasta el 16-oct-2026 llamaba `G3.aplicar()`. |
@@ -62,8 +89,10 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 SHA-256 de los archivos del paquete (para saber si ya hay versión nueva):
 
 ```
-26426b801fc4db13bf2fd38d95c7138bef45be96a4a036120a25a2a00dc13e21  diseno-3g.css
-27b767ac4806205c27c5a84c390bad0c5248fbef6a820448c444fd67fd3d8e2f  diseno-3g.js
+641dda8ab8d73177a3c0a44b2643caa8c424480a7efb748df6d7a8250bc2ee66  diseno-3g.css   (v2.0.0)
+16464e386dae39ae74fc746fa108f88998c21468b57c781bca6e5aff9399f5f7  diseno-3g.js    (v2.0.0)
+56cb7d88b17f652825667b2de610fe89fa2d69212967ee3bdfe7257ab8aa2de1  fuentes/archivo-latin.woff2
+c73b45e56fdb05d119f0088b8fc8f964f352a43adfead275118ba36a3473444c  fuentes/archivo-latin-ext.woff2
 f4bac54ef921c330e501e35d6e5065c226f44586a896f84f0d22924fac9b8e54  sistemas.json
 3030e48847509347cb1d99eed54e067c263a54fe4d0b4d5073278277e929469c  puentes/tailwind-preset.cjs
 ```
@@ -90,7 +119,7 @@ f4bac54ef921c330e501e35d6e5065c226f44586a896f84f0d22924fac9b8e54  sistemas.json
    texto tal cual, aunque esté vacío, o `null` al regresar o con Esc); la validación de la pantalla sigue igual después.
    Excepción: el escáner con la cámara encendida conserva su `confirm()` nativo (detiene la lectura mientras pregunta).
 5. Un solo botón principal por renglón; lo demás en «Más acciones» (mismo manejador que el botón de siempre). Rojo = peligro:
-   un botón destructivo con `bg-red-700/800` lleva `g3:!bg-g3-mal` (el mapa pinta el rojo 700–900 de marca como azul de acción).
+   un botón destructivo con `bg-red-700/800` lleva `g3:!bg-g3-mal` (el mapa pinta el rojo 700–900 de marca con el color de acción, que desde v2 es el Rojo 3G).
 6. Preferencias del diseño nuevo en claves `g3-…` de `localStorage` (riel: `g3-riel-ocultos:<id>`, `g3-riel-orden:<id>`,
    `g3-riel-suborden:<id>:compras`). Las `sidebar-*` son solo del menú de siempre.
 7. Barras de acción fijas abajo: `g3:bottom-[var(--g3-espacio-inferior)]` para quedar encima de la barra inferior en celular,
