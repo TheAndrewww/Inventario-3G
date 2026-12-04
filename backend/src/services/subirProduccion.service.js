@@ -239,6 +239,43 @@ const enCurso = new Set();
 /** ¿Se está subiendo producción a esta obra ahora mismo? (la revisión de cada 10 minutos se la salta esa vuelta) */
 export const subidaEnCurso = (proyectoId) => enCurso.has(proyectoId);
 
+// La revisión de cada 10 minutos y la subida no tocan la misma obra a la vez (solo con la bandera encendida). La revisión
+// pregunta subidaEnCurso y marca la obra en el mismo instante (sin esperas en medio), y la subida se anota en enCurso
+// también de golpe: así pasa una de dos cosas, nunca las dos.
+//   - La subida llegó primero: la revisión se salta la obra esa vuelta.
+//   - La revisión llegó primero: la subida espera a que termine con esa obra ANTES de escribir en Drive. La revisión no
+//     ve el PDF nuevo (todavía no existe) y el aviso sale una sola vez, por la subida.
+const enRevision = new Map();
+
+/** La revisión de cada 10 minutos empieza con esta obra. → función para soltarla (llamarla dos veces no hace daño). */
+export const empezarRevision = (proyectoId) => {
+    let soltar;
+    const termina = new Promise((r) => { soltar = r; });
+    enRevision.set(proyectoId, termina);
+    return () => {
+        if (enRevision.get(proyectoId) === termina) enRevision.delete(proyectoId);
+        soltar();
+    };
+};
+
+/** ¿La revisión de cada 10 minutos está con esta obra ahora mismo? */
+export const revisionEnCurso = (proyectoId) => enRevision.has(proyectoId);
+
+/** Si la revisión está con esta obra, espera a que la suelte (a lo más maxMs; Drive lento no deja colgada la subida). */
+export const esperarRevision = async (proyectoId, maxMs = 60000) => {
+    const termina = enRevision.get(proyectoId);
+    if (!termina) return;
+    let reloj;
+    await Promise.race([termina, new Promise((r) => { reloj = setTimeout(r, maxMs); })]);
+    clearTimeout(reloj);
+};
+
+/** ¿Los PDF subidos ya están en las listas de la obra (archivos_manufactura / archivos_herreria)? */
+const yaEnLasListas = (proyecto, subidos) => {
+    const ids = new Set([...(proyecto?.archivos_manufactura || []), ...(proyecto?.archivos_herreria || [])].map((a) => a?.id));
+    return subidos.length > 0 && subidos.every((s) => ids.has(s.id));
+};
+
 /**
  * Sube los PDF de una obra. `proyecto` es la instancia de ProduccionProyecto (la sincronización la actualiza).
  * Regresa { carpetaId, subidos: [{ id, nombre, link }], fallidos: [{ nombre, motivo }], movidos: [{ id, nombre }],
@@ -250,7 +287,8 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
         escritura = authenticateEscritura,
         buscarCarpeta = carpetaDeLaObra,
         sincronizarAvisar = sincronizarYAvisar,
-        olvidarCache = limpiarCache
+        olvidarCache = limpiarCache,
+        esperarLaRevision = esperarRevision
     } = piezas;
 
     if (enCurso.has(proyecto.id)) {
@@ -258,6 +296,9 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
     }
     enCurso.add(proyecto.id);
     try {
+        // Si la revisión de cada 10 minutos ya iba con esta obra, primero termina ella (ver enRevision arriba)
+        await esperarLaRevision(proyecto.id);
+
         const carpetaId = await buscarCarpeta(proyecto);
         if (!carpetaId) {
             throw new ErrorSubida(409, 'Esta obra todavía no tiene carpeta de PRODUCCIÓN en Drive. Pide que la creen (o revisa su nombre) y vuelve a intentar.', 'SIN_CARPETA');
@@ -339,7 +380,12 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
             // MTO o GTIA sin extensivo y MTO PREMIUM: la regla de siempre no los pasa por producción
             notas.push('Esta obra no pasa por producción (mantenimiento o garantía sin extensivo): el PDF quedó en su carpeta, pero no entra a las TV ni se avisa al grupo.');
         } else if (!sinc.avisado) {
-            notas.push('No salió el aviso al grupo de Producción.');
+            // Si no salió porque otra revisión de Drive (p. ej. «Actualizar carpeta») ya los había visto, el aviso salió
+            // desde ahí: no se dice que falló
+            notas.push(yaEnLasListas(proyecto, subidos)
+                && !(sinc.resultado?.nuevos?.manufactura?.length || sinc.resultado?.nuevos?.herreria?.length)
+                ? 'Otra revisión de Drive lo vio primero: el aviso al grupo de Producción salió desde ahí.'
+                : 'No salió el aviso al grupo de Producción.');
         }
         if (sinc.sincronizado && proyecto.drive_folder_id && proyecto.drive_folder_id !== carpetaId) {
             notas.push('Ojo: después de revisar Drive, la obra quedó ligada a otra carpeta. Revisa el nombre de la carpeta.');

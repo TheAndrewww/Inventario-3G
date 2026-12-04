@@ -606,3 +606,109 @@ test('la revisión de cada 10 minutos: encendida se salta la obra que se está s
         googleDrive.sincronizarProyecto = sincronizar;
     }
 });
+
+// ---------- Revisión de cada 10 minutos y subida: nunca las dos con la misma obra (hallazgo de la revisión del 3-dic) ----------
+
+const unTurno = () => new Promise((r) => setImmediate(r));
+
+test('si la revisión ya iba con la obra, la subida espera a que la suelte ANTES de escribir en Drive', async () => {
+    const drive = driveDeMentira();
+    const { hechos, piezas: p } = piezas(drive);
+    const soltar = S.empezarRevision(41);
+    assert.equal(S.revisionEnCurso(41), true);
+    const subida = S.subirProduccion({ proyecto: obra(), area: 'herreria', archivos: [archivo('A.pdf')] }, p);
+    for (let i = 0; i < 5; i++) await unTurno();
+    assert.equal(drive.llamadas.length, 0, 'no tocó Drive mientras la revisión seguía');
+    assert.equal(hechos.sincronizadas, 0);
+    assert.equal(S.subidaEnCurso(41), true, 'la revisión siguiente se la salta');
+    soltar();
+    soltar(); // dos veces no hace daño
+    const r = await subida;
+    assert.equal(S.revisionEnCurso(41), false);
+    assert.deepEqual(r.subidos.map((x) => x.nombre), ['HERRERÍA - A.pdf']);
+    assert.equal(hechos.sincronizadas, 1);
+});
+
+test('esperarRevision: sin revisión no espera; con una que no suelta, a lo más maxMs', async () => {
+    const t0 = Date.now();
+    await S.esperarRevision(77, 5000);
+    assert.ok(Date.now() - t0 < 100);
+    const soltar = S.empezarRevision(77);
+    const t1 = Date.now();
+    await S.esperarRevision(77, 50);
+    assert.ok(Date.now() - t1 >= 45, 'esperó');
+    assert.ok(Date.now() - t1 < 2000, 'pero no se quedó colgada');
+    soltar();
+});
+
+test('la revisión de cada 10 minutos marca la obra mientras la revisa (encendida) y la suelta al terminar, aunque falle; apagada no marca nada', async () => {
+    const { ProduccionProyecto } = await import('../src/models/index.js');
+    const googleDrive = (await import('../src/services/googleDrive.service.js')).default;
+    const { sincronizarProyectosConDrive } = await import('../src/jobs/sincronizarDrive.job.js');
+    const findAll = ProduccionProyecto.findAll;
+    const sincronizar = googleDrive.sincronizarProyecto;
+    const marcadaDurante = [];
+    const orden = [];
+    ProduccionProyecto.findAll = async () => [
+        { id: 41, nombre: 'OBRA 41', reload: async () => {} },
+        { id: 43, nombre: 'OBRA 43', reload: async () => {} }
+    ];
+    let soltarDrive;
+    const drivePausado = new Promise((r) => { soltarDrive = r; });
+    googleDrive.sincronizarProyecto = async (p) => {
+        marcadaDurante.push([p.id, S.revisionEnCurso(p.id)]);
+        if (p.id === 41) { await drivePausado; orden.push('revisión terminó 41'); }
+        if (p.id === 43) throw new Error('Drive caído');
+        return { success: true, nuevos: { manufactura: [], herreria: [], tickets: [] } };
+    };
+    const drive = driveDeMentira();
+    const original = drive.files.create;
+    drive.files.create = async (args) => { orden.push('subida escribió en Drive'); return original(args); };
+    try {
+        bandera('1');
+        const revision = sincronizarProyectosConDrive({ limite: 50 });
+        for (let i = 0; i < 5; i++) await unTurno();
+        assert.equal(S.revisionEnCurso(41), true);
+        // Isa sube a la 41 justo cuando la revisión va con ella: espera
+        const subida = S.subirProduccion({ proyecto: obra(), area: 'herreria', archivos: [archivo('A.pdf')] }, piezas(drive).piezas);
+        for (let i = 0; i < 5; i++) await unTurno();
+        assert.equal(drive.llamadas.length, 0);
+        soltarDrive();
+        await subida;
+        await revision;
+        assert.deepEqual(orden, ['revisión terminó 41', 'subida escribió en Drive']);
+        assert.deepEqual(marcadaDurante, [[41, true], [43, true]]);
+        assert.equal(S.revisionEnCurso(41), false);
+        assert.equal(S.revisionEnCurso(43), false, 'la soltó aunque Drive falló');
+
+        marcadaDurante.length = 0;
+        bandera(undefined);
+        await sincronizarProyectosConDrive({ limite: 50 });
+        assert.deepEqual(marcadaDurante, [[41, false], [43, false]], 'apagada no marca nada, como hoy');
+    } finally {
+        soltarDrive();
+        ProduccionProyecto.findAll = findAll;
+        googleDrive.sincronizarProyecto = sincronizar;
+    }
+});
+
+test('nota: si otra revisión ya vio el PDF (nada nuevo y ya está en la lista), no dice que el aviso falló', async () => {
+    const drive = driveDeMentira();
+    const proyecto = obra();
+    const { piezas: p } = piezas(drive, {
+        // Como «Actualizar carpeta» a la vez: la lista de la obra ya trae el PDF subido y no queda nada nuevo que avisar
+        sincronizarAvisar: async (pr) => {
+            pr.archivos_herreria = drive.archivos.filter((a) => a.name.startsWith('HERRERÍA')).map((a) => ({ id: a.id, nombre: a.name }));
+            return { sincronizado: true, avisado: false, resultado: { success: true, nuevos: { manufactura: [], herreria: [], tickets: [] } } };
+        }
+    });
+    const r = await S.subirProduccion({ proyecto, area: 'herreria', archivos: [archivo('A.pdf')] }, p);
+    assert.equal(r.notas.length, 1);
+    assert.match(r.notas[0], /Otra revisión de Drive lo vio primero/);
+    assert.doesNotMatch(r.notas[0], /No salió/);
+
+    // Si no está en la lista, sí se dice que no salió el aviso
+    const otra = await S.subirProduccion({ proyecto: obra(), area: 'herreria', archivos: [archivo('B.pdf')] },
+        piezas(drive, { sincronizarAvisar: async () => ({ sincronizado: true, avisado: false, resultado: { success: true, nuevos: { manufactura: [], herreria: [], tickets: [] } } }) }).piezas);
+    assert.match(otra.notas[0], /No salió el aviso/);
+});

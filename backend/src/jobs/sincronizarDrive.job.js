@@ -8,7 +8,7 @@ import { Op } from 'sequelize';
 import googleDriveService from '../services/googleDrive.service.js';
 import { avisarArchivosNuevos, avisarTicketSubido } from '../services/avisosProduccion.service.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
-import { subirProduccionEncendida, subidaEnCurso } from '../services/subirProduccion.service.js';
+import { subirProduccionEncendida, subidaEnCurso, empezarRevision } from '../services/subirProduccion.service.js';
 
 /**
  * Sincronizar proyectos activos con Google Drive
@@ -66,12 +66,15 @@ export const sincronizarProyectosConDrive = async (options = {}) => {
         };
 
         for (const proyecto of proyectos) {
+            let soltarRevision = null;
             try {
                 // 3-dic · Con «Subir producción» (TALLER_SUBIR_PRODUCCION), la obra pudo recibir PDF y su aviso mientras esta
-                // vuelta avanzaba: si se está subiendo ahora, se salta (la subida ya la revisa y avisa); si no, se relee para
-                // comparar contra su lista de hoy y no avisar dos veces. Apagada, todo sigue como siempre.
+                // vuelta avanzaba: si se está subiendo ahora, se salta (la subida ya la revisa y avisa); si no, se marca
+                // (una subida que llegue mientras tanto espera a que se suelte) y se relee para comparar contra su lista de
+                // hoy y no avisar dos veces. Preguntar y marcar van juntos, sin esperas en medio. Apagada, como siempre.
                 if (subirProduccionEncendida()) {
                     if (subidaEnCurso(proyecto.id)) continue;
+                    soltarRevision = empezarRevision(proyecto.id);
                     await proyecto.reload();
                 }
                 const resultado = await googleDriveService.sincronizarProyecto(proyecto);
@@ -116,6 +119,9 @@ export const sincronizarProyectosConDrive = async (options = {}) => {
             } catch (error) {
                 console.error(`   ❌ Error sincronizando "${proyecto.nombre}":`, error.message);
                 resultados.fallidos++;
+            } finally {
+                // Solo con «Subir producción» encendida hay algo que soltar
+                soltarRevision?.();
             }
         }
 
