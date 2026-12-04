@@ -142,6 +142,7 @@ export const banderasPlanta = async () => {
     const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
     const { obrasDesdeOperacion } = await import('../services/obrasOperacion.service.js');
+    const { carpetaEstable } = await import('../services/googleDrive.service.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -174,7 +175,8 @@ export const banderasPlanta = async () => {
         { nombre: 'CALIDAD_AVAL_CIERRA', encendida: calidadAvalCierra() },
         { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
-        { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() }
+        { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
+        { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() }
     ];
 };
 

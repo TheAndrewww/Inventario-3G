@@ -18,7 +18,9 @@
 import { Op } from 'sequelize';
 import { Movimiento, DetalleMovimiento, Articulo, Usuario, Categoria, Ubicacion, ProduccionProyecto } from '../models/index.js';
 import TicketDrive from '../models/TicketDrive.js';
-import { buscarCarpetaProyecto, uploadTicket, driveEscrituraConfigurada } from './googleDrive.service.js';
+import { buscarCarpetaProyecto, uploadTicket, driveEscrituraConfigurada, carpetaEstable } from './googleDrive.service.js';
+import { sequelize } from '../config/database.js';
+import { leerLlave } from '../utils/aniosTaller.js';
 import { avisarTicketSubido } from './avisosProduccion.service.js';
 import { generarTicketPDF } from '../utils/ticketPDF.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
@@ -83,8 +85,17 @@ export const cargarPedidoParaTicket = async (movimientoId) => {
  * La carpeta de Drive del proyecto: primero el drive_folder_id guardado (más rápido que Drive); si no hay, la busca en
  * Drive por nombre y la guarda para la próxima. { carpetaId | null, proyectoObj | null }.
  * Es la misma búsqueda que hacía POST /api/pedidos/ticket-drive (que ahora también la usa).
+ *
+ * Frente 03 · Con TALLER_CARPETA_ESTABLE y la llave de la obra anotada al crear el ticket (`obraLlave`: «MES_fila» u
+ * «OPE_<pedido>»), primero va por la obra: su carpeta guardada aunque la obra ya se llame distinto. Una obra de
+ * Operación sin carpeta todavía espera (nunca se busca por nombre). Sin llave, o sin la bandera, lo de siempre.
  */
-export const carpetaDelProyecto = async (proyecto, { buscar = buscarCarpetaProyecto } = {}) => {
+export const carpetaDelProyecto = async (proyecto, { buscar = buscarCarpetaProyecto, obraLlave = null, buscarPorLlave = obraPorLlave } = {}) => {
+    if (obraLlave && carpetaEstable()) {
+        const obra = await buscarPorLlave(obraLlave);
+        if (obra?.drive_folder_id) return { carpetaId: obra.drive_folder_id, proyectoObj: obra };
+        if (obra && leerLlave(obraLlave)?.origen === 'operacion') return { carpetaId: null, proyectoObj: obra };
+    }
     const proyectoObj = await ProduccionProyecto.findOne({
         where: { nombre: proyecto, activo: true },
         attributes: ['id', 'nombre', 'drive_folder_id', 'archivos_ticket']
@@ -99,6 +110,58 @@ export const carpetaDelProyecto = async (proyecto, { buscar = buscarCarpetaProye
         }
     }
     return { carpetaId, proyectoObj };
+};
+
+/** La obra por su llave (activa o no: un renglón que se movió de lugar deja su obra vieja con la misma carpeta). */
+export const obraPorLlave = (llave) => ProduccionProyecto.findOne({
+    where: { spreadsheet_row_id: llave },
+    attributes: ['id', 'nombre', 'drive_folder_id', 'archivos_ticket']
+});
+
+/* ── Frente 03 · la llave de la obra de cada ticket (columna tickets_drive.obra_llave, fuera del modelo) ── */
+
+let columnaObraLlave = null;
+/** Crea la columna la primera vez que hace falta (solo con TALLER_CARPETA_ESTABLE). Aditiva: ADD COLUMN IF NOT EXISTS. */
+const asegurarColumnaObraLlave = () => {
+    if (!columnaObraLlave) {
+        columnaObraLlave = sequelize.query('ALTER TABLE tickets_drive ADD COLUMN IF NOT EXISTS obra_llave VARCHAR(60)')
+            .catch((e) => { columnaObraLlave = null; throw e; });
+    }
+    return columnaObraLlave;
+};
+
+/**
+ * La llave de la obra a la que va el ticket: la del ÚNICO proyecto activo con ese nombre exacto al crearlo. Con dos o
+ * ninguno no se adivina (queda la búsqueda de siempre). Pura.
+ */
+export const llaveParaTicket = (obras = []) => (obras.length === 1 && obras[0]?.spreadsheet_row_id ? obras[0].spreadsheet_row_id : null);
+
+/** Anota en el ticket la llave de su obra (con la bandera). Nunca lanza: si no se puede, el ticket sigue como siempre. */
+export const anotarObraDelTicket = async (movimientoId, proyecto) => {
+    if (!carpetaEstable() || !movimientoId || !proyecto) return null;
+    try {
+        const obras = await ProduccionProyecto.findAll({ where: { nombre: proyecto, activo: true }, attributes: ['id', 'spreadsheet_row_id'], limit: 2 });
+        const llave = llaveParaTicket(obras);
+        if (!llave) return null;
+        await asegurarColumnaObraLlave();
+        await sequelize.query('UPDATE tickets_drive SET obra_llave = :llave WHERE movimiento_id = :id AND obra_llave IS NULL', { replacements: { llave, id: movimientoId } });
+        return llave;
+    } catch (error) {
+        console.error(`⚠️ Ticket del pedido ${movimientoId}: no se pudo anotar su obra (${error.message}); se busca por nombre`);
+        return null;
+    }
+};
+
+/** La llave anotada del ticket (con la bandera); null si no hay o si la columna aún no existe. */
+export const obraLlaveDelTicket = async (movimientoId) => {
+    if (!carpetaEstable()) return null;
+    try {
+        await asegurarColumnaObraLlave();
+        const [filas] = await sequelize.query('SELECT obra_llave FROM tickets_drive WHERE movimiento_id = :id', { replacements: { id: movimientoId } });
+        return filas[0]?.obra_llave || null;
+    } catch {
+        return null;
+    }
 };
 
 /**
@@ -139,7 +202,8 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
         generarPDF = generarTicketPDF,
         subir = uploadTicket,
         avisarYAnotar = avisarYAnotarTicket,
-        escrituraConfigurada = driveEscrituraConfigurada
+        escrituraConfigurada = driveEscrituraConfigurada,
+        obraLlave = null // frente 03: la llave de la obra anotada al crear el ticket (solo con TALLER_CARPETA_ESTABLE)
     } = piezas;
 
     const pedido = await cargarPedido(movimientoId);
@@ -149,7 +213,7 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
     // Sin el permiso para subir no tiene caso bajar las imágenes y armar el PDF en cada reintento.
     if (!escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
 
-    const { carpetaId, proyectoObj } = await buscarCarpeta(pedido.proyecto);
+    const { carpetaId, proyectoObj } = obraLlave ? await buscarCarpeta(pedido.proyecto, { obraLlave }) : await buscarCarpeta(pedido.proyecto);
     if (!carpetaId) return { estado: 'sin_carpeta', motivo: `Carpeta del proyecto "${pedido.proyecto}" no encontrada en Drive` };
 
     const fileName = `Ticket-${pedido.ticket_id}.pdf`;
@@ -195,7 +259,9 @@ export const procesarTicketDrive = async (movimientoId, { subirTicket = subirTic
 
         let resultado;
         try {
-            resultado = await subirTicket(movimientoId);
+            // Frente 03: con TALLER_CARPETA_ESTABLE, la obra anotada al crear el ticket (apagada: como siempre)
+            const obraLlave = await obraLlaveDelTicket(movimientoId);
+            resultado = obraLlave ? await subirTicket(movimientoId, { obraLlave }) : await subirTicket(movimientoId);
         } catch (error) {
             resultado = { estado: 'error', motivo: motivoLegible(error) };
         }
@@ -227,6 +293,8 @@ export const encolarTicketDrive = async ({ movimientoId, ticketId, proyecto }) =
         console.error(`⚠️ Ticket ${ticketId}: no se pudo anotar para subirlo desde el servidor (${error.message}); lo sube la pantalla`);
         return false;
     }
+    // Frente 03 · TALLER_CARPETA_ESTABLE: la obra del ticket por su llave, para que un cambio de nombre no lo pierda
+    await anotarObraDelTicket(movimientoId, proyecto);
     setImmediate(() => { procesarTicketDrive(movimientoId); });
     return true;
 };

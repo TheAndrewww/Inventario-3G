@@ -22,6 +22,16 @@ export const anioYMesDeLaObra = (proyecto) => {
     return { anio: ANIO_BASE, mes: proyecto?.spreadsheet_row_id?.split('_')[0] || null };
 };
 
+/**
+ * Frente 03 · TALLER_CARPETA_ESTABLE (apagada por omisión = como hoy). Encendida, una obra que ya tiene su carpeta guardada
+ * y viva se queda con ella aunque cambie su nombre (Operación renombra, no recrea): solo la cambia por otra que se llame
+ * EXACTAMENTE como la obra. Y los tickets de salida van a la carpeta de su obra por su llave, no por el nombre exacto
+ * (ticketDrive.service).
+ */
+export const BANDERA_CARPETA_ESTABLE = 'TALLER_CARPETA_ESTABLE';
+export const carpetaEstable = (env = process.env) =>
+    ['1', 'true', 'si', 'sí', 'on', 'encendida'].includes(String(env[BANDERA_CARPETA_ESTABLE] ?? '').trim().toLowerCase());
+
 // Solo para pruebas: un cliente de Drive de mentira (sin red ni llaves).
 let driveDePrueba = null;
 export const _ponerDriveParaPrueba = (cliente) => { driveDePrueba = cliente; };
@@ -260,7 +270,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { an
                 const norm = normalizarNombre(item.carpeta.name);
                 if (variantes.some(v => norm === v)) {
                     console.log(`✅ Carpeta encontrada (exacto): "${item.carpeta.name}" en ${ubicacionDe(item)}`);
-                    return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name };
+                    return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name, tipo: 'exacto' };
                 }
             }
 
@@ -272,7 +282,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { an
             if (exactasSinSignos.length === 1) {
                 const item = exactasSinSignos[0];
                 console.log(`✅ Carpeta encontrada (mismo nombre, otros signos): "${item.carpeta.name}" en ${ubicacionDe(item)}`);
-                return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name };
+                return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name, tipo: 'signos' };
             }
 
             // Pasada 2: mejor substring
@@ -294,7 +304,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { an
 
             if (mejor) {
                 console.log(`✅ Carpeta encontrada (substring, score=${mejor.score}): "${mejor.carpeta.name}" en ${ubicacionDe(mejor)} (variante: "${mejor.variante}")`);
-                return { id: mejor.carpeta.id, name: mejor.carpeta.name, mes: mejor.carpetaMes.name };
+                return { id: mejor.carpeta.id, name: mejor.carpeta.name, mes: mejor.carpetaMes.name, tipo: 'substring' };
             }
             return null;
         };
@@ -606,6 +616,32 @@ const sincronizarObraDeOperacion = async (proyecto) => {
 };
 
 /**
+ * Frente 03 · TALLER_CARPETA_ESTABLE. Con qué carpeta se queda una obra que ya tenía una guardada (`drive_folder_id`):
+ *  - la que encontró la búsqueda por nombre si es la misma, o si se llama EXACTAMENTE como la obra (corrige un mal match
+ *    viejo por parecido);
+ *  - si no (no encontró nada o solo una parecida), la guardada mientras siga viva, aunque ya no se parezca al nombre:
+ *    cambiar el nombre ya no saca la obra de las TV;
+ *  - si la guardada ya no existe o está en la papelera, lo que haya encontrado la búsqueda (o nada, como hoy);
+ *  - si Drive falla al revisar la guardada, no se toca nada en esta vuelta ({ noTocar }).
+ */
+export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) => {
+    if (encontrada && (encontrada.id === proyecto.drive_folder_id || encontrada.tipo !== 'substring')) return { carpeta: encontrada };
+    let data;
+    try {
+        const drive = await authenticate();
+        ({ data } = await drive.files.get({ fileId: proyecto.drive_folder_id, fields: 'id, name, trashed', supportsAllDrives: true }));
+    } catch (e) {
+        console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta guardada (${e.message}); se deja como estaba`);
+        return { noTocar: true, mensaje: `No se pudo revisar su carpeta (${e.message})` };
+    }
+    if (data && !data.trashed) {
+        if (data.name !== proyecto.nombre) console.log(`📌 "${proyecto.nombre}": se queda con su carpeta "${data.name}" (TALLER_CARPETA_ESTABLE)`);
+        return { carpeta: { id: data.id, name: data.name, mes: mesHint } };
+    }
+    return { carpeta: encontrada || null };
+};
+
+/**
  * Sincronizar información de Drive para un proyecto específico
  * @param {Object} proyecto - Instancia del modelo ProduccionProyecto
  * @returns {Promise<Object>} - Resultado de la sincronización
@@ -653,10 +689,16 @@ export const sincronizarProyecto = async (proyecto) => {
         const { anio: anioObra, mes: mesHint } = anioYMesDeLaObra(proyecto);
         let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint, { anio: anioObra });
 
+        // Frente 03 · TALLER_CARPETA_ESTABLE: la carpeta guardada manda mientras siga viva (ver carpetaQueSeQueda).
+        if (carpetaEstable() && proyecto.drive_folder_id) {
+            const r = await carpetaQueSeQueda(proyecto, carpeta, mesHint);
+            if (r.noTocar) return { success: false, message: r.mensaje, proyecto: proyecto.nombre };
+            carpeta = r.carpeta;
+        }
         // Si ya tenía su carpeta y sigue viva, se queda con ella aunque el nombre ya no cuadre: el renglón es el
         // mismo (spreadsheet_row_id) y solo cambió cómo se escribe. Antes se borraban sus archivos y salía de las
         // TV de Herrería/Manufactura hasta que alguien igualara el nombre de la carpeta (21-oct).
-        if (!carpeta && proyecto.drive_folder_id) {
+        else if (!carpeta && proyecto.drive_folder_id) {
             try {
                 const drive = await authenticate();
                 const { data } = await drive.files.get({ fileId: proyecto.drive_folder_id, fields: 'id, name, trashed', supportsAllDrives: true });
