@@ -139,11 +139,14 @@ export const validarSubida = ({ area, archivos, reemplaza }) => {
 
 // ---------- Drive (piezas cambiables para las pruebas) ----------
 
-/** Lo que cuelga directo de la carpeta de la obra: [{ id, name, mimeType }]. */
+/**
+ * Lo que cuelga directo de la carpeta de la obra: [{ id, name, mimeType, shortcutDetails }]. Con shortcutDetails, porque la
+ * ventana enseña un acceso directo con el id del archivo al que apunta (driveCarpetas.service.js › mapearArchivo).
+ */
 export const hijosDeCarpeta = async (drive, carpetaId) => {
     const r = await drive.files.list({
         q: `'${carpetaId}' in parents and trashed = false`,
-        fields: 'files(id, name, mimeType)',
+        fields: 'files(id, name, mimeType, shortcutDetails)',
         pageSize: 1000,
         supportsAllDrives: true,
         includeItemsFromAllDrives: true
@@ -319,7 +322,10 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
         }
 
         // «Reemplaza a…» solo puede señalar PDF sueltos de ESTA carpeta (nunca otro archivo de Drive)
-        const reemplazados = reemplaza.map((id) => hijos.find((h) => h.id === id && h.mimeType !== CARPETA_DRIVE));
+        // Un acceso directo llega con el id del archivo al que apunta (así lo enseña la ventana): se mueve el acceso directo
+        const esCarpeta = (h) => h.mimeType === CARPETA_DRIVE || h.shortcutDetails?.targetMimeType === CARPETA_DRIVE;
+        const elegidos = reemplaza.map((id) => hijos.find((h) => (h.id === id || h.shortcutDetails?.targetId === id) && !esCarpeta(h)));
+        const reemplazados = elegidos.filter((h, i) => !h || elegidos.findIndex((x) => x?.id === h.id) === i);
         if (reemplazados.some((h) => !h)) {
             throw new ErrorSubida(400, 'El archivo a reemplazar ya no está en la carpeta de la obra. Abre la carpeta otra vez.', 'REEMPLAZA');
         }
@@ -331,7 +337,7 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
         }
 
         // Los nombres de los que se van a ANTERIORES quedan libres; los demás no se pisan
-        const idsReemplazados = new Set(reemplaza);
+        const idsReemplazados = new Set(reemplazados.map((h) => h.id));
         const ocupados = new Set(hijos.filter((h) => !idsReemplazados.has(h.id)).map((h) => h.name));
 
         // 1. Primero se sube lo nuevo: si Drive falla a medias, la obra nunca se queda sin su plano

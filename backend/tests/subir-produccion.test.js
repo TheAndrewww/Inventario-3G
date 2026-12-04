@@ -341,7 +341,7 @@ const driveDeMentira = ({ hijos = [], fallaCrear = null, fallaMover = false } = 
             list: async ({ q }) => {
                 llamadas.push(['list', q]);
                 const padre = /'([^']+)' in parents/.exec(q)[1];
-                return { data: { files: archivos.filter((a) => a.parents.includes(padre)).map(({ id, name, mimeType }) => ({ id, name, mimeType })) } };
+                return { data: { files: archivos.filter((a) => a.parents.includes(padre)).map(({ id, name, mimeType, shortcutDetails }) => ({ id, name, mimeType, ...(shortcutDetails ? { shortcutDetails } : {}) })) } };
             },
             create: async ({ requestBody, media }) => {
                 if (fallaCrear && requestBody.mimeType !== CARPETA_DRIVE && fallaCrear(requestBody.name)) throw new Error('Drive no contestó');
@@ -734,4 +734,33 @@ test('«reemplaza a» solo mueve producción del área elegida: nunca el avance 
     assert.equal(drive.llamadas.filter((l) => l[0] !== 'list').length, 0, 'no subió ni movió nada');
     assert.equal(hechos.sincronizadas, 0);
     assert.ok(hijos.every((h) => drive.archivos.find((a) => a.id === h.id).parents[0] === CARPETA));
+});
+
+test('«reemplaza a» de un acceso directo: llega con el id del archivo al que apunta y se mueve el acceso directo (no el original)', async () => {
+    const ATAJO = 'application/vnd.google-apps.shortcut';
+    const drive = driveDeMentira({
+        hijos: [
+            { id: 'atajo00000001', name: 'HERRERÍA - Plano.pdf', mimeType: ATAJO, shortcutDetails: { targetId: 'original00001', targetMimeType: 'application/pdf' } },
+            { id: 'atajoCarpeta1', name: 'HERRERÍA - Planos', mimeType: ATAJO, shortcutDetails: { targetId: 'carpetaAjena1', targetMimeType: CARPETA_DRIVE } }
+        ]
+    });
+    const { piezas: p } = piezas(drive);
+    // Como lo manda la ventana (id del original) y repetido con el id del atajo: se mueve una sola vez
+    const r = await S.subirProduccion({ proyecto: obra(), area: 'herreria', archivos: [archivo('Plano.pdf')], reemplaza: ['original00001', 'atajo00000001'] }, p);
+    assert.deepEqual(r.movidos, [{ id: 'atajo00000001', nombre: 'HERRERÍA - Plano.pdf' }]);
+    assert.deepEqual(r.subidos.map((x) => x.nombre), ['HERRERÍA - Plano.pdf'], 'el nombre del atajo que se va queda libre');
+    const anteriores = drive.archivos.find((a) => a.name === 'ANTERIORES');
+    assert.deepEqual(drive.archivos.find((a) => a.id === 'atajo00000001').parents, [anteriores.id]);
+    assert.equal(drive.llamadas.filter((l) => l[0] === 'mover').length, 1);
+    // Un acceso directo a una carpeta nunca se reemplaza
+    await assert.rejects(
+        S.subirProduccion({ proyecto: obra(), area: 'herreria', archivos: [archivo('Otro.pdf')], reemplaza: ['carpetaAjena1'] }, p),
+        (e) => e.status === 400 && e.codigo === 'REEMPLAZA'
+    );
+});
+
+test('hijosDeCarpeta pide también shortcutDetails a Drive', async () => {
+    let pedido = null;
+    await S.hijosDeCarpeta({ files: { list: async (args) => { pedido = args; return { data: { files: [] } }; } } }, CARPETA);
+    assert.match(pedido.fields, /shortcutDetails/);
 });
