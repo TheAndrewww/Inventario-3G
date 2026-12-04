@@ -209,6 +209,9 @@ export const sincronizarYAvisar = async (proyecto, {
     sincronizar = sincronizarProyecto, avisarNuevos = avisarArchivosNuevos, avisarTicket = avisarTicketSubido
 } = {}) => {
     try {
+        // Se relee la obra: si la revisión de cada 10 minutos la tocó mientras se subía, se compara contra su lista de hoy
+        // y no contra la de cuando llegó la petición (así no se avisa dos veces lo mismo)
+        if (typeof proyecto?.reload === 'function') await proyecto.reload().catch(() => {});
         const resultado = await sincronizar(proyecto);
         if (!resultado?.success) return { sincronizado: false, avisado: false, resultado };
         const nuevos = resultado.nuevos;
@@ -232,6 +235,9 @@ export const sincronizarYAvisar = async (proyecto, {
 
 // Una obra no recibe dos subidas a la vez (doble clic o dos pestañas): la segunda espera a que acabe la primera.
 const enCurso = new Set();
+
+/** ¿Se está subiendo producción a esta obra ahora mismo? (la revisión de cada 10 minutos se la salta esa vuelta) */
+export const subidaEnCurso = (proyectoId) => enCurso.has(proyectoId);
 
 /**
  * Sube los PDF de una obra. `proyecto` es la instancia de ProduccionProyecto (la sincronización la actualiza).

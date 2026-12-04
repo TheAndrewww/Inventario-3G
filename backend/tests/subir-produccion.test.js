@@ -556,3 +556,53 @@ test('sincronizarYAvisar nunca lanza: si Drive falla o el aviso no sale, lo dice
     });
     assert.equal(nada.avisado, false);
 });
+
+// ---------- Sin avisos repetidos con la revisión de cada 10 minutos ----------
+
+test('sincronizarYAvisar relee la obra antes de revisar Drive (compara contra su lista de hoy)', async () => {
+    const orden = [];
+    const proyecto = { nombre: 'OBRA', reload: async () => { orden.push('reload'); } };
+    await S.sincronizarYAvisar(proyecto, { sincronizar: async () => { orden.push('sincronizar'); return { success: true, nuevos: { manufactura: [], herreria: [], tickets: [] } }; } });
+    assert.deepEqual(orden, ['reload', 'sincronizar']);
+});
+
+test('la revisión de cada 10 minutos: encendida se salta la obra que se está subiendo y relee las demás; apagada, como siempre', async () => {
+    const { ProduccionProyecto } = await import('../src/models/index.js');
+    const googleDrive = (await import('../src/services/googleDrive.service.js')).default;
+    const { sincronizarProyectosConDrive } = await import('../src/jobs/sincronizarDrive.job.js');
+    const findAll = ProduccionProyecto.findAll;
+    const sincronizar = googleDrive.sincronizarProyecto;
+    const relecturas = [];
+    const revisadas = [];
+    const obraDe = (id) => ({ id, nombre: `OBRA ${id}`, reload: async () => { relecturas.push(id); } });
+    ProduccionProyecto.findAll = async () => [obraDe(41), obraDe(42)];
+    googleDrive.sincronizarProyecto = async (p) => { revisadas.push(p.id); return { success: true, nuevos: { manufactura: [], herreria: [], tickets: [] } }; };
+    let soltar;
+    const freno = new Promise((r) => { soltar = r; });
+    try {
+        // La obra 41 se está subiendo en este momento
+        const subida = S.subirProduccion({ proyecto: obra(), area: 'herreria', archivos: [archivo('A.pdf')] },
+            piezas(driveDeMentira(), { buscarCarpeta: async () => { await freno; return CARPETA; } }).piezas);
+        assert.equal(S.subidaEnCurso(41), true);
+
+        bandera('1');
+        await sincronizarProyectosConDrive({ limite: 50 });
+        assert.deepEqual(revisadas, [42], 'se saltó la 41');
+        assert.deepEqual(relecturas, [42]);
+
+        revisadas.length = 0;
+        relecturas.length = 0;
+        bandera(undefined);
+        await sincronizarProyectosConDrive({ limite: 50 });
+        assert.deepEqual(revisadas, [41, 42], 'apagada revisa todas, como hoy');
+        assert.deepEqual(relecturas, [], 'apagada no relee nada');
+
+        soltar();
+        await subida;
+        assert.equal(S.subidaEnCurso(41), false);
+    } finally {
+        soltar();
+        ProduccionProyecto.findAll = findAll;
+        googleDrive.sincronizarProyecto = sincronizar;
+    }
+});

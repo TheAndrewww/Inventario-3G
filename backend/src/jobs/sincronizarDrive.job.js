@@ -8,6 +8,7 @@ import { Op } from 'sequelize';
 import googleDriveService from '../services/googleDrive.service.js';
 import { avisarArchivosNuevos, avisarTicketSubido } from '../services/avisosProduccion.service.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
+import { subirProduccionEncendida, subidaEnCurso } from '../services/subirProduccion.service.js';
 
 /**
  * Sincronizar proyectos activos con Google Drive
@@ -66,6 +67,13 @@ export const sincronizarProyectosConDrive = async (options = {}) => {
 
         for (const proyecto of proyectos) {
             try {
+                // 3-dic · Con «Subir producción» (TALLER_SUBIR_PRODUCCION), la obra pudo recibir PDF y su aviso mientras esta
+                // vuelta avanzaba: si se está subiendo ahora, se salta (la subida ya la revisa y avisa); si no, se relee para
+                // comparar contra su lista de hoy y no avisar dos veces. Apagada, todo sigue como siempre.
+                if (subirProduccionEncendida()) {
+                    if (subidaEnCurso(proyecto.id)) continue;
+                    await proyecto.reload();
+                }
                 const resultado = await googleDriveService.sincronizarProyecto(proyecto);
 
                 if (resultado.success) {
