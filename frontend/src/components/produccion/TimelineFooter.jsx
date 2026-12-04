@@ -154,11 +154,11 @@ const TimelineFooter = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa,
                     {!isPaused && !timelineSimplificado && onToggleEtapa && (
                         <div className="w-full flex flex-wrap gap-2 mt-2">
                             {[
-                                { key: 'diseno', label: 'Diseño', done: !!proyecto.diseno_completado_en, color: 'indigo' },
-                                { key: 'compras', label: 'Compras', done: !!proyecto.compras_completado_en, color: 'emerald' },
-                                { key: 'manufactura', label: 'Manufactura', done: proyecto.estadoSubEtapas?.manufactura?.completado || proyecto.manufactura_completado, color: 'amber' },
-                                { key: 'herreria', label: 'Herrería', done: proyecto.estadoSubEtapas?.herreria?.completado || proyecto.herreria_completado, color: 'red' },
-                                { key: 'instalacion', label: 'Completado', done: !!proyecto.instalacion_completado_en, color: 'blue' }
+                                { key: 'diseno', label: 'Diseño', done: !!proyecto.diseno_completado_en, color: 'bg-green-100 border-green-200 text-green-700' },
+                                { key: 'compras', label: 'Compras', done: !!proyecto.compras_completado_en, color: 'bg-emerald-100 border-emerald-200 text-emerald-700' },
+                                { key: 'manufactura', label: 'Manufactura', done: proyecto.estadoSubEtapas?.manufactura?.completado || proyecto.manufactura_completado, color: 'bg-amber-100 border-amber-200 text-amber-700' },
+                                { key: 'herreria', label: 'Herrería', done: proyecto.estadoSubEtapas?.herreria?.completado || proyecto.herreria_completado, color: 'bg-red-100 border-red-200 text-red-700' },
+                                { key: 'instalacion', label: 'Completado', done: !!proyecto.instalacion_completado_en, color: 'bg-blue-100 border-blue-200 text-blue-700' }
                             ].filter((etapa) => {
                                 // etapasPermitidas acota qué puede tocar el usuario
                                 // (calidad solo marca producción). null = todas.
@@ -188,7 +188,7 @@ const TimelineFooter = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa,
                                     disabled={loading}
                                     className={`flex-1 min-w-[100px] py-2 px-3 rounded-lg border text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm
                                         ${etapa.done
-                                            ? `bg-${etapa.color}-100 border-${etapa.color}-200 text-${etapa.color}-700`
+                                            ? etapa.color /* clases completas: Tailwind no genera las armadas con ${} */
                                             : `bg-white border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700`
                                         } ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
                                 >
