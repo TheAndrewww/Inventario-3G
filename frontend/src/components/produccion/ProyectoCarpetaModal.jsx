@@ -1,10 +1,14 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { FolderOpen, Calendar, User, FileText, AlertCircle, Factory, Hammer } from 'lucide-react';
 import CarpetaProyectoModal, { Dato } from '../carpetas/CarpetaProyectoModal';
 import { obtenerCarpetaProduccion } from '../../services/produccion.service';
 import { estadoDe, tipoTrabajo } from '../../rediseno2/fundacion/vocabulario';
 import { fechaExacta } from '../../rediseno2/fundacion/formato';
 import { SeccionCalidadObra } from '../../rediseno2/calidad/SeccionCalidadObra';
+// 3-dic · «Subir producción» (TALLER_SUBIR_PRODUCCION): apagada, nada de esto cambia la ventana
+import { SubirProduccion } from '../../rediseno2/produccion/SubirProduccion';
+import { useSubirProduccion } from '../../rediseno2/produccion/useSubirProduccion';
+import { marcarAnteriores, GRUPO_ANTERIORES } from '../../rediseno2/produccion/reglasSubida';
 
 const rutaArchivo = (id) => `/produccion/carpeta/archivo/${id}`;
 
@@ -15,19 +19,36 @@ const GRUPOS = [
   { clave: 'herreria', titulo: 'Herrería' },
   { clave: 'ticket', titulo: 'Tickets de almacén' }
 ];
+// Con «Subir producción» encendida, lo reemplazado (subcarpeta ANTERIORES) se ve aparte, al final
+const GRUPOS_CON_ANTERIORES = [...GRUPOS, GRUPO_ANTERIORES];
 
 /**
  * Ventana que abre almacén/calidad al dar click a un proyecto del dashboard de
  * producción: los datos del proyecto y lo que hay en su carpeta de Drive
  * (planos de manufactura, herrería y tickets de almacén).
  */
-const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto }) => {
+const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto, onSubido }) => {
   const proyectoId = proyecto?.id;
+  // «Subir producción»: apagada (404) → activo false y la ventana es la de siempre (misma carga, grupos y sección extra)
+  const subida = useSubirProduccion();
+  const conSubida = subida.activo;
+  const [vuelta, setVuelta] = useState(0); // después de subir se vuelve a leer la carpeta
+  const [datosCarpeta, setDatosCarpeta] = useState(null);
+  const [resultado, setResultado] = useState(null);
+  useEffect(() => { setResultado(null); setDatosCarpeta(null); }, [proyectoId, isOpen]);
 
   const cargar = useCallback(async () => {
     const respuesta = await obtenerCarpetaProduccion(proyectoId);
-    return respuesta.data;
-  }, [proyectoId]);
+    return conSubida ? marcarAnteriores(respuesta.data) : respuesta.data;
+    // `vuelta` solo sirve para pedir otra lectura después de subir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proyectoId, conSubida, vuelta]);
+
+  const alSubir = (data) => {
+    setResultado(data);
+    setVuelta((v) => v + 1);
+    onSubido?.(data);
+  };
 
   const datosProyecto = (datos) => {
     const info = datos?.proyecto || proyecto || {};
@@ -69,9 +90,26 @@ const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto }) => {
       cargar={cargar}
       rutaArchivo={rutaArchivo}
       datosProyecto={datosProyecto}
-      grupos={GRUPOS}
+      grupos={conSubida ? GRUPOS_CON_ANTERIORES : GRUPOS}
+      onDatos={conSubida ? setDatosCarpeta : null}
       // 28-oct · la hoja de calidad de la obra, de solo lectura (solo con PANEL_CALIDAD y para administración y almacén)
-      extra={proyectoId ? <SeccionCalidadObra proyectoId={proyectoId} /> : null}
+      // 3-dic · con TALLER_SUBIR_PRODUCCION, arriba de ella «Subir producción» (solo administración y diseño)
+      extra={!proyectoId ? null : !conSubida ? <SeccionCalidadObra proyectoId={proyectoId} /> : (
+        <>
+          {subida.puedeSubir && (
+            <SubirProduccion
+              proyectoId={proyectoId}
+              archivosCarpeta={datosCarpeta?.archivos || []}
+              sinCarpeta={Boolean(datosCarpeta) && !datosCarpeta.carpeta}
+              maxMB={subida.maxMB}
+              maxArchivos={subida.maxArchivos}
+              resultado={resultado}
+              alSubir={alSubir}
+            />
+          )}
+          <SeccionCalidadObra proyectoId={proyectoId} />
+        </>
+      )}
     />
   );
 };

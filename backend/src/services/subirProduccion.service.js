@@ -1,0 +1,362 @@
+/**
+ * «Subir producción» desde el Taller (pedido de Isa del 3-dic-2026, «¿a dónde subo la producción?»).
+ *
+ * Hoy Isa arrastra los PDF a Drive, a 2026/PRODUCCION/<mes>/<obra>, y el Taller los encuentra revisando 50 obras cada 10
+ * minutos. Con esto los sube desde la ventana de la obra del tablero: elige el área, suelta uno o varios PDF y, si es un
+ * ajuste, marca a cuál reemplaza. Lo que pasa después es lo de siempre, solo que en ese momento:
+ *
+ *   1. El PDF se guarda en la carpeta de PRODUCCIÓN de la obra con la cuenta dueña (la misma escritura que los tickets:
+ *      authenticateEscritura, GOOGLE_OAUTH_*). El nombre lleva el área al frente («HERRERÍA - Plano.pdf»,
+ *      «MANUFACTURA - Plano.pdf») para que la regla de siempre (clasificarNombrePDF) lo cuente en el área elegida.
+ *   2. «Reemplaza a…» MUEVE el anterior a la subcarpeta «ANTERIORES» de la obra. Nunca se borra nada. La revisión de Drive
+ *      solo mira los PDF sueltos de la carpeta, así que el anterior deja de contar.
+ *   3. Enseguida corre la sincronización de esa obra (sincronizarProyecto) y sale el aviso de siempre al grupo de
+ *      PRODUCCIÓN («Se subió producción de…»). Como la lista de la obra ya quedó al día, la revisión de cada 10 minutos no
+ *      lo vuelve a avisar.
+ *
+ * Bandera TALLER_SUBIR_PRODUCCION, APAGADA: sin ella las rutas responden 404 y la pantalla no enseña el botón. Se lee en
+ * cada llamada (1, true, si, sí u on), como las demás banderas del Taller.
+ *
+ * Nada de aquí cambia lo que ya existe: las TV, las terminales, la ventana de la obra, Carla y la tableta leen la misma
+ * carpeta con la misma regla. Las piezas que tocan Drive se pueden cambiar para probar sin red (ver tests/).
+ */
+import { Readable } from 'stream';
+import {
+    authenticateEscritura, buscarCarpetaProyecto, sincronizarProyecto, clasificarNombrePDF
+} from './googleDrive.service.js';
+import { avisarArchivosNuevos, avisarTicketSubido } from './avisosProduccion.service.js';
+import { limpiarCache } from './driveCarpetas.service.js';
+import { motivoLegible } from './ticketDrive.service.js';
+
+const SI = new Set(['1', 'true', 'si', 'sí', 'on']);
+
+/** ¿Está encendida? Apagada por omisión. */
+export const subirProduccionEncendida = (env = process.env) =>
+    SI.has(String(env.TALLER_SUBIR_PRODUCCION ?? '').trim().toLowerCase());
+
+/** Suben los mismos que crean la producción (administración y diseño); almacén y calidad solo ven la carpeta. */
+export const ROLES_SUBEN = ['administrador', 'diseñador'];
+
+export const MAX_MB = 25;
+export const MAX_BYTES = MAX_MB * 1024 * 1024;
+export const MAX_ARCHIVOS = 10;
+export const CARPETA_ANTERIORES = 'ANTERIORES';
+
+/** Cómo empieza el nombre en Drive según el área. Es lo que lee la regla de siempre. */
+export const PREFIJO_AREA = { manufactura: 'MANUFACTURA', herreria: 'HERRERÍA' };
+export const AREAS = Object.keys(PREFIJO_AREA);
+
+const CARPETA_DRIVE = 'application/vnd.google-apps.folder';
+const ID_DRIVE = /^[A-Za-z0-9_-]{10,200}$/;
+
+const sinAcentos = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+
+/** Error con el código HTTP que debe ver la pantalla y un mensaje en español. */
+export class ErrorSubida extends Error {
+    constructor(status, message, codigo = null) {
+        super(message);
+        this.status = status;
+        this.codigo = codigo;
+    }
+}
+
+/** ¿El contenido es de verdad un PDF? Busca la marca «%PDF-» en el primer kilobyte (así lo pide el formato). */
+export const esPDF = (buffer) => Buffer.isBuffer(buffer) && buffer.length > 8 && buffer.subarray(0, 1024).includes('%PDF-');
+
+/**
+ * El nombre original, limpio para Drive: sin ruta ni extensión .pdf, sin caracteres de control ni diagonales, con espacios
+ * sencillos y a lo más 150 letras. Si ya traía el área al frente («Herrería - X»), se le quita para no repetirla.
+ */
+export const limpiarNombreOriginal = (original, area = null) => {
+    // NFC: la Mac manda los acentos separados («i» + «´»); así Drive y la regla ven una sola letra
+    let base = String(original ?? '').normalize('NFC').split(/[\\/]/).pop();
+    base = base.replace(/\.pdf$/i, '')
+        .replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (area && PREFIJO_AREA[area]) {
+        const prefijo = new RegExp(`^${sinAcentos(PREFIJO_AREA[area])}\\s*[-–—:.]+\\s*`);
+        const m = prefijo.exec(sinAcentos(base));
+        if (m && base.length > m[0].length) base = base.slice(m[0].length);
+    }
+    base = base.replace(/^[\s\-–—_.:·]+|[\s\-–—_.:·]+$/g, '').slice(0, 150).trim();
+    return base || 'Producción';
+};
+
+/** «HERRERÍA - <original>.pdf» o «MANUFACTURA - <original>.pdf». */
+export const nombreEnDrive = (area, original) => `${PREFIJO_AREA[area]} - ${limpiarNombreOriginal(original, area)}.pdf`;
+
+/**
+ * Si el nombre haría que la regla de siempre lo cuente en otra área (o lo ignore), el motivo en palabras; si no, null.
+ * Pasa con Manufactura cuando el nombre dice «herrería» (la regla lo contaría como herrería) o «reporte diario» (lo
+ * ignora). Se avisa en vez de cambiarle el nombre al archivo.
+ */
+export const problemaDeNombre = (area, original) => {
+    const nombre = nombreEnDrive(area, original);
+    const clase = clasificarNombrePDF(nombre);
+    if (clase === area) return null;
+    const visible = String(original ?? '').normalize('NFC').split(/[\\/]/).pop();
+    if (clase === 'herreria') {
+        return `«${visible}» dice «herrería» en el nombre: el taller lo contaría como Herrería. Súbelo como Herrería o cámbiale el nombre.`;
+    }
+    return `Con el nombre «${visible}» el taller no lo contaría como ${area === 'herreria' ? 'Herrería' : 'Manufactura'}. Cámbiale el nombre.`;
+};
+
+/** Un nombre que no choque con los de la carpeta: «X.pdf», «X (2).pdf», «X (3).pdf»… (sin importar mayúsculas). */
+export const nombreLibre = (nombre, ocupados) => {
+    const tomados = new Set([...ocupados].map((n) => String(n).toLowerCase()));
+    if (!tomados.has(nombre.toLowerCase())) return nombre;
+    const base = nombre.replace(/\.pdf$/i, '');
+    for (let i = 2; i < 1000; i++) {
+        const otro = `${base} (${i}).pdf`;
+        if (!tomados.has(otro.toLowerCase())) return otro;
+    }
+    return `${base} (${Date.now()}).pdf`;
+};
+
+/**
+ * Revisa la petición antes de tocar Drive. Regresa { area, archivos, reemplaza } o lanza ErrorSubida (400).
+ *   archivos: [{ originalname, buffer, size }] (lo que deja multer).
+ *   reemplaza: id o lista de ids de Drive (de la carpeta de la obra) que pasan a ANTERIORES.
+ */
+export const validarSubida = ({ area, archivos, reemplaza }) => {
+    const a = String(area ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (!AREAS.includes(a)) throw new ErrorSubida(400, 'Elige el área: Manufactura o Herrería.');
+    const lista = Array.isArray(archivos) ? archivos : [];
+    if (!lista.length) throw new ErrorSubida(400, 'Suelta al menos un PDF.');
+    if (lista.length > MAX_ARCHIVOS) throw new ErrorSubida(400, `Hasta ${MAX_ARCHIVOS} PDF por vez.`);
+    for (const f of lista) {
+        if (!esPDF(f?.buffer)) throw new ErrorSubida(400, `«${f?.originalname || 'El archivo'}» no es un PDF.`);
+        if ((f.size ?? f.buffer.length) > MAX_BYTES) throw new ErrorSubida(413, `«${f.originalname}» pesa más de ${MAX_MB} MB.`);
+        const problema = problemaDeNombre(a, f.originalname);
+        if (problema) throw new ErrorSubida(400, problema);
+    }
+    const ids = [...new Set((Array.isArray(reemplaza) ? reemplaza : reemplaza ? [reemplaza] : [])
+        .map((x) => String(x).trim()).filter(Boolean))];
+    if (ids.some((id) => !ID_DRIVE.test(id))) throw new ErrorSubida(400, 'El archivo a reemplazar no es válido.');
+    return { area: a, archivos: lista, reemplaza: ids };
+};
+
+// ---------- Drive (piezas cambiables para las pruebas) ----------
+
+/** Lo que cuelga directo de la carpeta de la obra: [{ id, name, mimeType }]. */
+export const hijosDeCarpeta = async (drive, carpetaId) => {
+    const r = await drive.files.list({
+        q: `'${carpetaId}' in parents and trashed = false`,
+        fields: 'files(id, name, mimeType)',
+        pageSize: 1000,
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true
+    });
+    return r.data.files || [];
+};
+
+/** La subcarpeta ANTERIORES de la obra; si no existe, se crea. → id */
+export const carpetaAnteriores = async (drive, carpetaId, hijos) => {
+    const hay = hijos.find((h) => h.mimeType === CARPETA_DRIVE && sinAcentos(h.name).trim() === CARPETA_ANTERIORES);
+    if (hay) return hay.id;
+    const r = await drive.files.create({
+        requestBody: { name: CARPETA_ANTERIORES, mimeType: CARPETA_DRIVE, parents: [carpetaId] },
+        fields: 'id, name',
+        supportsAllDrives: true
+    });
+    return r.data.id;
+};
+
+/** Pasa un archivo de la carpeta de la obra a ANTERIORES (no lo borra ni lo copia). */
+export const moverAAnteriores = async (drive, archivoId, carpetaId, anterioresId) => {
+    const r = await drive.files.update({
+        fileId: archivoId,
+        addParents: anterioresId,
+        removeParents: carpetaId,
+        fields: 'id, name',
+        supportsAllDrives: true
+    });
+    return r.data;
+};
+
+/** Crea el PDF en la carpeta de la obra. → { id, name, webViewLink } */
+export const crearPDF = async (drive, carpetaId, buffer, nombre, { area, quien } = {}) => {
+    const r = await drive.files.create({
+        requestBody: {
+            name: nombre,
+            mimeType: 'application/pdf',
+            parents: [carpetaId],
+            description: `Subido desde el Taller («Subir producción»)${quien ? ` por ${quien}` : ''}. Área: ${area === 'herreria' ? 'Herrería' : 'Manufactura'}.`,
+            // Para la fase B (almacén 3G): saber qué llegó por el botón sin depender del nombre
+            appProperties: { origen: 'taller-subir-produccion', area: area || '' }
+        },
+        media: { mimeType: 'application/pdf', body: Readable.from(buffer) },
+        fields: 'id, name, webViewLink',
+        supportsAllDrives: true
+    });
+    return r.data;
+};
+
+/** La carpeta de PRODUCCIÓN de la obra: la que ya tiene guardada o, si no, la búsqueda de siempre en su mes. */
+export const carpetaDeLaObra = async (proyecto, { buscar = buscarCarpetaProyecto } = {}) => {
+    if (proyecto.drive_folder_id) return proyecto.drive_folder_id;
+    const mesHint = proyecto.spreadsheet_row_id?.split('_')[0] || null;
+    const carpeta = await buscar(proyecto.nombre, mesHint);
+    return carpeta?.id || null;
+};
+
+/**
+ * Corre la sincronización de esa obra y avisa al grupo lo nuevo, igual que el «Actualizar carpeta» de siempre
+ * (produccion.controller.js › sincronizarProyectoDrive). Nunca lanza. → { sincronizado, avisado, resultado }
+ */
+export const sincronizarYAvisar = async (proyecto, {
+    sincronizar = sincronizarProyecto, avisarNuevos = avisarArchivosNuevos, avisarTicket = avisarTicketSubido
+} = {}) => {
+    try {
+        const resultado = await sincronizar(proyecto);
+        if (!resultado?.success) return { sincronizado: false, avisado: false, resultado };
+        const nuevos = resultado.nuevos;
+        let avisado = false;
+        if (nuevos && (nuevos.manufactura.length > 0 || nuevos.herreria.length > 0)) {
+            avisado = await avisarNuevos({ proyecto: proyecto.nombre, manufactura: nuevos.manufactura, herreria: nuevos.herreria })
+                .then((r) => r !== false)
+                .catch((err) => { console.error('⚠️ Subir producción: no se pudo avisar al grupo:', err.message); return false; });
+        }
+        // Un ticket que alguien arrastró a mano y la revisión aún no veía: se avisa aquí para no perder su aviso
+        for (const ticket of (nuevos?.tickets || [])) {
+            await avisarTicket({ proyecto: proyecto.nombre })
+                .catch((err) => console.error(`⚠️ Subir producción: no se pudo avisar el ticket ${ticket}:`, err.message));
+        }
+        return { sincronizado: true, avisado, resultado };
+    } catch (error) {
+        console.error(`⚠️ Subir producción: no se pudo sincronizar «${proyecto?.nombre}»:`, error.message);
+        return { sincronizado: false, avisado: false, resultado: null };
+    }
+};
+
+// Una obra no recibe dos subidas a la vez (doble clic o dos pestañas): la segunda espera a que acabe la primera.
+const enCurso = new Set();
+
+/**
+ * Sube los PDF de una obra. `proyecto` es la instancia de ProduccionProyecto (la sincronización la actualiza).
+ * Regresa { carpetaId, subidos: [{ id, nombre, link }], fallidos: [{ nombre, motivo }], movidos: [{ id, nombre }],
+ *           sinMover: [{ id, nombre, motivo }], sincronizado, avisado, notas: [texto] }.
+ * Lanza ErrorSubida si no se pudo subir nada (sin carpeta 409, Drive sin permiso 503, Drive falló 502).
+ */
+export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = [], quien = null }, piezas = {}) => {
+    const {
+        escritura = authenticateEscritura,
+        buscarCarpeta = carpetaDeLaObra,
+        sincronizarAvisar = sincronizarYAvisar,
+        olvidarCache = limpiarCache
+    } = piezas;
+
+    if (enCurso.has(proyecto.id)) {
+        throw new ErrorSubida(409, 'Ya se está subiendo producción a esta obra. Espera a que termine.', 'EN_CURSO');
+    }
+    enCurso.add(proyecto.id);
+    try {
+        const carpetaId = await buscarCarpeta(proyecto);
+        if (!carpetaId) {
+            throw new ErrorSubida(409, 'Esta obra todavía no tiene carpeta de PRODUCCIÓN en Drive. Pide que la creen (o revisa su nombre) y vuelve a intentar.', 'SIN_CARPETA');
+        }
+
+        let drive;
+        try {
+            drive = await escritura();
+        } catch (error) {
+            throw new ErrorSubida(503, motivoLegible(error), 'SIN_PERMISO');
+        }
+
+        let hijos;
+        try {
+            hijos = await hijosDeCarpeta(drive, carpetaId);
+        } catch (error) {
+            throw new ErrorSubida(502, `No se pudo abrir la carpeta de la obra en Drive: ${motivoLegible(error)}`, 'DRIVE');
+        }
+
+        // «Reemplaza a…» solo puede señalar PDF sueltos de ESTA carpeta (nunca otro archivo de Drive)
+        const reemplazados = reemplaza.map((id) => hijos.find((h) => h.id === id && h.mimeType !== CARPETA_DRIVE));
+        if (reemplazados.some((h) => !h)) {
+            throw new ErrorSubida(400, 'El archivo a reemplazar ya no está en la carpeta de la obra. Abre la carpeta otra vez.', 'REEMPLAZA');
+        }
+
+        // Los nombres de los que se van a ANTERIORES quedan libres; los demás no se pisan
+        const idsReemplazados = new Set(reemplaza);
+        const ocupados = new Set(hijos.filter((h) => !idsReemplazados.has(h.id)).map((h) => h.name));
+
+        // 1. Primero se sube lo nuevo: si Drive falla a medias, la obra nunca se queda sin su plano
+        const subidos = [];
+        const fallidos = [];
+        for (const f of archivos) {
+            const nombre = nombreLibre(nombreEnDrive(area, f.originalname), ocupados);
+            try {
+                const creado = await crearPDF(drive, carpetaId, f.buffer, nombre, { area, quien });
+                ocupados.add(creado.name || nombre);
+                subidos.push({ id: creado.id, nombre: creado.name || nombre, link: creado.webViewLink || null, original: f.originalname });
+            } catch (error) {
+                fallidos.push({ nombre: f.originalname, motivo: motivoLegible(error) });
+            }
+        }
+        if (!subidos.length) {
+            throw new ErrorSubida(502, `No se pudo guardar en Drive: ${fallidos[0]?.motivo || 'error desconocido'}`, 'DRIVE');
+        }
+
+        // 2. Lo que reemplaza pasa a ANTERIORES (solo si sí se subió algo)
+        const movidos = [];
+        const sinMover = [];
+        if (reemplazados.length) {
+            let anterioresId = null;
+            try {
+                anterioresId = await carpetaAnteriores(drive, carpetaId, hijos);
+            } catch (error) {
+                for (const h of reemplazados) sinMover.push({ id: h.id, nombre: h.name, motivo: motivoLegible(error) });
+            }
+            if (anterioresId) {
+                for (const h of reemplazados) {
+                    try {
+                        await moverAAnteriores(drive, h.id, carpetaId, anterioresId);
+                        movidos.push({ id: h.id, nombre: h.name });
+                    } catch (error) {
+                        sinMover.push({ id: h.id, nombre: h.name, motivo: motivoLegible(error) });
+                    }
+                }
+            }
+        }
+
+        // 3. La ventana de la obra guarda 5 minutos lo que leyó de Drive: se olvida para que enseñe lo nuevo
+        try { olvidarCache(); } catch { /* solo es la caché */ }
+
+        // 4. La sincronización de esa obra y el aviso al grupo, en este momento
+        const sinc = await sincronizarAvisar(proyecto);
+
+        const notas = [];
+        if (!sinc.sincronizado) {
+            notas.push('Quedó en la carpeta, pero el taller todavía no lo lee: lo verá en la siguiente revisión de Drive (cada 10 minutos) y entonces sale el aviso.');
+        } else if (sinc.resultado && !sinc.resultado.nuevos) {
+            // MTO o GTIA sin extensivo y MTO PREMIUM: la regla de siempre no los pasa por producción
+            notas.push('Esta obra no pasa por producción (mantenimiento o garantía sin extensivo): el PDF quedó en su carpeta, pero no entra a las TV ni se avisa al grupo.');
+        } else if (!sinc.avisado) {
+            notas.push('No salió el aviso al grupo de Producción.');
+        }
+        if (sinc.sincronizado && proyecto.drive_folder_id && proyecto.drive_folder_id !== carpetaId) {
+            notas.push('Ojo: después de revisar Drive, la obra quedó ligada a otra carpeta. Revisa el nombre de la carpeta.');
+        }
+        if (sinMover.length) notas.push('No se pudo mover el anterior a ANTERIORES: sigue en la carpeta y el taller verá los dos.');
+        if (fallidos.length) notas.push(`No se subieron ${fallidos.length === 1 ? '1 archivo' : `${fallidos.length} archivos`}.`);
+
+        return {
+            carpetaId, subidos, fallidos, movidos, sinMover,
+            sincronizado: sinc.sincronizado, avisado: sinc.avisado, notas
+        };
+    } finally {
+        enCurso.delete(proyecto.id);
+    }
+};
+
+export default {
+    subirProduccionEncendida,
+    validarSubida,
+    subirProduccion,
+    nombreEnDrive,
+    problemaDeNombre,
+    ROLES_SUBEN,
+    MAX_MB,
+    MAX_ARCHIVOS
+};

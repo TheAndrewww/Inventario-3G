@@ -141,6 +141,7 @@ export const banderasPlanta = async () => {
     const { modoCuentas3g, emergenciaCuentas3g } = await import('../services/cuentas3g.service.js');
     const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
+    const { subirProduccionEncendida } = await import('../services/subirProduccion.service.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -171,7 +172,9 @@ export const banderasPlanta = async () => {
         // 28-oct: panel de calidad de Charly (3G Calidad). Las dos últimas solo cuentan con PANEL_CALIDAD encendida.
         { nombre: 'PANEL_CALIDAD', encendida: panelCalidad() },
         { nombre: 'CALIDAD_AVAL_CIERRA', encendida: calidadAvalCierra() },
-        { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() }
+        { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() },
+        // 3-dic: «Subir producción» desde la ventana de la obra del tablero (apagada: las rutas responden 404)
+        { nombre: 'TALLER_SUBIR_PRODUCCION', encendida: subirProduccionEncendida() }
     ];
 };
 

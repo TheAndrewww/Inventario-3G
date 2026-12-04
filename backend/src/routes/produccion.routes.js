@@ -24,6 +24,7 @@ import {
 } from '../controllers/produccion.controller.js';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
 import { codigoDeTerminal, limiteValidarCodigo, estadoCodigosTerminal } from '../middleware/codigoTerminal.middleware.js';
+import { crearRutasSubirProduccion } from './subirProduccion.routes.js';
 
 const router = Router();
 
@@ -73,6 +74,10 @@ router.get('/terminal/:id/archivos', codigoDeTerminal, obtenerArchivosDrive);
  * Acceso: Público
  */
 router.get('/dashboard-publico', obtenerDashboard);
+
+// 3-dic · «Subir producción» desde la ventana de la obra (TALLER_SUBIR_PRODUCCION, apagada). Va antes de pedir sesión para
+// que, apagada, sus dos rutas respondan 404 a todos; encendida, piden la sesión de siempre (ver subirProduccion.routes.js).
+router.use(crearRutasSubirProduccion());
 
 // ========== RUTAS PROTEGIDAS ==========
 
