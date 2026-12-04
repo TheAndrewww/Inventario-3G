@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   nombreEnCarpeta, limpiarNombre, revisarArchivos, puedeSubir, opcionesReemplazo, marcarAnteriores, resumenSubida,
-  GRUPO_ANTERIORES, ROLES_SUBEN, ROLES_VEN_CARPETA,
+  GRUPO_ANTERIORES, ROLES_SUBEN, ROLES_VEN_CARPETA, cuentaComo,
 } from '../src/rediseno2/produccion/reglasSubida.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,6 +77,21 @@ describe('«reemplaza a…» y ANTERIORES', () => {
     assert.deepEqual(opcionesReemplazo(archivos, 'herreria'), [{ valor: 'h1', texto: 'HERRERÍA - Plano.pdf' }]);
     assert.deepEqual(opcionesReemplazo(archivos, 'manufactura'), [{ valor: 'm1', texto: 'Membrana.pdf' }]);
     assert.deepEqual(opcionesReemplazo(archivos, null), []);
+  });
+  it('no ofrece lo que el taller no cuenta como producción: avance y check de la tableta, reporte diario, calidad', () => {
+    const deLaCarpeta = [
+      { id: 'm1', nombre: 'Membrana.pdf', tipo: 'pdf', categoria: 'manufactura', subcarpeta: null },
+      { id: 'a1', nombre: 'AVANCE DIA 2 - OBRA DE PRUEBA.pdf', tipo: 'pdf', categoria: 'manufactura', subcarpeta: null },
+      { id: 'a2', nombre: 'AVANCE - OBRA DE PRUEBA.pdf', tipo: 'pdf', categoria: 'manufactura', subcarpeta: null },
+      { id: 'c1', nombre: 'CHECK DE INSTALACION - OBRA DE PRUEBA.pdf', tipo: 'pdf', categoria: 'manufactura', subcarpeta: null },
+      { id: 'r1', nombre: 'Reporte_Diario 3.pdf', tipo: 'pdf', categoria: 'manufactura', subcarpeta: null },
+      { id: 'q1', nombre: 'CALIDAD - OBRA DE PRUEBA - 2026-12-01.pdf', tipo: 'pdf', categoria: 'manufactura', subcarpeta: null },
+    ];
+    assert.deepEqual(opcionesReemplazo(deLaCarpeta, 'manufactura'), [{ valor: 'm1', texto: 'Membrana.pdf' }]);
+    assert.equal(cuentaComo('MANUFACTURA - Lona.pdf'), 'manufactura');
+    assert.equal(cuentaComo('Herrería base.pdf'), 'herreria');
+    assert.equal(cuentaComo('Ticket-12.pdf'), 'ticket');
+    assert.equal(cuentaComo('CHECK DE GARANTIA - X.pdf'), 'ignorado');
   });
   it('lo de ANTERIORES va a su grupo; lo demás no cambia (y sin ANTERIORES regresa lo mismo)', () => {
     const datos = { carpeta: { id: 'c' }, archivos };

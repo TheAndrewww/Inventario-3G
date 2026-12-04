@@ -712,3 +712,26 @@ test('nota: si otra revisión ya vio el PDF (nada nuevo y ya está en la lista),
         piezas(drive, { sincronizarAvisar: async () => ({ sincronizado: true, avisado: false, resultado: { success: true, nuevos: { manufactura: [], herreria: [], tickets: [] } } }) }).piezas);
     assert.match(otra.notas[0], /No salió el aviso/);
 });
+
+test('«reemplaza a» solo mueve producción del área elegida: nunca el avance o el check de la tableta, el reporte diario, un ticket u otra área', async () => {
+    const hijos = [
+        { id: 'avance0000001', name: 'AVANCE DIA 2 - OBRA DE PRUEBA.pdf', mimeType: 'application/pdf' },
+        { id: 'check00000001', name: 'CHECK DE INSTALACION - OBRA DE PRUEBA.pdf', mimeType: 'application/pdf' },
+        { id: 'reporte000001', name: 'REPORTE DIARIO 3.pdf', mimeType: 'application/pdf' },
+        { id: 'ticket0000001', name: 'Ticket-12.pdf', mimeType: 'application/pdf' },
+        { id: 'calidad000001', name: 'CALIDAD - OBRA DE PRUEBA - 2026-12-01.pdf', mimeType: 'application/pdf' },
+        { id: 'herreria00001', name: 'HERRERÍA - Base.pdf', mimeType: 'application/pdf' }
+    ];
+    const drive = driveDeMentira({ hijos });
+    const { hechos, piezas: p } = piezas(drive);
+    for (const h of hijos) {
+        await assert.rejects(
+            S.subirProduccion({ proyecto: obra(), area: 'manufactura', archivos: [archivo('Lona.pdf')], reemplaza: [h.id] }, p),
+            (e) => e.status === 400 && e.codigo === 'REEMPLAZA' && e.message.includes(h.name),
+            h.name
+        );
+    }
+    assert.equal(drive.llamadas.filter((l) => l[0] !== 'list').length, 0, 'no subió ni movió nada');
+    assert.equal(hechos.sincronizadas, 0);
+    assert.ok(hijos.every((h) => drive.archivos.find((a) => a.id === h.id).parents[0] === CARPETA));
+});

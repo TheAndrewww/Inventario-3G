@@ -70,14 +70,32 @@ export function puedeSubir({ area, revisados = [], maxArchivos = 10, subiendo = 
 
 const esDeAnteriores = (a) => sinAcentos(a?.subcarpeta).trim() === CARPETA_ANTERIORES;
 
+// La misma regla con la que el taller cuenta un PDF por su nombre (servidor: googleDrive.service.js › clasificarNombrePDF).
+// La ventana agrupa más ancho (todo lo que no es herrería ni ticket sale en Manufactura), así que aquí se usa la regla de
+// verdad para no ofrecer como «producción» el avance o el check de la tableta, el reporte diario o el de calidad.
+const ES_REPORTE_CALIDAD = /^CALIDAD - .+ - \d{4}-\d{2}-\d{2}\.PDF$/;
+const ES_REPORTE_DIARIO = /REPORTE[ _-]?DIARIO/;
+const ES_DE_LA_TABLET = /^(CHECK DE |AVANCE( DIA \d+)? - )/;
+
+/** Cómo cuenta el taller un PDF por su nombre: 'herreria' | 'ticket' | 'ignorado' | 'manufactura'. */
+export function cuentaComo(nombre = '') {
+  const n = sinAcentos(nombre);
+  if (ES_REPORTE_CALIDAD.test(n.trim())) return 'ignorado';
+  if (n.includes('HERRERIA')) return 'herreria';
+  if (n.startsWith('TICKET')) return 'ticket';
+  if (ES_REPORTE_DIARIO.test(n) || ES_DE_LA_TABLET.test(n)) return 'ignorado';
+  return 'manufactura';
+}
+
 /**
- * Los PDF de la carpeta que el nuevo puede reemplazar: los sueltos de la carpeta (no los de una subcarpeta) del área elegida.
- * archivos: lo que da GET /api/produccion/:id/carpeta (con su categoria). → [{ valor, texto }]
+ * Los PDF de la carpeta que el nuevo puede reemplazar: los sueltos de la carpeta (no los de una subcarpeta) que el taller
+ * cuenta como producción del área elegida. archivos: lo que da GET /api/produccion/:id/carpeta (con su categoria).
+ * → [{ valor, texto }]
  */
 export function opcionesReemplazo(archivos = [], area) {
   if (!area) return [];
   return (Array.isArray(archivos) ? archivos : [])
-    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && a.categoria === area)
+    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && a.categoria === area && cuentaComo(a.nombre) === area)
     .map((a) => ({ valor: a.id, texto: a.nombre }));
 }
 

@@ -323,6 +323,12 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
         if (reemplazados.some((h) => !h)) {
             throw new ErrorSubida(400, 'El archivo a reemplazar ya no está en la carpeta de la obra. Abre la carpeta otra vez.', 'REEMPLAZA');
         }
+        // …y solo lo que la regla de siempre cuenta como producción de esa área: nunca el avance o el check de la tableta,
+        // el reporte diario, el de calidad o un ticket (la tableta y Carla los buscan donde los dejaron)
+        const ajeno = reemplazados.find((h) => clasificarNombrePDF(h.name) !== area);
+        if (ajeno) {
+            throw new ErrorSubida(400, `«${ajeno.name}» no es producción de ${area === 'herreria' ? 'Herrería' : 'Manufactura'}: desde aquí solo se reemplazan planos de esa área.`, 'REEMPLAZA');
+        }
 
         // Los nombres de los que se van a ANTERIORES quedan libres; los demás no se pisan
         const idsReemplazados = new Set(reemplaza);
