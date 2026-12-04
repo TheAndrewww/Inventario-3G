@@ -19,7 +19,7 @@ const pdf = (name, size = 1000) => ({ name, type: 'application/pdf', size });
 describe('nombres en la carpeta (los mismos que arma el servidor)', () => {
   it('el área va al frente y no se repite', () => {
     assert.equal(nombreEnCarpeta('herreria', 'Herrería.pdf'), 'HERRERÍA - Herrería.pdf');
-    assert.equal(nombreEnCarpeta('herreria', 'Herrería - GRCA.pdf'), 'HERRERÍA - GRCA.pdf');
+    assert.equal(nombreEnCarpeta('herreria', 'Herrería - base.pdf'), 'HERRERÍA - base.pdf');
     assert.equal(nombreEnCarpeta('herreria', 'Herreri\u0301a - ajuste.pdf'), 'HERRERÍA - ajuste.pdf');
     assert.equal(nombreEnCarpeta('manufactura', 'Membrana Tensilada.pdf'), 'MANUFACTURA - Membrana Tensilada.pdf');
     assert.equal(nombreEnCarpeta('manufactura', 'Mantenimientos..pdf'), 'MANUFACTURA - Mantenimientos.pdf');

@@ -269,7 +269,7 @@ test('Manufactura con «herrería» en el nombre: 400 (la regla lo contaría com
 test('el nombre lleva el área y la regla de siempre (clasificarNombrePDF) lo cuenta en esa área', () => {
     const casos = [
         ['herreria', 'Herrería.pdf', 'HERRERÍA - Herrería.pdf'],
-        ['herreria', 'Herrería - GRCA.pdf', 'HERRERÍA - GRCA.pdf'],
+        ['herreria', 'Herrería - base.pdf', 'HERRERÍA - base.pdf'],
         ['herreria', 'Estructura.pdf', 'HERRERÍA - Estructura.pdf'],
         ['herreria', 'Ticket viejo.pdf', 'HERRERÍA - Ticket viejo.pdf'],
         ['manufactura', 'Membrana Tensilada.pdf', 'MANUFACTURA - Membrana Tensilada.pdf'],
