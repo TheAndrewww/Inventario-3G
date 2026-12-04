@@ -1,7 +1,7 @@
 /**
- * Las obras en Preparado para Sofía (12-nov-2026, pedido de Isa: «abre la Manufactura de …» por WhatsApp).
+ * Las obras en Preparado para Sofía (12-nov-2026, pedido de PERSONA A: «abre la Manufactura de …» por WhatsApp).
  *
- * Isa dicta el nombre de la obra y el dictado llega con errores («II» como «2», una letra cambiada, sin acentos). Sofía
+ * PERSONA A dicta el nombre de la obra y el dictado llega con errores («II» como «2», una letra cambiada, sin acentos). Sofía
  * pregunta aquí cuál es la obra y si se puede reabrir ANTES de proponer la orden; la orden lleva el id de Planta y el
  * nombre tal como sale de esta lista (el nombre dictado nunca va directo a la orden).
  *
@@ -18,7 +18,7 @@
  *       `falla` null, `puedeReabrir` false y `motivoNo` «no se pudo leer el calendario».
  *     → { ok: true, obras: [{ id, nombre, tipo_proyecto, falla: { fecha, nota } | null, puedeReabrir, motivoNo, coincidencia }], total }
  *       `coincidencia`: 'exacta' (cada palabra dictada está tal cual), 'aproximada' (alguna entró como inicio de palabra o
- *       con una letra de diferencia: Sofía se lo dice a Isa antes de proponer) o null (sin q).
+ *       con una letra de diferencia: Sofía se lo dice a PERSONA A antes de proponer) o null (sin q).
  *   El nombre y la nota de la falla pasan por sinDatos (sin teléfonos, correos, direcciones ni importes), como las demás
  *   lecturas de producción. Solo lee: no escribe nada ni manda avisos.
  */

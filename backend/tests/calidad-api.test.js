@@ -52,7 +52,7 @@ const repoDispositivosMemoria = () => {
 const sesionDeMentira = (req, res, next) => {
     const t = (/^Bearer\s+sesion-(\S+)$/.exec(req.get('Authorization') || '') || [])[1];
     if (!t) return res.status(401).json({ success: false, message: 'Token inválido' });
-    req.usuario = { id: 77, nombre: t === 'administrador' ? 'Oficina' : 'Charly', rol: t, activo: true };
+    req.usuario = { id: 77, nombre: t === 'administrador' ? 'Oficina' : 'Encargado A', rol: t, activo: true };
     return next();
 };
 
@@ -96,7 +96,7 @@ afterEach(async () => {
 });
 
 /** Vincula una tableta con un código que genera la administración. → token */
-const vincular = async (nombre = 'Tableta de Charly') => {
+const vincular = async (nombre = 'Tableta de Encargado A') => {
     const c = await s.pedir('POST', '/api/calidad/codigos', sesion('administrador'));
     assert.equal(c.status, 201, c.texto);
     const v = await s.pedir('POST', '/api/calidad/vincular', { cuerpo: { codigo: c.json.codigo, nombreDispositivo: nombre } });
@@ -138,10 +138,10 @@ test('vincular: código de un solo uso (8 caracteres sin ambiguos), solo huellas
     assert.ok(Math.abs(new Date(c.json.vence) - Date.now() - 15 * 60000) < 5000);
     // Se escribe en minúsculas y con guion, como en la app de Carla
     const escrito = `${c.json.codigo.slice(0, 4).toLowerCase()}-${c.json.codigo.slice(4)}`;
-    const v = await s.pedir('POST', '/api/calidad/vincular', { cuerpo: { codigo: escrito, nombreDispositivo: '  Tableta   de Charly ' } });
+    const v = await s.pedir('POST', '/api/calidad/vincular', { cuerpo: { codigo: escrito, nombreDispositivo: '  Tableta   de Encargado A ' } });
     assert.equal(v.status, 201);
     assert.match(v.json.token, /^cal_[A-Za-z0-9_-]{40,}$/);
-    assert.deepEqual(v.json.dispositivo, { id: disp._dispositivos[0].id, nombre: 'Tableta de Charly' });
+    assert.deepEqual(v.json.dispositivo, { id: disp._dispositivos[0].id, nombre: 'Tableta de Encargado A' });
     // En la base solo huellas
     const guardado = JSON.stringify([disp._codigos, disp._dispositivos]);
     assert.ok(!guardado.includes(c.json.codigo), 'el código no se guarda');
@@ -150,7 +150,7 @@ test('vincular: código de un solo uso (8 caracteres sin ambiguos), solo huellas
     // Con el token ya entra; la lista de tabletas nunca enseña el token ni la huella
     const yo = await s.pedir('GET', '/api/calidad/yo', tableta(v.json.token));
     assert.equal(yo.status, 200);
-    assert.deepEqual(yo.json.dispositivo, { id: v.json.dispositivo.id, nombre: 'Tableta de Charly' });
+    assert.deepEqual(yo.json.dispositivo, { id: v.json.dispositivo.id, nombre: 'Tableta de Encargado A' });
     assert.deepEqual(yo.json.banderas, { avalCierra: false, defectoReabre: false });
     const lista = await s.pedir('GET', '/api/calidad/dispositivos', sesion('administrador'));
     assert.equal(lista.json.dispositivos.length, 1);
@@ -189,7 +189,7 @@ test('quién puede qué: tableta, almacén y administración; revocada ya no ent
     assert.equal((await s.pedir('GET', '/api/calidad/yo', tableta('cal_inventado'))).status, 401);
     // Almacén lee y marca, pero no administra tabletas
     const yo = await s.pedir('GET', '/api/calidad/yo', sesion('almacen'));
-    assert.deepEqual(yo.json.usuario, { nombre: 'Charly', rol: 'almacen' });
+    assert.deepEqual(yo.json.usuario, { nombre: 'Encargado A', rol: 'almacen' });
     assert.equal((await s.pedir('POST', '/api/calidad/codigos', sesion('almacen'))).status, 403);
     assert.equal((await s.pedir('POST', '/api/calidad/codigos', tableta(token))).status, 403);
     assert.equal((await s.pedir('GET', '/api/calidad/dispositivos', tableta(token))).status, 403);
@@ -234,7 +234,7 @@ test('la tableta: atributos, puntos, cambioId repetido, obra que cambió de reng
     assert.equal(r.status, 400);
     const p1 = await s.pedir('PUT', '/api/calidad/obras/7/puntos/M2', { ...t, cuerpo: { estado: 'defecto', nota: 'Corte corto', saleAsi: false, cambioId: 'p-1', cuando: '2026-10-20T10:00:00Z' } });
     assert.equal(p1.status, 200);
-    assert.equal(p1.json.punto.actualizadoPor, 'Tableta de Charly');
+    assert.equal(p1.json.punto.actualizadoPor, 'Tableta de Encargado A');
     const p2 = await s.pedir('PUT', '/api/calidad/obras/7/puntos/M2', { ...t, cuerpo: { estado: 'defecto', nota: 'Corte corto', saleAsi: false, cambioId: 'p-1', cuando: '2026-10-20T10:00:00Z' } });
     assert.equal(p2.status, 200);
     assert.equal(p2.json.repetido, true);
@@ -262,7 +262,7 @@ test('la tableta: atributos, puntos, cambioId repetido, obra que cambió de reng
     }
     r = await s.pedir('PUT', '/api/calidad/obras/7/puntos/M2', { ...t, cuerpo: { estado: 'defecto', nota: 'Corte corto, autorizado por el supervisor', saleAsi: true } });
     assert.equal(r.json.hoja.estado, 'lista');
-    r = await s.pedir('POST', '/api/calidad/obras/7/avalar', { ...t, cuerpo: { nombre: 'Charly', observacionesInstalacion: 'Revisar tensión al montar', cambioId: 'aval-1' } });
+    r = await s.pedir('POST', '/api/calidad/obras/7/avalar', { ...t, cuerpo: { nombre: 'Encargado A', observacionesInstalacion: 'Revisar tensión al montar', cambioId: 'aval-1' } });
     assert.equal(r.status, 200, r.texto);
     assert.equal(r.json.hoja.estado, 'avalada');
     assert.equal(reportes.length, 1);

@@ -1,10 +1,10 @@
 /**
- * Carla cierra un ticket de salida que Charly ya surtió (13-nov-2026, jefe: «si Charly ya lo surtió, Carla debe ofrecerse
- * a cerrarlo»). En la junta de cierre Charly dice que ya surtió completo el ticket y acepta que Carla lo cierre; al
+ * Carla cierra un ticket de salida que ENCARGADO A ya surtió (13-nov-2026, jefe: «si ENCARGADO A ya lo surtió, Carla debe ofrecerse
+ * a cerrarlo»). En la junta de cierre ENCARGADO A dice que ya surtió completo el ticket y acepta que Carla lo cierre; al
  * colgar, Operación lo cierra aquí.
  *
  *   POST /api/sistemas/v1/almacen/tickets/:folio/cerrar   (origen «operacion», alcance «almacen.tickets» o «almacen.solicitar»)
- *     Cuerpo: { quien (texto, quién lo pidió: «Carla (lo surtió Charly)»), motivo? }
+ *     Cuerpo: { quien (texto, quién lo pidió: «Carla (lo surtió ENCARGADO A)»), motivo? }
  *     200 { ok: true, folio, proyecto, estado: 'entregado', ya: false }  · lo cerró ahora
  *     200 { ok: true, folio, proyecto, estado, ya: true }                · ya estaba cerrado (entregado, cancelado…): nada cambia
  *     404 { error } si no hay un pedido con ese folio · 400 { error } si el folio o «quien» vienen mal.

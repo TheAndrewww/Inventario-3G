@@ -121,7 +121,7 @@ test('Postgres: contestar un pedido que el administrador quitó da 404 y no lo r
     await borrarPedidoEncargado({ params: { id: String(p.id) }, usuario: { nombre: 'Admin' } }, r1);
     assert.equal(r1.cuerpo.success, true);
     const r2 = res();
-    await responderPedidoEncargado({ params: { id: String(p.id) }, body: { estado: 'surtida' }, usuario: { nombre: 'Charly' } }, r2);
+    await responderPedidoEncargado({ params: { id: String(p.id) }, body: { estado: 'surtida' }, usuario: { nombre: 'Encargado A' } }, r2);
     assert.equal(r2.codigo, 404);
     assert.equal((await SolicitudAlmacen.findByPk(p.id)).estado, 'cancelada');
 

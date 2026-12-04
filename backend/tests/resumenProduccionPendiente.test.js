@@ -17,6 +17,6 @@ test('Preparado sin pendientes sigue cerrada; sin planos solo la cierra la etapa
 
 test('«Proyecto completado» en un renglón', async () => {
     const { construirAvisoProyectoCompletado } = await import('../src/services/avisosProduccion.service.js');
-    assert.equal(construirAvisoProyectoCompletado({ proyecto: 'ARACELY GOMEZ ROMERO / MTO' }),
-        '🏁 *Proyecto completado* ARACELY GOMEZ ROMERO / MTO. Listo para confirmar');
+    assert.equal(construirAvisoProyectoCompletado({ proyecto: 'CLIENTA GOMEZ PEREZ / MTO' }),
+        '🏁 *Proyecto completado* CLIENTA GOMEZ PEREZ / MTO. Listo para confirmar');
 });

@@ -1,5 +1,5 @@
 /**
- * Texto corto para los avisos del grupo de Compras (13-nov-2026, pedido de Isa).
+ * Texto corto para los avisos del grupo de Compras (13-nov-2026, pedido de PERSONA A).
  *
  * Los avisos de 10 renglones con «• ARTÍCULO: 150 PIEZAS» se volvieron ruido y nadie los
  * leía. Estas piezas arman la versión que escribiría una persona: el artículo en
@@ -29,7 +29,7 @@ export const unidadCorta = (unidad) => {
 /** «FORMALASSER» → «Formalasser»; «EL TORNILLO» → «El Tornillo». */
 export const nombrePropio = (s) => espacios(s).toLowerCase().replace(/(^|[\s/(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 
-/** «SUSANA GASCA» → «Susana». */
+/** «NOMBRE APELLIDO» → «Nombre». */
 export const nombreDePila = (s) => nombrePropio(espacios(s).split(' ')[0] || '');
 
 /** Lista natural: «a», «a y b», «a, b y c». */

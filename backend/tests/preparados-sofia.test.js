@@ -1,7 +1,7 @@
 /**
  * Las obras en Preparado para Sofía (12-nov-2026): GET /api/sistemas/v1/produccion/preparados?q=
  *
- * Isa dicta el nombre de la obra por WhatsApp («II» llega como «2», una letra cambia, sin acentos); Sofía busca aquí la
+ * PERSONA A dicta el nombre de la obra por WhatsApp («II» llega como «2», una letra cambia, sin acentos); Sofía busca aquí la
  * obra y sabe si se puede reabrir su Manufactura antes de proponer la orden. Se prueban la coincidencia (funciones puras),
  * los alcances y la forma de la respuesta, con las MISMAS reglas de reaperturaManufactura.service.js.
  *
@@ -51,7 +51,7 @@ test('acentos, mayúsculas y signos no cuentan', () => {
     assert.deepEqual(ids(ordenarPorCoincidencia('pergola jardin', obras)), [1, 2]);
     assert.deepEqual(ids(ordenarPorCoincidencia('¡Pérgola, Jardín!', obras)), [1, 2]);
     assert.deepEqual(ids(ordenarPorCoincidencia('Jardín terraza', obras)), [2]);
-    assert.deepEqual(palabrasDictado('Ñandú – Señal'), ['nandu', 'senal']);
+    assert.deepEqual(palabrasDictado('Montaña – Señal'), ['montana', 'senal']);
 });
 
 test('romanos I..X ↔ dígitos, y los números van exactos', () => {
@@ -202,7 +202,7 @@ test('con q: la obra dictada con su falla, puedeReabrir y la forma exacta de la 
         falla: { fecha: '2026-11-10', nota: 'La membrana no cerró; llamar al •••' }, // sin teléfonos
         puedeReabrir: true,
         motivoNo: null,
-        coincidencia: 'aproximada' // «lupa» ≈ «luna»: Sofía avisa a Isa antes de proponer
+        coincidencia: 'aproximada' // «lupa» ≈ «luna»: Sofía avisa a PERSONA A antes de proponer
     }]);
     assert.deepEqual(lecturasCalendario, [[605]], 'una sola lectura del calendario, solo para la que se devuelve');
 });

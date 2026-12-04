@@ -6,14 +6,14 @@
  *               obra? (ID 3G «3G-AA-NNNN»), referencia (id del pedido en Operación) }
  *     Respuestas: 201 { ok, id: "almacen-N", estado, duplicado: false, recibido } · 200 { ok, id, estado, duplicado: true }
  *     si esa referencia ya estaba (aunque llegue con otra Idempotency-Key) · 400 { error } si falta o sobra algo.
- *   GET /api/sistemas/v1/almacen/solicitudes?encargado=GERAS
+ *   GET /api/sistemas/v1/almacen/solicitudes?encargado=NOMBRE
  *     { solicitudes: [{ id, referencia, tipo, texto, paraFecha, estado, nota, atendidaEn, creada, cancelada }] } (50 como
  *     máximo, la más nueva primero). Sin «encargado», las de todos.
  *     `estado` es siempre pendiente, surtida, parcial o rechazada: lo que la tableta conoce. Un pedido que el administrador
  *     quitó en Planta sale como «rechazada» con la nota «Lo quitó el administrador en Planta» y `cancelada: true`
  *     (campo nuevo del 6-nov-2026).
  *
- * El encargado lo pide desde su tableta (Operación lo reenvía aquí) y Charly lo atiende en Planta › Pedidos de encargados
+ * El encargado lo pide desde su tableta (Operación lo reenvía aquí) y ENCARGADO A lo atiende en Planta › Pedidos de encargados
  * (surtido, parcial o no se puede, con su nota). Al llegar uno nuevo se avisa en la campana (y push) a Almacén.
  */
 import SolicitudAlmacen, { TIPOS_SOLICITUD_ALMACEN, ESTADOS_SOLICITUD_ALMACEN, ESTADO_CANCELADA, NOTA_CANCELADA } from '../../models/SolicitudAlmacen.js';
@@ -132,7 +132,7 @@ export const registrarSolicitudAlmacen = async (cuerpo, { modelo = SolicitudAlma
 
 /**
  * El estado como lo entiende la tableta (6-nov-2026). La app nativa solo conoce surtida, parcial y rechazada; cualquier
- * otro valor lo pinta «Esperando a Charly». Por eso un pedido cancelado en Planta sale como «rechazada» («No se puede»)
+ * otro valor lo pinta «Esperando a ENCARGADO A». Por eso un pedido cancelado en Planta sale como «rechazada» («No se puede»)
  * con su nota, y nunca sale un estado fuera de pendiente, surtida, parcial o rechazada. Pura.
  */
 export const estadoParaTableta = (estado) => {

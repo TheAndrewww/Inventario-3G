@@ -449,7 +449,7 @@ const duenoPorNombre = (proyecto, n, indice) => {
  * La obra dueña de un ticket, buscada entre TODAS las obras abiertas (no solo las de una página):
  *   - Si el ticket trae ID 3G (lo copia EMPATE_POR_OBRA), el ID manda, como en ticketEsDeLaObra: la obra abierta con ese
  *     ID o ninguna.
- *   - Si no, por nombre con la regla de siempre (mismosProyectos: «THELMA PADILLA / MTO» ≈ «THELMA PADILLA»). Si empata
+ *   - Si no, por nombre con la regla de siempre (mismosProyectos: «CLIENTE T / MTO» ≈ «CLIENTE T»). Si empata
  *     con varias, gana la de nombre idéntico; si aun así quedan dos (homónimas), no se le da a ninguna.
  * → { obra } | { obra: null, empates: [obras] } (ambiguo) | { obra: null }. Pura.
  */

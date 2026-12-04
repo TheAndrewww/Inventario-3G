@@ -257,7 +257,7 @@ const ORDEN_PRIORIDAD = { urgente: 0, alta: 1, media: 2, baja: 3 };
 const SIN_PROVEEDOR = 'Sin proveedor';
 
 /**
- * Texto del aviso, en corto (13-nov-2026, pedido de Isa: «parece spam, nadie lo lee»).
+ * Texto del aviso, en corto (13-nov-2026, pedido de PERSONA A: «parece spam, nadie lo lee»).
  * Dos renglones: cuántas hay, lo más urgente de lo nuevo (2 proveedores / 4 artículos) y la liga.
  *
  *   🧾 Hay 19 solicitudes de compra (8 proveedores). Lo más urgente: Formalasser — cerramiento

@@ -46,7 +46,7 @@ const pedidoDePrueba = (datos = {}) => ({
     estado: 'pendiente',
     observaciones: 'Entregar en la puerta 2',
     created_at: '2026-10-27T03:30:00Z', // 26-oct 21:30 en México
-    supervisor: { nombre: 'GERAS' },
+    supervisor: { nombre: 'SUPERVISOR B' },
     detalles: [
         { articulo_id: 1, cantidad: 4, articulo: { nombre: 'Tornillo', unidad: 'pz', categoria: { nombre: 'Herrajes' } } },
         { articulo_id: 2, cantidad: 2, articulo: { nombre: 'Lona', unidad: 'm', descripcion: 'Blanca', categoria: null } }
@@ -67,7 +67,7 @@ test('el PDF sale con el encabezado, el proyecto, los artículos por categoría 
     assert.ok(Buffer.isBuffer(pdf));
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
     const texto = textoDelPDF(pdf);
-    for (const esperado of ['ORDEN DE SALIDA', 'ENCARGADO', 'GERAS', 'OBRA DE PRUEBA', 'HERRAJES', 'GENERAL', 'Tornillo - 4 pz', 'OBSERVACIONES', 'Entregar en la puerta 2']) {
+    for (const esperado of ['ORDEN DE SALIDA', 'ENCARGADO', 'SUPERVISOR B', 'OBRA DE PRUEBA', 'HERRAJES', 'GENERAL', 'Tornillo - 4 pz', 'OBSERVACIONES', 'Entregar en la puerta 2']) {
         assert.ok(texto.includes(esperado), `falta «${esperado}» en el PDF`);
     }
 });

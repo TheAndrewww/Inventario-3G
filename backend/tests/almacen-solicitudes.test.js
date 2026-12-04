@@ -16,7 +16,7 @@ process.env.WHATSAPP_PUENTE_TOKEN = '';
 const { leerSolicitudAlmacen, registrarSolicitudAlmacen, listarSolicitudesAlmacen } = await import('../src/routes/sistemas/almacen.js');
 const { leerRespuesta } = await import('../src/controllers/pedidosEncargados.controller.js');
 
-const BUENO = { encargado: 'geras', tipo: 'reposicion', texto: ' 2 cajas de pijas 1/4 y silicón ', paraFecha: '2026-10-24', referencia: 'ope-alm-17' };
+const BUENO = { encargado: 'encargado b', tipo: 'reposicion', texto: ' 2 cajas de pijas 1/4 y silicón ', paraFecha: '2026-10-24', referencia: 'ope-alm-17' };
 
 const modeloEnMemoria = () => {
     const filas = [];
@@ -31,7 +31,7 @@ const modeloEnMemoria = () => {
 test('un pedido bueno se normaliza (mayúsculas, sin espacios de más)', () => {
     const { errores, datos } = leerSolicitudAlmacen(BUENO);
     assert.deepEqual(errores, []);
-    assert.equal(datos.encargado, 'GERAS');
+    assert.equal(datos.encargado, 'ENCARGADO B');
     assert.equal(datos.tipo, 'REPOSICION');
     assert.equal(datos.texto, '2 cajas de pijas 1/4 y silicón');
     assert.equal(datos.para_fecha, '2026-10-24');
@@ -70,8 +70,8 @@ test('la tableta ve sus pedidos con su estado', async () => {
     const modelo = modeloEnMemoria();
     const avisar = async () => {};
     await registrarSolicitudAlmacen(BUENO, { modelo, avisar });
-    await registrarSolicitudAlmacen({ ...BUENO, encargado: 'MANE', referencia: 'ope-alm-18' }, { modelo, avisar });
-    const { solicitudes } = await listarSolicitudesAlmacen({ query: { encargado: 'Geras' } }, { modelo });
+    await registrarSolicitudAlmacen({ ...BUENO, encargado: 'ENCARGADO D', referencia: 'ope-alm-18' }, { modelo, avisar });
+    const { solicitudes } = await listarSolicitudesAlmacen({ query: { encargado: 'Encargado B' } }, { modelo });
     assert.equal(solicitudes.length, 1);
     assert.equal(solicitudes[0].referencia, 'ope-alm-17');
     assert.equal(solicitudes[0].estado, 'pendiente');
@@ -87,12 +87,12 @@ test('Almacén: parcial o no se puede llevan nota; surtido no', () => {
 
 test('26-oct: la requisición del encargado va al grupo Requisiciones con un texto sin importes', async () => {
     const { textoRequisicion } = await import('../src/routes/sistemas/almacen.js');
-    const t = textoRequisicion({ encargado: 'GERAS', tipo: 'REPOSICION', texto: '2 cajas de tornillo 1/4', para_fecha: '2026-10-27', proyecto: null });
-    assert.equal(t, '📋 *Requisición de Geras* · Reposición de stock\n2 cajas de tornillo 1/4\nPara el 27 oct\nSe atiende en Inventario › Pedidos de encargados.');
+    const t = textoRequisicion({ encargado: 'ENCARGADO B', tipo: 'REPOSICION', texto: '2 cajas de tornillo 1/4', para_fecha: '2026-10-27', proyecto: null });
+    assert.equal(t, '📋 *Requisición de Encargado B* · Reposición de stock\n2 cajas de tornillo 1/4\nPara el 27 oct\nSe atiende en Inventario › Pedidos de encargados.');
 });
 
 // 6-nov-2026 (verificación de la revisión, punto 9 c.3): la app nativa solo conoce surtida, parcial y rechazada, y todo lo
-// demás lo pinta «Esperando a Charly». La puerta nunca manda otro estado; un cancelado sale como «No se puede» con su nota.
+// demás lo pinta «Esperando a Encargado A». La puerta nunca manda otro estado; un cancelado sale como «No se puede» con su nota.
 test('la puerta nunca le manda a la tableta un estado que no conoce; un cancelado sale «rechazada» con su nota', async () => {
     const { formaSolicitud, estadoParaTableta } = await import('../src/routes/sistemas/almacen.js');
     const QUE_CONOCE = ['pendiente', 'surtida', 'parcial', 'rechazada'];

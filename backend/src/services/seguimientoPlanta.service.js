@@ -8,16 +8,16 @@
  *   resumen    8:00 lun-sáb · campana (y push) al administrador: celdas del calendario que Planta no entiende, pedidos de
  *              encargados vencidos, tickets sin llegar a Drive y cuántos tickets se subieron ayer. Si no sale, queda
  *              anotado (la puerta lo dice en `avisos`) y se reintenta cada hora hasta las 18:00 (vuelta 1).
- *   pedidos    cada hora de 9:00 a 18:00 lun-sáb · a Almacén (Charly): campana y un mensaje al grupo Requisiciones con los
+ *   pedidos    cada hora de 9:00 a 18:00 lun-sáb · a Almacén (ENCARGADO A): campana y un mensaje al grupo Requisiciones con los
  *              pedidos que llevan más de PEDIDOS_RECORDAR_HORAS (4 por omisión) «por atender». Una vez al día por pedido
- *              y dos días como máximo; después el pedido queda VENCIDO (salida segura): ya no se le insiste a Charly, sale
+ *              y dos días como máximo; después el pedido queda VENCIDO (salida segura): ya no se le insiste a ENCARGADO A, sale
  *              en el resumen de las 8:00 al administrador y en la puerta «pendientes de Planta» que lee Operación.
  *              Solo cuenta como recordado si salió algo (el WhatsApp o la campana); si no salió nada, se reintenta en la
  *              siguiente vuelta y la puerta y el resumen lo dicen en `avisos`.
  *   encargado  al contestar Almacén un pedido (surtido, parcial o no se puede): aviso al grupo Requisiciones, el mismo
  *              donde salió la requisición, para que el encargado sepa sin abrir la tableta. ANTES DE ENCENDERLA hay que
  *              confirmar que los encargados están en ese grupo. Si el WhatsApp no sale: campana al administrador (una por
- *              hora como máximo), Charly lo ve al guardar, y queda en la puerta y en el resumen.
+ *              hora como máximo), ENCARGADO A lo ve al guardar, y queda en la puerta y en el resumen.
  *   tickets    cada 10 min · campana (y push) al administrador cuando una orden de salida lleva más de 1 h sin llegar a
  *              Drive. Una vez por ticket, los que no se han avisado primero (antes solo lo decía /api/inicio3g/v1/salud).
  *
@@ -225,7 +225,7 @@ export const textoRespuestaEncargado = (f) => [
 
 /**
  * Un aviso al encargado que no salió: queda en la lista de 7 días (la puerta y el resumen la leen) y el administrador
- * recibe una campana, una por hora como máximo (con el WhatsApp apagado, Charly puede contestar varios seguidos).
+ * recibe una campana, una por hora como máximo (con el WhatsApp apagado, ENCARGADO A puede contestar varios seguidos).
  * Nunca lanza.
  */
 export const anotarAvisoNoSalio = async (fila, motivo, { ahora = new Date(), cfg = null, notificar = notificarPorOmision } = {}) => {
@@ -262,7 +262,7 @@ export const anotarAvisoNoSalio = async (fila, motivo, { ahora = new Date(), cfg
 
 /**
  * Pieza «encargado»: aviso de la respuesta. Regresa true si salió, false si no salió (y lo anota: anotarAvisoNoSalio) y
- * null con la pieza apagada. Nunca lanza ni tumba la respuesta de Charly.
+ * null con la pieza apagada. Nunca lanza ni tumba la respuesta de ENCARGADO A.
  */
 export const avisarRespuestaAlEncargado = async (fila, { env = process.env, enviar = whatsappPorOmision, notificar = notificarPorOmision, cfg = null, ahora = new Date() } = {}) => {
     if (!seguimientoEncendido('encargado', env) || !fila) return null;
