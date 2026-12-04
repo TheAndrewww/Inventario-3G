@@ -732,36 +732,60 @@ test('la muestra tiene la forma del contrato de la puerta (§6.2), sin campos de
     assert.equal(m.corte, A.AGENDA_DESDE_POR_OMISION);
 });
 
+/*
+ * Repo público (§7.8-10): lista BLANCA de lo que puede traer una muestra de la agenda. Cualquier texto tiene que ser una
+ * forma genérica (fechas, colores, horas, catálogos, «CLIENTE n», «PERSONA n»…) y cualquier llave, una del contrato de la
+ * puerta (§6.2 y §6.4): así ni un texto ni una llave con un nombre real pasan, en esta muestra o en una nueva.
+ */
+const PERSONA = /^(ENCARGADO [A-Z]|PERSONA \d+)$/;
+const CLIENTE = /^CLIENTE \d+$/;
+const MARCAS = new Set(['MTO', 'GTIA', 'RETIRO', 'CIMENTACIÓN', 'REINSTALACIÓN', 'REVISIÓN', 'EXTENSIVO']);
+const GENERICO = /^(ANUNCIO \d+|CUMPLEAÑOS PERSONA \d+|ACTIVIDAD \d+|NOTA \d+|ASUETO|VACACIONES|DÍA DE LA CONSTITUCIÓN)$/;
+const PESTANAS = 'ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE';
+const FORMAS = [
+    /^\d{4}-\d{2}(-\d{2})?$/, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[-+]\d{2}:\d{2}$/, /^#[0-9A-F]{6}$/,
+    /^(\d{1,2}\.\d{2} - \d{1,2}\.\d{2} (AM|PM)|ABIERTO|RUTA)$/, /^AGENDA:\d+$/, /^d_prueba_\d+$/, /^(pedido|fila)-prueba-\d+$/,
+    /^CIUDAD \d+$/, /^MOTIVO \d+$/, /^EQUIPO ([IV]+|\d)$/, PERSONA, GENERICO,
+    new RegExp(`^(operacion|${PESTANAS}|AGENDADA|POR_AGENDAR|FALLA|NUEVO|MANTENIMIENTO|GARANTIA|NOTA|ACTIVIDAD|ANUNCIO|INSTALACION|TALLER|FALTAS|MANUFACTURA|HERRERIA|HERRERÍA|PINTURA|ALMACEN|ALMACÉN|SABADO)$`),
+    // los dos avisos de §6.4, letra por letra (nada después: ahí no cabe un nombre)
+    new RegExp(`^(${PESTANAS}) \\(hoja, respaldo\\)$`), /^sin tabla de equipos$/, new RegExp(`^sin tabla de equipos en la agenda: se usa la de (${PESTANAS}) de la hoja$`),
+    /^$/
+];
+const LLAVES_DEL_CONTRATO = new Set([
+    'sistema', 'version', 'generado', 'corte', 'anio', 'mes', 'pestana', 'desde', 'hasta', 'cubreDesde', 'semanas', 'visitas', 'dias', 'anuncios', 'equipos',
+    'id', 'numero', 'estado', 'fecha', 'hora', 'inicioMin', 'finMin', 'tipo', 'etiquetas', 'texto', 'equipo', 'equipoReal', 'responsable',
+    'colorProyecto', 'colorHora', 'falla', 'obra', 'ciudad', 'grupo', 'fechaLimite', 'actualizado', 'motivo', 'resuelta',
+    'pedidoId', 'filaClave', 'obraId', 'libre', 'bloquea', 'proyecto', 'categoria',
+    'de', 'heredada', 'respaldo', 'aviso', 'filas', 'orden', 'etiqueta', 'area', 'integrantes', 'color'
+]);
+const visitaValida = (t) => { const [c, ...resto] = String(t).split('/').map((x) => x.trim()); return CLIENTE.test(c) && resto.every((x) => MARCAS.has(x)); };
+/** Los textos y las llaves de una muestra que NO son genéricos (vacío = la muestra se puede publicar). */
+const noGenericos = (datos, nombre) => {
+    const malos = [];
+    const recorrer = (v, ruta) => {
+        if (typeof v === 'string') {
+            const esVisita = /\.visitas\[\d+\]\.texto$/.test(ruta);
+            const esProyecto = /\.anuncios\[\d+\]\.proyecto$/.test(ruta);
+            const ok = esVisita ? visitaValida(v) : esProyecto ? v === '' || CLIENTE.test(v) : (FORMAS.some((f) => f.test(v)) || MARCAS.has(v));
+            if (!ok) malos.push(`${ruta} = ${v}`);
+        } else if (Array.isArray(v)) v.forEach((x, i) => recorrer(x, `${ruta}[${i}]`));
+        else if (v && typeof v === 'object') {
+            for (const [k, x] of Object.entries(v)) {
+                if (!LLAVES_DEL_CONTRATO.has(k)) malos.push(`${ruta} tiene la llave «${k}», que no es del contrato`);
+                recorrer(x, `${ruta}.${k}`);
+            }
+        }
+    };
+    recorrer(datos, nombre);
+    return malos;
+};
+
 test('repo público: las muestras de la agenda solo traen formas genéricas (lista BLANCA, nunca nombres reales)', () => {
     const archivos = readdirSync(path.join(DIR, 'fixtures')).filter((n) => /^agenda-.*\.json$/.test(n));
     assert.ok(archivos.length >= 1);
-    const PERSONA = /^(ENCARGADO [A-Z]|PERSONA \d+)$/;
-    const CLIENTE = /^CLIENTE \d+$/;
-    const MARCAS = new Set(['MTO', 'GTIA', 'RETIRO', 'CIMENTACIÓN', 'REINSTALACIÓN', 'REVISIÓN', 'EXTENSIVO']);
-    const GENERICO = /^(ANUNCIO \d+|CUMPLEAÑOS PERSONA \d+|ACTIVIDAD \d+|NOTA \d+|ASUETO|VACACIONES|DÍA DE LA CONSTITUCIÓN)$/;
-    // Cualquier texto de la muestra tiene que ser una de estas formas (fechas, colores, horas, catálogos o genéricos)
-    const FORMAS = [
-        /^\d{4}-\d{2}(-\d{2})?$/, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[-+]\d{2}:\d{2}$/, /^#[0-9A-F]{6}$/,
-        /^(\d{1,2}\.\d{2} - \d{1,2}\.\d{2} (AM|PM)|ABIERTO|RUTA)$/, /^AGENDA:\d+$/, /^d_prueba_\d+$/, /^(pedido|fila)-prueba-\d+$/,
-        /^CIUDAD \d+$/, /^MOTIVO \d+$/, /^EQUIPO ([IV]+|\d)$/, PERSONA, GENERICO,
-        /^(operacion|ENERO|FEBRERO|MARZO|ABRIL|MAYO|JUNIO|JULIO|AGOSTO|SEPTIEMBRE|OCTUBRE|NOVIEMBRE|DICIEMBRE|AGENDADA|POR_AGENDAR|FALLA|NUEVO|MANTENIMIENTO|GARANTIA|NOTA|ACTIVIDAD|ANUNCIO|INSTALACION|TALLER|FALTAS|MANUFACTURA|HERRERIA|HERRERÍA|PINTURA|ALMACEN|ALMACÉN|SABADO)$/,
-        /^DICIEMBRE \(hoja, respaldo\)$/, /^sin tabla de equipos.*$/, /^$/
-    ];
-    const visitaValida = (t) => { const [c, ...resto] = String(t).split('/').map((x) => x.trim()); return CLIENTE.test(c) && resto.every((x) => MARCAS.has(x)); };
     for (const nombre of archivos) {
         const datos = JSON.parse(readFileSync(path.join(DIR, 'fixtures', nombre), 'utf8'));
-        const malos = [];
-        const recorrer = (v, ruta) => {
-            if (typeof v === 'string') {
-                const esVisita = /\.visitas\[\d+\]\.texto$/.test(ruta);
-                const esProyecto = /\.anuncios\[\d+\]\.proyecto$/.test(ruta);
-                const ok = esVisita ? visitaValida(v) : esProyecto ? v === '' || CLIENTE.test(v) : (FORMAS.some((f) => f.test(v)) || MARCAS.has(v));
-                if (!ok) malos.push(`${ruta} = ${v}`);
-            } else if (Array.isArray(v)) v.forEach((x, i) => recorrer(x, `${ruta}[${i}]`));
-            else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) recorrer(x, `${ruta}.${k}`);
-        };
-        recorrer(datos, nombre);
-        assert.deepEqual(malos, [], `${nombre}: textos que no son genéricos`);
+        assert.deepEqual(noGenericos(datos, nombre), [], `${nombre}: textos o llaves que no son genéricos`);
         // Las reglas de §7.8-10, una por una
         for (const v of datos.visitas || []) {
             assert.ok(CLIENTE.test(String(v.texto).split('/')[0].trim()), `${nombre} ${v.id}: el texto empieza con «CLIENTE n»`);
@@ -773,6 +797,20 @@ test('repo público: las muestras de la agenda solo traen formas genéricas (lis
         }
         for (const x of [...(datos.dias || []), ...(datos.anuncios || [])]) assert.ok(GENERICO.test(x.texto), `${nombre} ${x.id}: texto genérico`);
     }
+});
+
+test('revisión 1 · la lista blanca no deja pasar un nombre en el aviso de equipos ni en una llave (§7.8-10)', () => {
+    const m = muestra();
+    // Los dos avisos de §6.4, tal cual, sí pasan
+    for (const aviso of ['sin tabla de equipos', 'sin tabla de equipos en la agenda: se usa la de DICIEMBRE de la hoja']) {
+        assert.deepEqual(noGenericos({ ...m, equipos: { ...m.equipos, de: 'DICIEMBRE (hoja, respaldo)', respaldo: true, aviso } }, 'buena.json'), [], aviso);
+    }
+    // Algo después del aviso, o una llave que no es del contrato: no
+    const conNombre = { ...m, equipos: { ...m.equipos, aviso: 'sin tabla de equipos: falta NOMBRE DE PRUEBA', 'NOMBRE DE PRUEBA': 1 } };
+    assert.deepEqual(noGenericos(conNombre, 'mala.json'), [
+        'mala.json.equipos.aviso = sin tabla de equipos: falta NOMBRE DE PRUEBA',
+        'mala.json.equipos tiene la llave «NOMBRE DE PRUEBA», que no es del contrato'
+    ]);
 });
 
 /* ═════════════ etapa T2: el enganche (googleSheets, ruta pública, pasada de 5 min, /salud y banderas) ═════════════ */
@@ -1155,6 +1193,133 @@ test('fuente de la pasada: el mapa de sus 3 meses y qué cuenta como cambio (hac
     assert.deepEqual(F.mesesQueCambianDeFuente({ '2027-01': 'operacion' }, { '2027-01': 'vacio' }), [{ mes: '2027-01', de: 'operacion', a: 'vacio' }], 'desde la agenda también cuenta');
     assert.deepEqual(F.mesesQueCambianDeFuente({ '2026-12': 'hoja', '2027-01': 'operacion' }, { '2026-12': 'hoja', '2027-01': 'operacion', '2027-02': 'operacion' }), [], 'un mes nuevo no cuenta');
     assert.deepEqual(F.mesesQueCambianDeFuente(null, { '2027-01': 'operacion' }), [], 'sin mapa guardado no hay con qué comparar');
+});
+
+/* ───────────── revisión 1: encender y apagar en cualquier orden, y lo que la pasada del cambio sí avisa ───────────── */
+
+/**
+ * La pasada de 5 min con la agenda en `modo`. Con `reiniciar` (por omisión) olvida lo que la pasada tiene en memoria, como
+ * al recrear `app`: cambiar TALLER_AGENDA_OPERACION siempre lo pide. Regresa la respuesta y lo que se encoló en ESA pasada.
+ */
+const escenarioDeFuente = ({ obras = OBRAS, pestanas = () => ({}) } = {}) => {
+    const base = baseDeMentira(obras);
+    Object.assign(process.env, ENV, { WHATSAPP_PUENTE_TOKEN: 'puente-de-prueba' });
+    const estado = { enero: [] };
+    globalThis.fetch = puertaPorMes((anio, mes) => (anio === 2027 && mes === 1 ? estado.enero : []));
+    const pasada = async (modo, { reiniciar = true } = {}) => {
+        process.env.TALLER_AGENDA_OPERACION = modo;
+        if (reiniciar) F._olvidarFotoParaPrueba();
+        S._olvidarAgendaOperacion();
+        hoja._ponerSheetsParaPrueba(hojaPorMes(pestanas()));
+        const desde = base.cola.length;
+        const r = await F.revisarAdelantos();
+        await new Promise((ok) => setImmediate(ok)); // el ensayo corre aparte
+        const nuevos = base.cola.slice(desde);
+        return { r, porObra: nuevos.filter((a) => a.tipo !== F.TIPO_RESUMEN_FUENTE), resumenes: nuevos.filter((a) => a.tipo === F.TIPO_RESUMEN_FUENTE) };
+    };
+    return { base, estado, pasada };
+};
+const CITAS_DE_ENERO = () => [visitaDe(301, '2027-01-04', 'CLIENTE 1'), visitaDe(302, '2027-01-05', 'CLIENTE 2')];
+const ENE_3 = '2027-01-03T15:00:00Z'; // domingo 3-ene-2027, 9:00 en México (primer día de la agenda)
+
+test('revisión 1 · encender con 1 sin pasar antes por ensayo: la foto de la pasada apagada no manda la ráfaga (0 avisos por obra y UN resumen)', async () => {
+    fijarReloj(DIC_21);
+    const { base, estado, pasada } = escenarioDeFuente();
+    const apagada = await pasada('');
+    assert.deepEqual(apagada.r, { avisados: 0, primeraPasada: true, soloPorLaRegla: 0 });
+    assert.ok(!base.claves.has(F.CLAVE_FUENTE), 'apagada no guarda el mapa');
+    estado.enero = CITAS_DE_ENERO();
+    const encendida = await pasada('1');
+    assert.deepEqual(encendida.r, { avisados: 0, primeraPasada: false, soloPorLaRegla: 0, cambioDeFuente: true, soloPorLaFuente: 2 });
+    assert.deepEqual(encendida.porObra, [], 'CLIENTE 2 (MTO del 28-dic) no recibe «Cambió una instalación»');
+    assert.equal(encendida.resumenes.length, 1);
+    assert.deepEqual(base.json(F.CLAVE_CAMBIO_DE_FUENTE).meses, [{ mes: '2027-01', de: 'vacio', a: 'operacion' }], 'el «antes» es lo que dio la pasada apagada');
+});
+
+test('revisión 1 · apagar vaciando la variable y volver a encender: al volver, 0 avisos por obra y UN resumen', async () => {
+    fijarReloj(DIC_21);
+    const { base, estado, pasada } = escenarioDeFuente();
+    await pasada('ensayo');
+    estado.enero = CITAS_DE_ENERO();
+    assert.equal((await pasada('1')).resumenes.length, 1);
+    mock.timers.setTime(Date.parse(ENE_3));
+    assert.deepEqual((await pasada('1', { reiniciar: false })).porObra, [], 'FEBRERO entra al mapa: no cuenta');
+    // Vaciarla es el camino del PR #28, renglón por renglón: ENERO sale vacío y se avisa como hoy (por eso .env.example y
+    // §9.4 dicen que se apaga primero con ensayo). No toca el mapa.
+    const mapa = base.claves.get(F.CLAVE_FUENTE);
+    const apagada = await pasada('');
+    assert.equal(apagada.r.cambioDeFuente, undefined, 'apagada: la respuesta de siempre');
+    assert.ok(apagada.porObra.length > 0, 'apagada avisa como hoy');
+    assert.equal(base.claves.get(F.CLAVE_FUENTE), mapa, 'apagada no toca el mapa');
+    // Volver a encender: la foto la retomó la pasada apagada, así que se compara con lo que dio esa pasada
+    const otraVez = await pasada('1');
+    assert.deepEqual(otraVez.r, { avisados: 0, primeraPasada: false, soloPorLaRegla: 0, cambioDeFuente: true, soloPorLaFuente: 2 });
+    assert.deepEqual(otraVez.porObra, [], 'nada de «Se adelantó… MAÑANA» por volver a encender');
+    assert.equal(otraVez.resumenes.length, 1);
+    assert.match(otraVez.resumenes[0].mensaje, /^📅 \*Enero y febrero ya tienen sus fechas en la agenda de Operación\*/);
+});
+
+test('revisión 1 · apagar como dice .env.example (ensayo una pasada y luego vaciar) y volver a encender: 0 avisos por obra en todo el recorrido', async () => {
+    fijarReloj(DIC_21);
+    const { estado, pasada } = escenarioDeFuente();
+    await pasada('ensayo');
+    estado.enero = CITAS_DE_ENERO();
+    assert.equal((await pasada('1')).resumenes.length, 1);
+    mock.timers.setTime(Date.parse(ENE_3));
+    // Un deploy con la agenda encendida (se recrea app con el mismo 1) no es cambio de fuente
+    const deploy = await pasada('1');
+    assert.deepEqual([deploy.r.cambioDeFuente, deploy.porObra, deploy.resumenes], [false, [], []]);
+    const ensayo = await pasada('ensayo');
+    assert.equal(ensayo.r.cambioDeFuente, true);
+    assert.deepEqual(ensayo.porObra, []);
+    assert.equal(ensayo.resumenes.length, 1);
+    assert.match(ensayo.resumenes[0].mensaje, /^📅 \*Enero y febrero ya no salen de la agenda de Operación\*/);
+    const vacia = await pasada('');
+    assert.deepEqual([vacia.porObra, vacia.resumenes], [[], []]);
+    const otraVez = await pasada('1');
+    assert.equal(otraVez.r.cambioDeFuente, true);
+    assert.deepEqual(otraVez.porObra, []);
+    assert.equal(otraVez.resumenes.length, 1);
+});
+
+test('revisión 1 · la pasada del cambio de fuente sí avisa un cambio real de un mes que no cambió (DICIEMBRE de la hoja)', async () => {
+    fijarReloj(DIC_21);
+    let diciembre = { '2026-12-23': [['CLIENTE 7', '9.00 - 9.30 AM', BLANCO, '#CFE2F3']] };
+    const { base, estado, pasada } = escenarioDeFuente({
+        obras: [...OBRAS, obraDe(7, 'CLIENTE 7', '2026-12-31')],
+        pestanas: () => ({ DICIEMBRE: filasDelCalendario(cuerpoMes(2026, 12).semanas, diciembre) })
+    });
+    await pasada('ensayo');
+    assert.equal(base.json(FOTO)[7], '2026-12-23');
+    // En los mismos 5 minutos: se enciende la agenda y la Oficina adelanta a CLIENTE 7 en la hoja de DICIEMBRE a mañana
+    estado.enero = CITAS_DE_ENERO();
+    diciembre = { '2026-12-22': [['CLIENTE 7', '9.00 - 9.30 AM', BLANCO, '#CFE2F3']] };
+    const r = await pasada('1');
+    assert.deepEqual(r.r, { avisados: 1, primeraPasada: false, soloPorLaRegla: 0, cambioDeFuente: true, soloPorLaFuente: 2 });
+    assert.equal(r.porObra.length, 1);
+    assert.equal(r.porObra[0].tipo, 'adelanto_instalacion');
+    assert.match(r.porObra[0].mensaje, /CLIENTE 7\* ahora se instala \*MAÑANA\*/);
+    assert.equal(r.resumenes.length, 1);
+    assert.match(r.resumenes[0].mensaje, /2 obras cambiaron de fecha/);
+    assert.ok(!r.resumenes[0].mensaje.includes('CLIENTE 7'));
+    assert.deepEqual(base.json(F.CLAVE_CAMBIO_DE_FUENTE).obras.map((o) => o.proyecto), ['CLIENTE 1', 'CLIENTE 2'], 'solo las obras de ENERO');
+});
+
+test('revisión 1 · un mes que entra a la ventana (fuera → operacion) no es cambio de fuente, con cualquier TALLER_AGENDA_MESES_ADELANTE', () => {
+    assert.deepEqual(F.mesesQueCambianDeFuente({ '2027-05': 'fuera' }, { '2027-05': 'operacion' }), [], 'como un mes nuevo en el mapa');
+    assert.deepEqual(F.mesesQueCambianDeFuente({ '2027-05': 'operacion' }, { '2027-05': 'fuera' }), [{ mes: '2027-05', de: 'operacion', a: 'fuera' }],
+        'salir de la ventana (bajar la variable) sí cuenta: esas citas se van');
+    for (const n of ['1', '2', '3', '6']) {
+        const env = { ...ENV, TALLER_AGENDA_MESES_ADELANTE: n };
+        const cambios = [];
+        let antes = null;
+        for (let dia = '2027-01-01'; dia <= '2027-12-31'; dia = masDias(dia, 1)) {
+            const ahora = F.fuentesDeLaPasada(dia, { env, ahora: new Date(`${dia}T18:00:00Z`) });
+            cambios.push(...F.mesesQueCambianDeFuente(antes, ahora).map((c) => `${dia}: ${c.mes} ${c.de} → ${c.a}`));
+            antes = ahora;
+        }
+        assert.deepEqual(cambios, [], `TALLER_AGENDA_MESES_ADELANTE=${n}: ningún día de 2027 es cambio de fuente`);
+    }
 });
 
 test('el resumen del cambio de fuente: el mes, cuántas obras cambiaron (y cuántas se adelantaron) y la primera semana', () => {
