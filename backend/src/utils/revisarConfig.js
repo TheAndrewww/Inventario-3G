@@ -143,6 +143,7 @@ export const banderasPlanta = async () => {
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
     const { obrasDesdeOperacion } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
+    const { modoAgendaOperacion } = await import('./aniosTaller.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -176,7 +177,10 @@ export const banderasPlanta = async () => {
         { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
         { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
-        { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() }
+        { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },
+        // Etapa T (4-dic): el calendario lee la agenda de instalaciones de Operación. «encendida» = 1 (el ensayo no cambia
+        // ninguna respuesta)
+        { nombre: 'TALLER_AGENDA_OPERACION', encendida: modoAgendaOperacion() === 'encendida' }
     ];
 };
 

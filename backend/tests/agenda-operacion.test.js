@@ -1,29 +1,34 @@
 /**
  * Agenda de instalaciones de Operación en el Taller (etapa T, 4-dic-2026): las variables, la ventana de meses, la
- * traducción a la forma de hoy (mismas respuestas que la hoja, con los colores canónicos) y «error ≠ vacío».
+ * traducción a la forma de hoy (mismas respuestas que la hoja, con los colores canónicos) y «error ≠ vacío» (T1); el
+ * enganche en googleSheets.service, la ventana desde la ruta pública, la foto silenciosa de la pasada de 5 min, /salud y
+ * banderasPlanta (T2). Con TALLER_AGENDA_OPERACION vacía el fetch espía nunca se llama (§10.6-A.3).
  *
- * Sin base, sin Google y sin red: la puerta de Operación es un fetch de mentira y la hoja un cliente de Sheets de mentira
- * llenado a mano, como la habría escrito una persona. La muestra (fixtures/agenda-*.json) es GENÉRICA porque el repo es
- * público: «CLIENTE n», «ENCARGADO A», «PERSONA n», «ANUNCIO n»; la última prueba lo exige.
+ * Sin base, sin Google y sin red: la puerta de Operación es un fetch de mentira, la hoja un cliente de Sheets de mentira
+ * llenado a mano, como la habría escrito una persona, y `configuracion`, la cola de avisos y las obras viven en memoria.
+ * El reloj se fija con mock.timers cuando la prueba depende de «hoy». La muestra (fixtures/agenda-*.json) es GENÉRICA
+ * porque el repo es público: «CLIENTE n», «ENCARGADO A», «PERSONA n», «ANUNCIO n»; la última prueba lo exige.
  * Correr:  cd backend && npm test
  */
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 
 for (const m of ['log', 'info', 'debug']) console[m] = () => {};
 const avisos = [];
 console.warn = (...a) => { avisos.push(a.map(String).join(' ')); };
 console.error = () => {};
 
-process.env.DATABASE_URL = 'postgres://prueba:prueba@127.0.0.1:9/prueba_sin_base';
+process.env.DATABASE_URL = 'postgres://prueba:prueba@localhost:9/prueba_sin_base';
 // Cualquier intento de hablar con Google de verdad falla en seco (JSON inválido), sin red.
 process.env.GOOGLE_CREDENTIALS_JSON = '{no-es-json';
 const VARIABLES = ['TALLER_AGENDA_OPERACION', 'TALLER_AGENDA_DESDE', 'TALLER_AGENDA_SIN_EQUIPO', 'TALLER_AGENDA_RESPALDO_MS',
     'TALLER_AGENDA_MESES_ADELANTE', 'TALLER_AGENDA_RESUMEN', 'TALLER_CALENDARIO_POR_ANIO', 'OPERACION_URL', 'LLAVE_HACIA_OPERACION',
-    'CALENDARIO_VOCABULARIO_UNICO', 'CALENDARIO_CACHE_MS'];
+    'CALENDARIO_VOCABULARIO_UNICO', 'CALENDARIO_CACHE_MS', 'WHATSAPP_PUENTE_TOKEN', 'TALLER_PRODUCCION_POR_ANIO', 'SIN_HORA_ES_LIMITE',
+    'HORARIO_AVISOS'];
 for (const v of VARIABLES) delete process.env[v];
 
 const A = await import('../src/utils/aniosTaller.js');
@@ -31,6 +36,15 @@ const S = await import('../src/services/agendaOperacion.service.js');
 const hoja = await import('../src/services/googleSheets.service.js');
 const { conVocabulario } = await import('../src/utils/vocabularioCalendario.js');
 const { DESDE_POR_OMISION } = await import('../src/services/obrasOperacion.service.js');
+const F = await import('../src/services/fechaInstalacion.service.js');
+const { ProduccionProyecto, AvisoWhatsApp, Configuracion } = await import('../src/models/index.js');
+const { sequelize } = await import('../src/config/database.js');
+const { default: LlaveSistema } = await import('../src/models/LlaveSistema.js');
+const { crearPuertas } = await import('../src/routes/sistemas/index.js');
+const { default: calendarioRoutes } = await import('../src/routes/calendario.routes.js');
+const { banderasPlanta } = await import('../src/utils/revisarConfig.js');
+const { servir } = await import('./_servidorPrueba.js');
+const express = (await import('express')).default;
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const MUESTRA = path.join(DIR, 'fixtures', 'agenda-mes-muestra.json');
@@ -48,7 +62,16 @@ beforeEach(() => {
     A._olvidarAvisos();
     avisos.length = 0;
 });
-afterEach(() => { globalThis.fetch = fetchOriginal; });
+// Lo que las pruebas de la pasada y de /salud cambian por dobles en memoria (se regresa después de cada prueba)
+const ORIGINALES = [
+    [ProduccionProyecto, 'findAll'], [Configuracion, 'findOne'], [Configuracion, 'findOrCreate'], [AvisoWhatsApp, 'findOne'],
+    [AvisoWhatsApp, 'create'], [sequelize, 'query'], [LlaveSistema, 'findOne'], [LlaveSistema, 'create']
+].map(([objeto, nombre]) => [objeto, nombre, objeto[nombre]]);
+afterEach(() => {
+    globalThis.fetch = fetchOriginal;
+    mock.timers.reset();
+    for (const [objeto, nombre, original] of ORIGINALES) objeto[nombre] = original;
+});
 
 /* ───────────── la puerta de mentira ───────────── */
 
@@ -98,15 +121,15 @@ const HOJA_FEBRERO = {
 const ENCABEZADO = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
 
 /** Las filas A6:Z100 de la pestaña: por semana, la fila de los días y debajo las citas de cada día, de arriba abajo. */
-const filasDelCalendario = (semanas) => {
+const filasDelCalendario = (semanas, datos = HOJA_FEBRERO) => {
     const filas = [];
     for (const { dias } of semanas) {
         filas.push({ values: dias.flatMap((f, i) => [celda(ENCABEZADO[i]), celda(String(Number(f.slice(8))))]) });
-        const alto = Math.max(0, ...dias.map((f) => (HOJA_FEBRERO[f] || []).length));
+        const alto = Math.max(0, ...dias.map((f) => (datos[f] || []).length));
         for (let r = 0; r < alto; r++) {
             filas.push({
                 values: dias.flatMap((f) => {
-                    const c = (HOJA_FEBRERO[f] || [])[r];
+                    const c = (datos[f] || [])[r];
                     if (!c) return [{}, {}];
                     const [nombre, hora, fondoNombre, fondoHora, nota] = c;
                     return [celda(nombre, fondoNombre), celda(hora, fondoHora, nota ? { note: nota } : {})];
@@ -749,5 +772,472 @@ test('repo público: las muestras de la agenda solo traen formas genéricas (lis
             for (const i of f.integrantes || []) assert.ok(i === '' || PERSONA.test(i), `${nombre} ${f.equipo}: integrante genérico`);
         }
         for (const x of [...(datos.dias || []), ...(datos.anuncios || [])]) assert.ok(GENERICO.test(x.texto), `${nombre} ${x.id}: texto genérico`);
+    }
+});
+
+/* ═════════════ etapa T2: el enganche (googleSheets, ruta pública, pasada de 5 min, /salud y banderas) ═════════════ */
+
+/** Fija «ahora» (Date y Date.now; con 'setTimeout' también los temporizadores). afterEach lo regresa. */
+const fijarReloj = (iso, apis = ['Date']) => mock.timers.enable({ apis, now: Date.parse(iso) });
+const DIC_21 = '2026-12-21T18:00:00Z'; // lunes 21-dic-2026, 12:00 en México (el día del encendido, §9.4)
+const DIA_MS = 24 * 60 * 60 * 1000;
+const masDias = (f, n) => new Date(Date.parse(`${f}T00:00:00Z`) + n * DIA_MS).toISOString().slice(0, 10);
+
+/** La respuesta de la puerta para cualquier mes (la forma de §6.2), con las visitas que se le den. */
+const cuerpoMes = (anio, mes, visitas = []) => {
+    const desde = A.inicioMesOperativo(anio, mes);
+    const hasta = A.finMesOperativo(anio, mes);
+    const semanas = [];
+    for (let f = desde; f <= hasta; f = masDias(f, 7)) semanas.push({ dias: Array.from({ length: 7 }, (_, i) => masDias(f, i)) });
+    return { ...muestra(), anio, mes, pestana: A.MESES[mes - 1], desde, hasta, cubreDesde: desde, semanas, visitas, dias: [], anuncios: [] };
+};
+/** Una visita AGENDADA con la forma de la muestra (texto genérico «CLIENTE n»). */
+const visitaDe = (numero, fecha, texto) => ({ ...muestra().visitas[1], id: `AGENDA:${numero}`, numero, fecha, texto });
+const puertaPorMes = (visitasDe = () => [], { falla = () => false } = {}) => puertaDeMentira((url) => {
+    if (falla()) throw new TypeError('fetch failed');
+    const u = new URL(url);
+    const anio = Number(u.searchParams.get('anio'));
+    const mes = Number(u.searchParams.get('mes'));
+    return respuesta(200, cuerpoMes(anio, mes, visitasDe(anio, mes)));
+});
+
+/** Un libro de mentira con una pestaña por mes (las que no se dan, vacías); anota qué rangos se le pidieron. */
+const hojaPorMes = (pestanas = {}) => {
+    const pedidos = [];
+    return {
+        pedidos,
+        spreadsheets: {
+            get: async (q) => {
+                const rango = q.ranges?.[0] || '';
+                pedidos.push(rango);
+                const rowData = rango.endsWith('!A6:Z100') ? (pestanas[rango.split('!')[0]] || []) : [];
+                return { data: { sheets: [{ data: [{ rowData }] }] } };
+            },
+            values: { get: async (q) => { pedidos.push(q.range); return { data: { values: [] } }; } }
+        }
+    };
+};
+
+/** `configuracion`, la cola de avisos y las obras abiertas, en memoria (afterEach regresa los modelos). */
+const baseDeMentira = (obras) => {
+    const claves = new Map();
+    const cola = [];
+    const fila = (clave) => ({ clave, get valor() { return claves.get(clave); }, update: async ({ valor }) => { claves.set(clave, valor); } });
+    Configuracion.findOne = async ({ where }) => (claves.has(where.clave) ? fila(where.clave) : null);
+    Configuracion.findOrCreate = async ({ where, defaults }) => {
+        if (claves.has(where.clave)) return [fila(where.clave), false];
+        claves.set(where.clave, defaults.valor);
+        return [fila(where.clave), true];
+    };
+    AvisoWhatsApp.findOne = async () => null;
+    AvisoWhatsApp.create = async (datos) => { cola.push(datos); return datos; };
+    ProduccionProyecto.findAll = async () => obras;
+    return { claves, cola, json: (clave) => (claves.has(clave) ? JSON.parse(claves.get(clave)) : undefined) };
+};
+
+/** Una obra abierta con producción pendiente (así un cambio de fecha cercano sí se avisaría al grupo). */
+const obraDe = (id, nombre, fecha_limite, extra = {}) => ({
+    id, nombre, fecha_limite, tipo_proyecto: 'A', es_extensivo: false, activo: true, etapa_actual: 'produccion',
+    tiene_manufactura: true, manufactura_completado: false, tiene_herreria: false, herreria_completado: false, ...extra
+});
+const OBRAS = [
+    obraDe(1, 'CLIENTE 1', '2027-01-08'),                          // la agenda la adelanta al lunes 4
+    obraDe(2, 'CLIENTE 2', '2026-12-28', { tipo_proyecto: 'MTO' }), // MTO: manda solo el calendario; la agenda la pone el martes 5
+    obraDe(3, 'CLIENTE 3', '2027-02-15')                           // sin cita: no cambia
+];
+const FOTO = 'produccion_fechas_instalacion';
+
+/** Corre la pasada de un temporizador mocado: da vueltas al reloj hasta que termina (los reintentos esperan 2 y 4 s). */
+const conTicTac = async (promesa) => {
+    let listo = false;
+    promesa.then(() => { listo = true; }, () => { listo = true; });
+    for (let i = 0; i < 200 && !listo; i++) {
+        await new Promise((r) => setImmediate(r));
+        mock.timers.tick(1000);
+    }
+    return promesa;
+};
+
+test('banderasPlanta() trae TALLER_AGENDA_OPERACION: apagada sin variable, encendida con 1 y apagada en ensayo (§7.8-9)', async () => {
+    const bandera = async () => (await banderasPlanta()).find((b) => b.nombre === 'TALLER_AGENDA_OPERACION');
+    assert.deepEqual(await bandera(), { nombre: 'TALLER_AGENDA_OPERACION', encendida: false });
+    process.env.TALLER_AGENDA_OPERACION = '1';
+    assert.deepEqual(await bandera(), { nombre: 'TALLER_AGENDA_OPERACION', encendida: true });
+    process.env.TALLER_AGENDA_OPERACION = 'ensayo';
+    assert.deepEqual(await bandera(), { nombre: 'TALLER_AGENDA_OPERACION', encendida: false });
+    assert.ok(!JSON.stringify(await banderasPlanta()).includes('ensayo'), 'solo el nombre y si está encendida, nunca el valor');
+});
+
+test('enganche: encendida, el mes, los equipos y los anuncios de un mes de la agenda salen de UNA llamada y nunca leen la hoja', async () => {
+    fijarReloj(DIC_21);
+    Object.assign(process.env, ENV, { TALLER_CALENDARIO_POR_ANIO: '2027=libro-calendario-2027-prueba' });
+    const espia = puertaDeMentira();
+    globalThis.fetch = espia;
+    const libro = hojaDeMentira({ calendario: filasDelCalendario(muestra().semanas), equipos: TABLA_EQUIPOS, anuncios: ANUNCIOS_HOJA });
+    hoja._ponerSheetsParaPrueba(libro);
+    const mes = await hoja.leerCalendarioMes('FEBRERO', 2027);
+    const equipos = await hoja.obtenerDistribucionEquipos('FEBRERO', 2027);
+    const anuncios = await hoja.leerAnunciosCalendario('FEBRERO', 2027);
+    assert.deepEqual(mes, S.mesComoHoja(muestra(), 'FEBRERO'));
+    assert.deepEqual(equipos, S.equiposComoHoja(muestra()));
+    assert.deepEqual(anuncios, S.anunciosComoHoja(muestra()));
+    assert.equal(mes.data.fuente, 'operacion');
+    assert.equal(espia.llamadas.length, 1, 'una sola llamada para el mes, los equipos y los anuncios');
+    assert.equal(espia.llamadas[0].url, 'https://operacion.ejemplo.invalid/api/sistemas/v1/agenda/mes?anio=2027&mes=2');
+    assert.deepEqual(libro.pedidos, [], 'aunque haya libro de 2027, un mes de la agenda no lee la hoja (ni sus comentarios)');
+    // El mes de la caché de siempre (60 s): pedirlo otra vez no llama a nadie
+    assert.equal(await hoja.leerCalendarioMes('FEBRERO', 2027), mes);
+    // Antes del corte, la hoja de siempre
+    const dic = await hoja.leerCalendarioMes('DICIEMBRE', 2026);
+    assert.equal(dic.data.fuente, undefined);
+    assert.ok(libro.pedidos.includes('DICIEMBRE!A6:Z100'));
+    // TALLER_AGENDA_SIN_EQUIPO=null llega a la traducción
+    process.env.TALLER_AGENDA_SIN_EQUIPO = 'null';
+    hoja._ponerSheetsParaPrueba(libro);
+    const sinPintura = await hoja.leerCalendarioMes('FEBRERO', 2027);
+    assert.equal(sinPintura.data.proyectos.find((p) => p.nombre === 'CLIENTE 3').equipoHora, null);
+    assert.equal(espia.llamadas.length, 1, 'la respuesta de la puerta sigue en su caché de 60 s');
+    // Una tabla vacía de la puerta: la respuesta de hoy cuando no se halla la tabla (no lanza)
+    S._olvidarAgendaOperacion();
+    globalThis.fetch = puertaDeMentira((url) => respuesta(200, { ...conLaMuestraCuerpo(url), equipos: { mes: '2027-02', de: 'DICIEMBRE (hoja, respaldo)', heredada: true, respaldo: true, filas: [], aviso: 'sin tabla de equipos' } }));
+    assert.deepEqual(await hoja.obtenerDistribucionEquipos('FEBRERO', 2027), { success: true, data: { equipos: [], total: 0 }, warning: S.AVISO_SIN_TABLA });
+});
+
+test('enganche: si Operación falla, las tres lanzan el error de siempre (nunca un mes vacío); con respaldo reciente, el respaldo', async () => {
+    fijarReloj(DIC_21);
+    Object.assign(process.env, ENV);
+    let modo = 'cae';
+    globalThis.fetch = puertaDeMentira((url) => {
+        if (modo === 'cae') return respuesta(503, {});
+        if (modo === '409') return respuesta(409, { error: 'Ese mes vive en la hoja CALENDARIO 026', corte: '2027-01-03' });
+        return conLaMuestra(url);
+    });
+    hoja._ponerSheetsParaPrueba(hojaDeMentira({}));
+    await assert.rejects(() => hoja.leerCalendarioMes('FEBRERO', 2027), { message: 'Error al leer calendario del mes FEBRERO: Operación no respondió (agenda)' });
+    await assert.rejects(() => hoja.obtenerDistribucionEquipos('FEBRERO', 2027), /Operación no respondió \(agenda\)/);
+    await assert.rejects(() => hoja.leerAnunciosCalendario('FEBRERO', 2027), /Operación no respondió \(agenda\)/);
+    // Una lectura buena y Operación se vuelve a caer: sale el respaldo (con un WARN)
+    modo = 'bien';
+    mock.timers.setTime(Date.now() + 20 * 1000);
+    const bueno = await hoja.leerCalendarioMes('FEBRERO', 2027);
+    modo = 'cae';
+    mock.timers.setTime(Date.now() + 2 * MIN);
+    hoja._ponerSheetsParaPrueba(hojaDeMentira({}));
+    assert.deepEqual(await hoja.leerCalendarioMes('FEBRERO', 2027), bueno);
+    assert.deepEqual(await hoja.obtenerDistribucionEquipos('FEBRERO', 2027), S.equiposComoHoja(muestra()));
+    // Un 409 (los cortes no cuadran) lanza aun con respaldo
+    modo = '409';
+    mock.timers.setTime(Date.now() + 2 * MIN);
+    hoja._ponerSheetsParaPrueba(hojaDeMentira({}));
+    await assert.rejects(() => hoja.leerCalendarioMes('FEBRERO', 2027), /Operación no respondió \(agenda\)/);
+});
+
+test('enganche: fuera de la ventana, la forma vacía de un año sin libro, sin llamar a nadie (los anuncios lanzan, como sin libro)', async () => {
+    fijarReloj(DIC_21);
+    Object.assign(process.env, ENV);
+    const espia = puertaDeMentira();
+    globalThis.fetch = espia;
+    const libro = hojaDeMentira({});
+    hoja._ponerSheetsParaPrueba(libro);
+    const AVISO = 'La agenda de Operación sirve de 2027-01-03 a 3 meses adelante';
+    const fuera = await hoja.leerCalendarioMes('MAYO', 2027);
+    assert.deepEqual(fuera, { success: true, data: { mes: 'MAYO', semanas: [], proyectos: [], anio: 2027, sinLibro: true }, aviso: AVISO, ultimaActualizacion: new Date().toISOString() });
+    assert.deepEqual(await hoja.obtenerDistribucionEquipos('MAYO', 2027), { success: true, data: { equipos: [], total: 0 }, sinLibro: true, warning: AVISO });
+    await assert.rejects(() => hoja.leerAnunciosCalendario('MAYO', 2027), { message: AVISO });
+    assert.equal((await hoja.leerCalendarioMes('ENERO', 2030)).data.sinLibro, true);
+    assert.ok(!avisos.some((a) => a.includes('no está configurado')), 'un mes de la agenda no avisa «libro sin configurar»');
+    // La misma forma que el mes sin libro del PR #28 (los consumidores no leen `aviso`)
+    process.env.TALLER_AGENDA_OPERACION = '';
+    const sinLibro = await hoja.leerCalendarioMes('MAYO', 2027);
+    assert.deepEqual(Object.keys(sinLibro).sort(), Object.keys(fuera).sort());
+    assert.deepEqual(sinLibro.data, fuera.data);
+    assert.equal(espia.llamadas.length, 0);
+    assert.deepEqual(libro.pedidos, []);
+});
+
+test('ensayo: la respuesta es la de siempre y la puerta se lee aparte, una vez cada 10 min, solo para el registro y /salud', async () => {
+    fijarReloj(DIC_21);
+    const espia = puertaDeMentira();
+    globalThis.fetch = espia;
+    hoja._ponerSheetsParaPrueba(hojaDeMentira({}));
+    const apagada = await hoja.leerCalendarioMes('ENERO', 2027);
+    Object.assign(process.env, ENV, { TALLER_AGENDA_OPERACION: 'ensayo' });
+    hoja._ponerSheetsParaPrueba(hojaDeMentira({}));
+    const enEnsayo = await hoja.leerCalendarioMes('ENERO', 2027);
+    assert.deepEqual(enEnsayo, apagada, 'el ensayo no cambia la respuesta');
+    assert.equal(enEnsayo.data.sinLibro, true);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(espia.llamadas.length, 1, 'el ensayo leyó ENERO 2027 por su lado');
+    const pieza = S.piezaAgendaOperacion();
+    assert.equal(pieza.estado, 'aviso');
+    assert.match(pieza.mensaje, /^ENERO 2027 leído a las 12:00 \(14 visitas\) · En ensayo/);
+    // Antes de 10 min no repite; los equipos y DICIEMBRE 2026 (antes del corte) tampoco llaman
+    hoja._ponerSheetsParaPrueba(hojaDeMentira({}));
+    await hoja.leerCalendarioMes('ENERO', 2027);
+    assert.equal((await hoja.obtenerDistribucionEquipos('ENERO', 2027)).sinLibro, true);
+    await hoja.leerCalendarioMes('DICIEMBRE', 2026);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(espia.llamadas.length, 1);
+});
+
+test('ventana desde la ruta pública (§7.8-8 y §10.6-A.3): fuera nunca se llama a la puerta; dentro, una llamada por (año, mes) por minuto', async () => {
+    fijarReloj(DIC_21);
+    const espia = puertaDeMentira();
+    globalThis.fetch = espia;
+    const libro = hojaPorMes({});
+    hoja._ponerSheetsParaPrueba(libro);
+    const app = express();
+    app.use('/api/calendario', calendarioRoutes);
+    const s = await servir(app, 'agenda-operacion');
+    const pedir = async (ruta) => {
+        const r = await s.pedir('GET', `/api/calendario/publico${ruta}`);
+        assert.equal(r.status, 200, `${ruta}: ${r.texto.slice(0, 200)}`);
+        return r.json;
+    };
+    try {
+        // Apagada: ENERO 2027 sin libro es el mes vacío del PR #28; con libro de 2027, la hoja. Nadie llama a Operación.
+        assert.equal((await pedir('/mes/ENERO?anio=2027')).data.sinLibro, true);
+        process.env.TALLER_CALENDARIO_POR_ANIO = '2027=libro-calendario-2027-prueba';
+        hoja._ponerSheetsParaPrueba(libro);
+        assert.equal((await pedir('/mes/ENERO?anio=2027')).data.sinLibro, undefined);
+        assert.deepEqual(libro.pedidos, ['ENERO!A6:Z100']);
+        assert.equal(espia.llamadas.length, 0, 'apagada: el fetch espía nunca se llamó');
+
+        // Encendida: lejos del corte y a más de 3 meses de hoy, el mes vacío sin llamar a nadie
+        Object.assign(process.env, ENV);
+        hoja._ponerSheetsParaPrueba(libro);
+        const lejos = await pedir('/mes/ENERO?anio=2030');
+        assert.equal(lejos.data.sinLibro, true);
+        assert.match(lejos.aviso, /agenda de Operación sirve de 2027-01-03/);
+        assert.equal((await pedir('/mes/MAYO?anio=2027')).data.sinLibro, true, 'mayo de 2027 está a más de 3 meses de hoy');
+        assert.equal((await pedir('/mes/MAYO/equipos?anio=2027')).data.total, 0);
+        for (let i = 0; i < 100; i++) await pedir(`/mes/${A.MESES[i % 12]}?anio=${2031 + Math.floor(i / 12)}`);
+        assert.equal(espia.llamadas.length, 0, 'ningún mes fuera de la ventana llamó a la puerta');
+
+        // Dentro: ENERO, FEBRERO y MARZO de 2027, una llamada cada uno aunque se pidan muchas veces (mes y equipos)
+        for (let vuelta = 0; vuelta < 5; vuelta++) {
+            for (const mes of ['ENERO', 'FEBRERO', 'MARZO']) {
+                assert.equal((await pedir(`/mes/${mes}?anio=2027`)).data.fuente, 'operacion');
+                assert.ok((await pedir(`/mes/${mes}/equipos?anio=2027`)).data.total > 0);
+            }
+        }
+        assert.deepEqual(espia.llamadas.map((l) => new URL(l.url).search), ['?anio=2027&mes=1', '?anio=2027&mes=2', '?anio=2027&mes=3']);
+        // Pasado el minuto, otra vez una sola por mes
+        mock.timers.setTime(Date.now() + 61 * 1000);
+        await pedir('/mes/ENERO?anio=2027');
+        await pedir('/mes/ENERO/equipos?anio=2027');
+        assert.equal(espia.llamadas.length, 4);
+        assert.deepEqual(libro.pedidos, ['ENERO!A6:Z100'], 'encendida, los meses de la agenda nunca leen la hoja');
+    } finally {
+        await s.cerrar();
+    }
+});
+
+test('pasada de 5 min apagada (§7.8-6): no escribe produccion_fechas_instalacion_fuente, no llama a nadie y vacio → hoja avisa como hoy', async () => {
+    fijarReloj(DIC_21);
+    F._olvidarFotoParaPrueba();
+    const base = baseDeMentira(OBRAS);
+    process.env.WHATSAPP_PUENTE_TOKEN = 'puente-de-prueba';
+    const espia = puertaDeMentira();
+    globalThis.fetch = espia;
+    hoja._ponerSheetsParaPrueba(hojaPorMes({}));
+    const r1 = await F.revisarAdelantos();
+    assert.deepEqual(r1, { avisados: 0, primeraPasada: true, soloPorLaRegla: 0 }, 'la respuesta de siempre');
+    assert.deepEqual(base.json(FOTO), { 1: '2027-01-08', 2: '2026-12-28', 3: '2027-02-15' });
+    // Alguien agrega 2027 a TALLER_CALENDARIO_POR_ANIO y la hoja trae la cita de CLIENTE 2 el martes 5
+    process.env.TALLER_CALENDARIO_POR_ANIO = '2027=libro-calendario-2027-prueba';
+    const enero = { '2027-01-05': [['CLIENTE 2', '9.00 - 9.30 AM', MTO, '#CFE2F3']] };
+    hoja._ponerSheetsParaPrueba(hojaPorMes({ ENERO: filasDelCalendario(cuerpoMes(2027, 1).semanas, enero) }));
+    const r2 = await F.revisarAdelantos();
+    assert.deepEqual(r2, { avisados: 1, primeraPasada: false, soloPorLaRegla: 0 });
+    assert.equal(base.cola.length, 1, 'el cambio vacio → hoja no se calla');
+    assert.equal(base.cola[0].tipo, 'cambio_instalacion');
+    assert.match(base.cola[0].mensaje, /CLIENTE 2/);
+    assert.ok(!base.claves.has(F.CLAVE_FUENTE), 'apagada no escribe la clave nueva');
+    assert.ok(!base.claves.has(F.CLAVE_CAMBIO_DE_FUENTE));
+    assert.equal(espia.llamadas.length, 0, 'el fetch espía nunca se llamó');
+});
+
+for (const resumen of ['', '0']) {
+    test(`foto silenciosa (§7.8-7, TALLER_AGENDA_RESUMEN=${resumen || 'vacía'}): al encender, 0 avisos por obra y ${resumen ? 'ningún resumen' : 'UN resumen'}; luego un cambio real sí se avisa`, async () => {
+        fijarReloj(DIC_21);
+        F._olvidarFotoParaPrueba();
+        const base = baseDeMentira(OBRAS);
+        Object.assign(process.env, ENV, { TALLER_AGENDA_OPERACION: 'ensayo', WHATSAPP_PUENTE_TOKEN: 'puente-de-prueba' });
+        if (resumen) process.env.TALLER_AGENDA_RESUMEN = resumen;
+        let enero = [];
+        const espia = puertaPorMes((anio, mes) => (anio === 2027 && mes === 1 ? enero : []));
+        globalThis.fetch = espia;
+        const pasada = async () => {
+            S._olvidarAgendaOperacion();
+            hoja._ponerSheetsParaPrueba(hojaPorMes({}));
+            const r = await F.revisarAdelantos();
+            await new Promise((ok) => setImmediate(ok)); // el ensayo corre aparte
+            return r;
+        };
+
+        // 1) Ensayo: NOVIEMBRE y DICIEMBRE de la hoja, ENERO vacío (sin libro de 2027). Se toman la foto y el mapa «antes».
+        const r1 = await pasada();
+        assert.deepEqual(r1, { avisados: 0, primeraPasada: true, soloPorLaRegla: 0, cambioDeFuente: false, soloPorLaFuente: 0 });
+        assert.deepEqual(base.json(F.CLAVE_FUENTE), { '2026-11': 'hoja', '2026-12': 'hoja', '2027-01': 'vacio' });
+        assert.equal(espia.llamadas.length, 1, 'el ensayo leyó ENERO por su lado');
+
+        // 2) Se enciende y ENERO trae las citas de CLIENTE 1 (lunes 4) y CLIENTE 2 (martes 5)
+        enero = [visitaDe(301, '2027-01-04', 'CLIENTE 1'), visitaDe(302, '2027-01-05', 'CLIENTE 2')];
+        process.env.TALLER_AGENDA_OPERACION = '1';
+        const r2 = await pasada();
+        assert.deepEqual(r2, { avisados: 0, primeraPasada: false, soloPorLaRegla: 0, cambioDeFuente: true, soloPorLaFuente: 2 });
+        assert.deepEqual(base.cola.filter((a) => a.tipo !== F.TIPO_RESUMEN_FUENTE), [], '0 avisos por obra');
+        const resumenes = base.cola.filter((a) => a.tipo === F.TIPO_RESUMEN_FUENTE);
+        if (resumen) assert.equal(resumenes.length, 0, 'TALLER_AGENDA_RESUMEN=0 lo calla');
+        else {
+            assert.equal(resumenes.length, 1, 'UN solo resumen');
+            assert.equal(resumenes[0].destino, 'produccion');
+            assert.equal(resumenes[0].mensaje, '📅 *Enero ya tiene sus fechas en la agenda de Operación*\n\n2 obras cambiaron de fecha (1 se adelantó).' +
+                '\n\nLa primera semana: CLIENTE 1 (lun 4), CLIENTE 2 (mar 5).\n\nLo demás, en el calendario del Taller.');
+        }
+        const anotado = base.json(F.CLAVE_CAMBIO_DE_FUENTE);
+        assert.deepEqual(anotado.meses, [{ mes: '2027-01', de: 'vacio', a: 'operacion' }]);
+        assert.deepEqual(anotado.obras.map((o) => [o.proyecto, o.antes, o.ahora]), [['CLIENTE 1', '2027-01-08', '2027-01-04'], ['CLIENTE 2', '2026-12-28', '2027-01-05']]);
+        assert.deepEqual(base.json(FOTO), { 1: '2027-01-04', 2: '2027-01-05', 3: '2027-02-15' }, 'la foto se guarda');
+        assert.deepEqual(base.json(F.CLAVE_FUENTE), { '2026-11': 'hoja', '2026-12': 'hoja', '2027-01': 'operacion' });
+
+        // 3) La pasada siguiente sin cambios: nada
+        const enCola = base.cola.length;
+        assert.deepEqual(await pasada(), { avisados: 0, primeraPasada: false, soloPorLaRegla: 0, cambioDeFuente: false, soloPorLaFuente: 0 });
+        assert.equal(base.cola.length, enCola);
+
+        // 4) Sábado 2-ene: la cita de CLIENTE 2 pasa del martes 5 al jueves 7 → 1 aviso. FEBRERO entra al mapa: no cuenta.
+        mock.timers.setTime(Date.parse('2027-01-02T18:00:00Z'));
+        enero = [visitaDe(301, '2027-01-04', 'CLIENTE 1'), visitaDe(302, '2027-01-07', 'CLIENTE 2')];
+        const r4 = await pasada();
+        assert.deepEqual(r4, { avisados: 1, primeraPasada: false, soloPorLaRegla: 0, cambioDeFuente: false, soloPorLaFuente: 0 });
+        const nuevos = base.cola.slice(enCola);
+        assert.equal(nuevos.length, 1);
+        assert.equal(nuevos[0].tipo, 'cambio_instalacion');
+        assert.match(nuevos[0].mensaje, /CLIENTE 2\* ya no se instala el martes 5 de enero: ahora es el jueves 7 de enero/);
+        assert.deepEqual(base.json(F.CLAVE_FUENTE), { '2026-12': 'hoja', '2027-01': 'operacion', '2027-02': 'operacion' });
+    });
+}
+
+test('una pasada que falla (Operación no respondió, sin respaldo) no guarda ni la foto ni el mapa y no avisa nada', async () => {
+    fijarReloj(DIC_21, ['Date', 'setTimeout']);
+    F._olvidarFotoParaPrueba();
+    const base = baseDeMentira(OBRAS);
+    Object.assign(process.env, ENV, { WHATSAPP_PUENTE_TOKEN: 'puente-de-prueba' });
+    let falla = false;
+    const enero = [visitaDe(301, '2027-01-04', 'CLIENTE 1')];
+    globalThis.fetch = puertaPorMes((anio, mes) => (anio === 2027 && mes === 1 ? enero : []), { falla: () => falla });
+    hoja._ponerSheetsParaPrueba(hojaPorMes({}));
+    await conTicTac(F.revisarAdelantos());
+    const antes = new Map(base.claves);
+    assert.ok(antes.has(FOTO) && antes.has(F.CLAVE_FUENTE));
+    // Operación se cae y no hay respaldo: la pasada se cancela entera (con sus reintentos)
+    falla = true;
+    enero.push(visitaDe(302, '2027-01-05', 'CLIENTE 2'));
+    S._olvidarAgendaOperacion();
+    hoja._ponerSheetsParaPrueba(hojaPorMes({}));
+    await assert.rejects(conTicTac(F.revisarAdelantos()), /Error al leer calendario del mes ENERO: Operación no respondió \(agenda\)/);
+    assert.deepEqual(base.claves, antes, 'ni la foto ni el mapa cambiaron');
+    assert.deepEqual(base.cola, [], 'nadie dijo «ya no se instala»');
+});
+
+test('fuente de la pasada: el mapa de sus 3 meses y qué cuenta como cambio (hacia o desde la agenda; un mes nuevo no)', () => {
+    const hoy = '2026-12-21';
+    const ahora = new Date(DIC_21);
+    assert.deepEqual(F.fuentesDeLaPasada(hoy, { env: {}, ahora }), { '2026-11': 'hoja', '2026-12': 'hoja', '2027-01': 'vacio' });
+    assert.deepEqual(F.fuentesDeLaPasada(hoy, { env: { ...ENV, TALLER_AGENDA_OPERACION: 'ensayo' }, ahora }), { '2026-11': 'hoja', '2026-12': 'hoja', '2027-01': 'vacio' });
+    assert.deepEqual(F.fuentesDeLaPasada(hoy, { env: ENV, ahora }), { '2026-11': 'hoja', '2026-12': 'hoja', '2027-01': 'operacion' });
+    assert.deepEqual(F.fuentesDeLaPasada('2027-01-02', { env: ENV, ahora: new Date('2027-01-02T18:00:00Z') }), { '2026-12': 'hoja', '2027-01': 'operacion', '2027-02': 'operacion' });
+    const antes = { '2026-11': 'hoja', '2026-12': 'hoja', '2027-01': 'vacio' };
+    assert.deepEqual(F.mesesQueCambianDeFuente(antes, { ...antes, '2027-01': 'operacion' }), [{ mes: '2027-01', de: 'vacio', a: 'operacion' }]);
+    assert.deepEqual(F.mesesQueCambianDeFuente(antes, { ...antes, '2027-01': 'hoja' }), [], 'vacio → hoja avisa como hoy');
+    assert.deepEqual(F.mesesQueCambianDeFuente({ '2027-01': 'operacion' }, { '2027-01': 'vacio' }), [{ mes: '2027-01', de: 'operacion', a: 'vacio' }], 'desde la agenda también cuenta');
+    assert.deepEqual(F.mesesQueCambianDeFuente({ '2026-12': 'hoja', '2027-01': 'operacion' }, { '2026-12': 'hoja', '2027-01': 'operacion', '2027-02': 'operacion' }), [], 'un mes nuevo no cuenta');
+    assert.deepEqual(F.mesesQueCambianDeFuente(null, { '2027-01': 'operacion' }), [], 'sin mapa guardado no hay con qué comparar');
+});
+
+test('el resumen del cambio de fuente: el mes, cuántas obras cambiaron (y cuántas se adelantaron) y la primera semana', () => {
+    const enero = [{ mes: '2027-01', de: 'vacio', a: 'operacion' }];
+    const obras = [
+        { id: 2, proyecto: 'CLIENTE 2', antes: '2026-12-28', ahora: '2027-01-05' },
+        { id: 1, proyecto: 'CLIENTE 1', antes: '2027-01-08', ahora: '2027-01-04' },
+        { id: 4, proyecto: 'CLIENTE 4', antes: '2027-01-20', ahora: '2027-01-12' },
+        { id: 5, proyecto: 'CLIENTE 5', antes: '2027-01-06', ahora: null }
+    ];
+    assert.equal(F.resumenCambioDeFuente({ meses: enero, obras }), '📅 *Enero ya tiene sus fechas en la agenda de Operación*\n\n' +
+        '4 obras cambiaron de fecha (2 se adelantaron).\n\nLa primera semana: CLIENTE 1 (lun 4), CLIENTE 2 (mar 5).\n\nLo demás, en el calendario del Taller.');
+    assert.match(F.resumenCambioDeFuente({ meses: enero, obras: [obras[2]] }), /1 obra cambió de fecha \(1 se adelantó\)\.\n\nLa primera semana no tiene obras que cambiaran de fecha\./);
+    // FEBRERO empieza el domingo 31-ene; dos meses a la vez; y de regreso a la hoja
+    const dos = [{ mes: '2027-02', de: 'fuera', a: 'operacion' }, { mes: '2027-03', de: 'fuera', a: 'operacion' }];
+    assert.match(F.resumenCambioDeFuente({ meses: dos, obras: [{ proyecto: 'CLIENTE 6', antes: null, ahora: '2027-01-31' }] }),
+        /^📅 \*Febrero y marzo ya tienen sus fechas en la agenda de Operación\*[\s\S]*La primera semana: CLIENTE 6 \(dom 31\)\./);
+    assert.match(F.resumenCambioDeFuente({ meses: [{ mes: '2027-01', de: 'operacion', a: 'vacio' }], obras }), /^📅 \*Enero ya no sale de la agenda de Operación\*/);
+    // Muchas obras en la primera semana: las primeras 12 y «…»
+    const muchas = Array.from({ length: 15 }, (_, i) => ({ proyecto: `CLIENTE ${i + 10}`, antes: '2027-02-20', ahora: '2027-01-05' }));
+    const texto = F.resumenCambioDeFuente({ meses: enero, obras: muchas });
+    assert.equal((texto.match(/\(mar 5\)/g) || []).length, 12);
+    assert.match(texto, /…\n\nLo demás/);
+});
+
+test('/salud (§7.7): la pieza agenda-operacion solo con la agenda no apagada; encendida, «anio-taller» ya no pide el CALENDARIO de 2027', async () => {
+    await banderasPlanta(); // carga los módulos de las banderas antes de medir el tope de la puerta
+    fijarReloj('2027-01-15T18:00:00Z');
+    sequelize.query = async (sql) => (/COUNT/.test(String(sql)) ? [[{ pendientes: 0, mas_viejo: null, errores: 0 }], {}] : [[{ uno: 1 }], {}]);
+    LlaveSistema.findOne = async () => null;
+    LlaveSistema.create = async () => ({});
+    const LLAVE_INICIO = 'llave-inicio-de-prueba-no-es-real';
+    const env = { LLAVE_ENTRANTE_INICIO_SHA256: crypto.createHash('sha256').update(LLAVE_INICIO, 'utf8').digest('hex'), ALCANCES_INICIO: 'inicio.leer' };
+    const app = express();
+    app.use(crearPuertas({ env, anotar: () => {} }));
+    const s = await servir(app, 'agenda-salud');
+    const salud = async () => {
+        const r = await s.pedir('GET', '/api/inicio3g/v1/salud', { headers: { Authorization: `Bearer ${LLAVE_INICIO}`, 'X-3G-Origen': 'inicio' } });
+        assert.equal(r.status, 200, r.texto.slice(0, 200));
+        return { texto: r.texto, cuerpo: r.json, pieza: (id) => r.json.piezas.find((p) => p.id === id) };
+    };
+    const bandera = (r) => r.cuerpo.banderas.find((b) => b.nombre === 'TALLER_AGENDA_OPERACION');
+    try {
+        // Apagada: sin pieza nueva y «anio-taller» como en el PR #28
+        let r = await salud();
+        assert.equal(r.pieza('agenda-operacion'), undefined);
+        assert.equal(r.pieza('anio-taller').mensaje, 'Falta 2027 en TALLER_CALENDARIO_POR_ANIO y TALLER_PRODUCCION_POR_ANIO: se enseña vacío');
+        assert.deepEqual(bandera(r), { nombre: 'TALLER_AGENDA_OPERACION', encendida: false });
+        // Ensayo: la pieza avisa y el CALENDARIO de 2027 sigue faltando (el ensayo no cambia ninguna respuesta)
+        Object.assign(process.env, ENV, { TALLER_AGENDA_OPERACION: 'ensayo' });
+        r = await salud();
+        assert.equal(r.pieza('agenda-operacion').estado, 'aviso');
+        assert.match(r.pieza('anio-taller').mensaje, /TALLER_CALENDARIO_POR_ANIO/);
+        // Encendida: ok y ya no falta el CALENDARIO de 2027 (sí la carpeta PRODUCCION)
+        process.env.TALLER_AGENDA_OPERACION = '1';
+        r = await salud();
+        assert.deepEqual(r.pieza('agenda-operacion'), { id: 'agenda-operacion', nombre: 'Agenda de instalaciones (Operación)', estado: 'ok', mensaje: 'Todavía no se ha leído ningún mes' });
+        assert.equal(r.pieza('anio-taller').mensaje, 'Falta 2027 en TALLER_PRODUCCION_POR_ANIO: se enseña vacío');
+        assert.deepEqual(bandera(r), { nombre: 'TALLER_AGENDA_OPERACION', encendida: true });
+        globalThis.fetch = puertaDeMentira();
+        hoja._ponerSheetsParaPrueba(hojaPorMes({}));
+        await hoja.leerCalendarioMes('ENERO', 2027);
+        assert.equal((await salud()).pieza('agenda-operacion').mensaje, 'ENERO 2027 leído a las 12:00 (14 visitas)');
+        // El corte de la puerta no es el de TALLER_AGENDA_DESDE: la lectura falla y la pieza lo dice, sin el valor
+        S._olvidarAgendaOperacion();
+        globalThis.fetch = puertaDeMentira((url) => respuesta(200, { ...conLaMuestraCuerpo(url), corte: '2027-01-31' }));
+        hoja._ponerSheetsParaPrueba(hojaPorMes({}));
+        await assert.rejects(() => hoja.leerCalendarioMes('ENERO', 2027), /Operación no respondió \(agenda\)/);
+        r = await salud();
+        assert.equal(r.pieza('agenda-operacion').estado, 'mal');
+        assert.match(r.pieza('agenda-operacion').mensaje, /TALLER_AGENDA_DESDE/);
+        assert.ok(!r.texto.includes('2027-01-31') && !r.texto.includes(LLAVE) && !r.texto.includes('ejemplo.invalid'), 'sin valores');
+        // A los 10 min ya no es reciente, pero el corte sigue sin cuadrar: aviso
+        mock.timers.setTime(Date.now() + 11 * MIN);
+        r = await salud();
+        assert.equal(r.pieza('agenda-operacion').estado, 'aviso');
+        assert.match(r.pieza('agenda-operacion').mensaje, /el corte de la puerta no es el de TALLER_AGENDA_DESDE/);
+        // Sin OPERACION_URL: mal, con el nombre de la variable
+        delete process.env.OPERACION_URL;
+        r = await salud();
+        assert.equal(r.pieza('agenda-operacion').estado, 'mal');
+        assert.match(r.pieza('agenda-operacion').mensaje, /OPERACION_URL/);
+    } finally {
+        await s.cerrar();
     }
 });

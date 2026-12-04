@@ -253,12 +253,21 @@ const piezasConBase = async () => {
         const pieza = piezaObrasOperacion();
         if (pieza) piezas.push(pieza);
     } catch { /* sin pieza */ }
-    // Frente 03: el CALENDARIO y la carpeta PRODUCCION del año en curso (solo aparece si falta alguno; el ÍNDICE no, en 2027
-    // no habrá). Solo los nombres de las variables, nunca los identificadores.
+    // Etapa T (4-dic-2026): la agenda de instalaciones de Operación (solo con TALLER_AGENDA_OPERACION no apagada): la
+    // última lectura, el ensayo, si el corte de la puerta es el de TALLER_AGENDA_DESDE y si llegó la tabla de equipos.
     try {
-        const { idDelAnio, VARIABLES } = await import('../../utils/aniosTaller.js');
+        const { piezaAgendaOperacion } = await import('../../services/agendaOperacion.service.js');
+        const pieza = piezaAgendaOperacion();
+        if (pieza) piezas.push(pieza);
+    } catch { /* sin pieza */ }
+    // Frente 03: el CALENDARIO y la carpeta PRODUCCION del año en curso (solo aparece si falta alguno; el ÍNDICE no, en 2027
+    // no habrá). Solo los nombres de las variables, nunca los identificadores. Etapa T: con la agenda de Operación
+    // encendida para ENERO de ese año, el CALENDARIO no falta (no habrá hoja de ese año).
+    try {
+        const { idDelAnio, VARIABLES, fuenteDelMes } = await import('../../utils/aniosTaller.js');
         const anio = new Date().getFullYear();
-        const faltan = ['calendario', 'produccion'].filter((t) => !idDelAnio(t, anio)).map((t) => VARIABLES[t]);
+        const deLaAgenda = (t) => t === 'calendario' && fuenteDelMes(anio, 1) === 'operacion';
+        const faltan = ['calendario', 'produccion'].filter((t) => !idDelAnio(t, anio) && !deLaAgenda(t)).map((t) => VARIABLES[t]);
         if (faltan.length) piezas.push({ id: 'anio-taller', nombre: `Hojas y carpetas de ${anio}`, estado: 'aviso', mensaje: `Falta ${anio} en ${faltan.join(' y ')}: se enseña vacío` });
     } catch { /* sin pieza */ }
     return piezas;

@@ -2,7 +2,10 @@ import { google } from 'googleapis';
 import path from 'path';
 import { obtenerComentariosPorHoja, letraColumna } from './calendarioComentarios.service.js';
 import { fileURLToPath } from 'url';
-import { idDelAnio, avisarSinConfigurar } from '../utils/aniosTaller.js';
+import {
+  idDelAnio, avisarSinConfigurar, indiceMes, fuenteDelMes, modoAgendaOperacion, sinEquipoAgenda, agendaDesdeTaller, mesesAdelante
+} from '../utils/aniosTaller.js';
+import { mesDeOperacionOError, mesComoHoja, equiposComoHoja, anunciosComoHoja, ensayarMes } from './agendaOperacion.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,6 +15,32 @@ const __dirname = path.dirname(__filename);
 const libroDelAnio = (anio) => idDelAnio('calendario', anio);
 /** El año que se lee cuando nadie dice cuál: el actual del servidor, el mismo con que se pide el mes. */
 const anioDeHoy = () => new Date().getFullYear();
+
+/*
+ * Agenda de instalaciones de Operación (etapa T, 4-dic-2026). Desde el corte (TALLER_AGENDA_DESDE) no habrá hoja
+ * CALENDARIO 027: los meses de la agenda se leen de la puerta de Operación (services/agendaOperacion.service.js) y las
+ * tres funciones de aquí devuelven LA MISMA forma de siempre. Con TALLER_AGENDA_OPERACION vacía esto ni se calcula: el
+ * camino es el de antes, renglón por renglón, y nadie llama a Operación.
+ *   'operacion' → la respuesta de la puerta traducida a la forma de la hoja (si Operación falla: el error de siempre,
+ *                 nunca un mes vacío);
+ *   'fuera'     → un mes de la agenda fuera de la ventana (del corte a hoy + TALLER_AGENDA_MESES_ADELANTE): la forma
+ *                 vacía de un año sin libro, sin llamar a nadie (cuida la cuota de la puerta);
+ *   null        → lo de siempre (la hoja). En ensayo, además, se lee la puerta aparte y solo se registra.
+ */
+const agendaDelMes = (mes, anio) => {
+  const modo = modoAgendaOperacion();
+  if (modo === 'apagada') return null;
+  const numero = indiceMes(mes) + 1;
+  if (!numero) return null;
+  const fuente = fuenteDelMes(anio, numero);
+  if (fuente === 'operacion' || fuente === 'fuera') return fuente;
+  // Ensayo: no espera ni cambia la respuesta (ensayarMes nunca lanza y solo lee una vez cada 10 min por mes).
+  if (modo === 'ensayo') ensayarMes(anio, numero).catch(() => {});
+  return null;
+};
+
+/** El aviso de un mes de la agenda fuera de la ventana (solo nombres de variables y el corte, nunca valores secretos). */
+const avisoFueraDeLaVentana = () => `La agenda de Operación sirve de ${agendaDesdeTaller()} a ${mesesAdelante()} meses adelante`;
 
 // Solo para pruebas: un cliente de Sheets de mentira (sin red ni llaves).
 let sheetsDePrueba = null;
@@ -176,11 +205,31 @@ const calendarioSinLibro = (mes, anio) => {
   };
 };
 
+/**
+ * Un mes de la agenda fuera de la ventana (etapa T): la misma respuesta de un año sin libro, con el aviso de la agenda y
+ * sin el aviso de libro sin configurar (ese mes no tendrá libro: es de la agenda). Los consumidores no leen `aviso`.
+ */
+const mesFueraDeLaVentana = (mes, anio) => ({
+  success: true,
+  data: { mes, semanas: [], proyectos: [], anio, sinLibro: true },
+  aviso: avisoFueraDeLaVentana(),
+  ultimaActualizacion: new Date().toISOString()
+});
+
 export const leerCalendarioMes = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) => {
   const anioLibro = Number(anio) || anioDeHoy();
   const claveCache = `${anioLibro}|${String(mes).toUpperCase()}`;
   const guardado = cacheCalendario.get(claveCache);
   if (guardado && Date.now() - guardado.t < CACHE_CAL_MS) return guardado.valor;
+  // Etapa T: los meses de la agenda de Operación (con TALLER_AGENDA_OPERACION vacía, agendaDelMes da null: lo de siempre).
+  // Sin el export de comentarios de Drive: la falla de la agenda ya trae su motivo.
+  const agenda = agendaDelMes(mes, anioLibro);
+  if (agenda === 'operacion') {
+    const resultado = mesComoHoja(await mesDeOperacionOError(mes, anioLibro), String(mes).toUpperCase(), { sinEquipo: sinEquipoAgenda() });
+    cacheCalendario.set(claveCache, { t: Date.now(), valor: resultado });
+    return resultado;
+  }
+  if (agenda === 'fuera') return mesFueraDeLaVentana(mes, anioLibro);
   const spreadsheetId = libroDelAnio(anioLibro);
   if (!spreadsheetId) return calendarioSinLibro(mes, anioLibro);
   try {
@@ -474,6 +523,11 @@ export const obtenerProyectosDia = async (mes, dia, anio = anioDeHoy()) => {
  * La tabla puede estar desde la fila 7 hacia abajo y siempre ocupa 10 filas
  */
 export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) => {
+  // Etapa T: la tabla de equipos del mes de la agenda sale de la MISMA respuesta de la puerta (caché de 60 s por mes).
+  // Sin tabla en la agenda: la respuesta de hoy cuando no se halla la tabla, con su aviso (nunca un error).
+  const agenda = agendaDelMes(mes, Number(anio) || anioDeHoy());
+  if (agenda === 'operacion') return equiposComoHoja(await mesDeOperacionOError(mes, Number(anio) || anioDeHoy()));
+  if (agenda === 'fuera') return { success: true, data: { equipos: [], total: 0 }, sinLibro: true, warning: avisoFueraDeLaVentana() };
   const spreadsheetId = libroDelAnio(Number(anio) || anioDeHoy());
   if (!spreadsheetId) {
     avisarSinConfigurar('calendario', Number(anio) || anioDeHoy());
@@ -650,6 +704,11 @@ export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE', anio = anioD
  * @returns {Promise<Object>} - Lista de anuncios del calendario
  */
 export const leerAnunciosCalendario = async (mes, anio = anioDeHoy()) => {
+  // Etapa T: los anuncios del mes de la agenda salen de la misma respuesta de la puerta. Fuera de la ventana, como un año
+  // sin libro: se lanza (no hay de dónde leer y una lista vacía apagaría los anuncios de hoy).
+  const agenda = agendaDelMes(mes, Number(anio) || anioDeHoy());
+  if (agenda === 'operacion') return anunciosComoHoja(await mesDeOperacionOError(mes, Number(anio) || anioDeHoy()));
+  if (agenda === 'fuera') throw new Error(avisoFueraDeLaVentana());
   // Sin libro de ese año no hay de dónde leer: se lanza (quien llama ya lo trata como un error de lectura y no apaga los
   // anuncios de hoy, que es lo que haría con una lista vacía).
   const spreadsheetId = libroDelAnio(Number(anio) || anioDeHoy());

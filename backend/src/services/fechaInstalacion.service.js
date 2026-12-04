@@ -24,6 +24,8 @@ import { ProduccionProyecto, AvisoWhatsApp, Configuracion } from '../models/inde
 import { isWhatsAppEnabled } from './whatsapp.service.js';
 // 6-nov-2026 (revisión, punto 9): retiro, cimentación y tipo de cita salen del vocabulario único del calendario.
 import { esRetiro, esCimentacion, clasificarCita, TIPOS_CITA, celdasNoEntendidas, vocabularioUnico } from '../utils/vocabularioCalendario.js';
+// Etapa T (4-dic-2026): la foto silenciosa al cambiar de fuente (hoja ↔ agenda de Operación), solo con la agenda no apagada.
+import { modoAgendaOperacion, fuenteDelMes, resumenAgenda, inicioMesOperativo } from '../utils/aniosTaller.js';
 
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
     'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
@@ -738,6 +740,11 @@ const revisarCambiosUnaVez = async () => {
     const reglaFoto = primeraPasada ? null : await cargarReglaFoto();
     const { fechas, deFoto, cambioDeRegla } = fechasContraFoto(proyectos, citas, { hoy, unico, reglaFoto });
     const soloPorLaRegla = [];
+    // Etapa T: ¿algún mes de esta pasada cambió de fuente (hoja ↔ agenda de Operación)? Solo con TALLER_AGENDA_OPERACION
+    // no apagada; apagada, ni se calcula ni se lee ni se escribe la clave nueva (la pasada es la de siempre).
+    const fuente = modoAgendaOperacion() === 'apagada' ? null : await fuenteDeLaPasada({ hoy, primeraPasada });
+    const cambioDeFuente = !!fuente?.cambios.length;
+    const soloPorLaFuente = [];
     const vistos = new Map();
     // D8 · PLA-22: con SIN_HORA_ES_LIMITE en «medir» o «1» se guarda, junto a la fecha, si tenía hora.
     const modoSinHora = modoSinHoraEsLimite();
@@ -759,6 +766,8 @@ const revisarCambiosUnaVez = async () => {
         const queCambio = cambioContraFoto({ anterior, nueva, nuevaConReglaDeFoto: deFoto.get(p.id)?.fecha || null });
         if (queCambio === 'igual') continue;
         if (queCambio === 'regla') { soloPorLaRegla.push({ id: p.id, proyecto: p.nombre, antes: anterior, ahora: nueva }); continue; }
+        // Etapa T: el calendario cambió de fuente. Esta pasada no avisa obra por obra: todo va en UN resumen.
+        if (cambioDeFuente) { soloPorLaFuente.push({ id: p.id, proyecto: p.nombre, antes: anterior, ahora: nueva }); continue; }
 
         const r = resumenProduccion(p);
         if (r.sin_planos || r.produccion_cerrada) continue;
@@ -823,6 +832,7 @@ const revisarCambiosUnaVez = async () => {
     }
     await guardarSeguimientoCalendario({ proyectos, fechas, citas, hoy, unico });
     if (cambioDeRegla) await anotarCambioDeRegla({ de: reglaFoto, a: reglaDe(unico), obras: soloPorLaRegla });
+    if (cambioDeFuente) await anotarCambioDeFuente({ meses: fuente.cambios, obras: soloPorLaFuente });
     // La foto se queda solo con los proyectos abiertos: los cerrados salen solos.
     ultimaFecha = vistos;
     reglaDeFoto = reglaDe(unico); // la foto en memoria ya es de la regla de hoy
@@ -830,13 +840,16 @@ const revisarCambiosUnaVez = async () => {
         await guardarFoto(vistos);
         // En la base, la regla va después de la foto: si la foto no se guardó, tras un reinicio se compara con la vieja.
         await guardarClave(CLAVE_REGLA_FOTO, reglaDe(unico), 'Con qué regla del vocabulario se tomó la foto de fechas de instalación (CALENDARIO_VOCABULARIO_UNICO)');
+        // Etapa T: el mapa de fuentes también va después de la foto (solo con la agenda no apagada).
+        if (fuente) await guardarClave(CLAVE_FUENTE, JSON.stringify(fuente.ahora), 'Etapa T: de dónde salió cada mes de la última pasada (hoja, vacio, operacion o fuera; TALLER_AGENDA_OPERACION)');
     } catch (e) { console.error('⚠️ No se pudo guardar la foto de fechas de instalación:', e.message); }
+    const deLaFuente = fuente ? { cambioDeFuente, soloPorLaFuente: soloPorLaFuente.length } : {};
     if (detalleHora) {
         try { await guardarDetalleHora(detalleNuevo); } catch (e) { console.error('⚠️ No se pudo guardar si las fechas tenían hora:', e.message); }
         if (sinHora.length) await anotarSinHora(sinHora);
-        return { avisados, primeraPasada, sinHora: sinHora.length, soloPorLaRegla: soloPorLaRegla.length };
+        return { avisados, primeraPasada, sinHora: sinHora.length, soloPorLaRegla: soloPorLaRegla.length, ...deLaFuente };
     }
-    return { avisados, primeraPasada, soloPorLaRegla: soloPorLaRegla.length };
+    return { avisados, primeraPasada, soloPorLaRegla: soloPorLaRegla.length, ...deLaFuente };
 };
 
 /** Deja escrito (log y `configuracion`) qué obras cambiaron de fecha solo por mover la bandera, sin avisar. Nunca lanza. */
@@ -849,4 +862,131 @@ const anotarCambioDeRegla = async ({ de, a, obras }) => {
     } catch (e) {
         console.error('⚠️ No se pudo anotar el cambio de regla del calendario:', e.message);
     }
+};
+
+/*
+ * ---------- Etapa T (4-dic-2026): foto silenciosa al cambiar de fuente (hoja ↔ agenda de Operación) ----------
+ *
+ * Al encender la agenda (TALLER_AGENDA_OPERACION=1), las obras de enero pasan de «sin cita / fecha del Índice» a sus
+ * citas de la agenda y la pasada siguiente le mandaría al grupo de PRODUCCIÓN una ráfaga de «Se adelantó» y «Cambió una
+ * instalación». Se arregla igual que el cambio de regla del vocabulario:
+ *  · cada pasada guarda de dónde salió cada mes que lee (el anterior, el en curso y el siguiente) en
+ *    produccion_fechas_instalacion_fuente: { "2026-12": "hoja", "2027-01": "operacion" };
+ *  · si un mes que está en los dos mapas cambió HACIA o DESDE `operacion`, esa pasada no avisa obra por obra: las
+ *    anota en calendario_cambio_de_fuente y en el registro, y manda UN solo resumen al grupo (por la misma cola y con
+ *    el mismo horario de avisos; TALLER_AGENDA_RESUMEN=0 lo calla). Un mes nuevo en el mapa no cuenta como cambio.
+ * Solo con el modo NO apagado: con TALLER_AGENDA_OPERACION vacía no se calcula, no se lee ni se escribe nada de esto.
+ * En ensayo ya se guarda el mapa «antes» (todo hoja o vacio) que necesita el encendido. Una pasada que falla (la puerta
+ * no respondió) no llega aquí: no guarda ni la foto ni el mapa.
+ */
+export const CLAVE_FUENTE = 'produccion_fechas_instalacion_fuente';
+export const CLAVE_CAMBIO_DE_FUENTE = 'calendario_cambio_de_fuente';
+export const TIPO_RESUMEN_FUENTE = 'cambio_de_fuente';
+const MAX_EN_RESUMEN = 12;
+const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+/** { 'AAAA-MM': fuente } de los meses que lee la pasada (pestanaRelativa -1, 0 y 1), cada uno con fuenteDelMes. Pura. */
+export const fuentesDeLaPasada = (hoy, { env = process.env, ahora = new Date() } = {}) => Object.fromEntries(
+    [-1, 0, 1].map((delta) => {
+        const { mes, anio } = pestanaRelativa(hoy, delta);
+        const numero = MESES.indexOf(mes) + 1;
+        return [`${anio}-${String(numero).padStart(2, '0')}`, fuenteDelMes(anio, numero, env, ahora)];
+    })
+);
+
+/**
+ * Los meses que cambiaron de fuente HACIA o DESDE la agenda de Operación: solo los que están en los dos mapas (un mes
+ * nuevo no cuenta) y solo si uno de los dos lados es `operacion` (vacio → hoja avisa como hoy). Pura.
+ * @returns {Array<{ mes: string, de: string, a: string }>}
+ */
+export const mesesQueCambianDeFuente = (antes, ahora) => {
+    if (!antes || typeof antes !== 'object' || !ahora) return [];
+    return Object.keys(ahora).sort()
+        .filter((k) => Object.prototype.hasOwnProperty.call(antes, k) && antes[k] !== ahora[k] && (antes[k] === 'operacion' || ahora[k] === 'operacion'))
+        .map((k) => ({ mes: k, de: antes[k], a: ahora[k] }));
+};
+
+const cargarFuentesDeFoto = async () => {
+    try {
+        const fila = await Configuracion.findOne({ where: { clave: CLAVE_FUENTE } });
+        const obj = fila?.valor ? JSON.parse(fila.valor) : null;
+        return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : null;
+    } catch (e) {
+        // No se sabe: no cuenta como cambio de fuente (se compara como hoy).
+        console.error('⚠️ No se pudo leer de dónde salió cada mes en la pasada anterior:', e.message);
+        return null;
+    }
+};
+
+/** El mapa de esta pasada, el guardado y los meses que cambiaron (sin foto todavía, no hay con qué comparar). */
+const fuenteDeLaPasada = async ({ hoy, primeraPasada }) => {
+    const ahora = fuentesDeLaPasada(hoy);
+    const antes = primeraPasada ? null : await cargarFuentesDeFoto();
+    return { ahora, antes, cambios: mesesQueCambianDeFuente(antes, ahora) };
+};
+
+const unirConY = (lista) => (lista.length > 1 ? `${lista.slice(0, -1).join(', ')} y ${lista[lista.length - 1]}` : lista[0] || '');
+const diaCorto = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${DIAS_CORTOS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d}`;
+};
+
+/**
+ * El resumen para el grupo de PRODUCCIÓN cuando el calendario cambia de fuente. Pura. Por ejemplo:
+ *   «Enero ya tiene sus fechas en la agenda de Operación · 2 obras cambiaron de fecha (1 se adelantó) · La primera
+ *    semana: CLIENTE 1 (lun 4), CLIENTE 2 (mar 5) · Lo demás, en el calendario del Taller».
+ * La primera semana es la del primer mes que cambió (de su domingo a su sábado, el mes operativo).
+ */
+export const resumenCambioDeFuente = ({ meses, obras }) => {
+    const hacia = meses.filter((m) => m.a === 'operacion');
+    const cuales = hacia.length ? hacia : meses;
+    const nombres = unirConY(cuales.map((m) => MESES_TXT[Number(m.mes.slice(5, 7)) - 1]));
+    const varios = cuales.length > 1;
+    const titulo = `${nombres.charAt(0).toUpperCase()}${nombres.slice(1)} ${hacia.length
+        ? `ya ${varios ? 'tienen' : 'tiene'} sus fechas en la agenda de Operación`
+        : `ya no ${varios ? 'salen' : 'sale'} de la agenda de Operación`}`;
+    const n = obras.length;
+    const adelantadas = obras.filter((o) => o.antes && o.ahora && o.ahora < o.antes).length;
+    const cuantas = `${n} ${n === 1 ? 'obra cambió' : 'obras cambiaron'} de fecha (${adelantadas} ${adelantadas === 1 ? 'se adelantó' : 'se adelantaron'})`;
+    const [anio, mes] = cuales[0].mes.split('-').map(Number);
+    const desde = inicioMesOperativo(anio, mes);
+    const hasta = desde ? sumarDias(desde, 6) : null;
+    const semana = desde
+        ? obras.filter((o) => o.ahora && o.ahora >= desde && o.ahora <= hasta)
+            .sort((a, b) => a.ahora.localeCompare(b.ahora) || String(a.proyecto).localeCompare(String(b.proyecto)))
+        : [];
+    const primeraSemana = semana.length
+        ? `La primera semana: ${semana.slice(0, MAX_EN_RESUMEN).map((o) => `${o.proyecto} (${diaCorto(o.ahora)})`).join(', ')}${semana.length > MAX_EN_RESUMEN ? '…' : '.'}`
+        : 'La primera semana no tiene obras que cambiaran de fecha.';
+    return `📅 *${titulo}*\n\n${cuantas}.\n\n${primeraSemana}\n\nLo demás, en el calendario del Taller.`;
+};
+
+/**
+ * Deja escrito (log y `configuracion`) qué obras cambiaron de fecha con el cambio de fuente, sin avisarlas una por una,
+ * y encola UN solo resumen al grupo de PRODUCCIÓN (salvo TALLER_AGENDA_RESUMEN=0, sin obras o sin el puente de
+ * WhatsApp). Nunca lanza.
+ */
+const anotarCambioDeFuente = async ({ meses, obras }) => {
+    const deQue = meses.map((m) => `${m.mes} ${m.de} → ${m.a}`).join(', ');
+    console.log(`📅 El calendario cambió de fuente (${deQue}): ${obras.length} obra(s) cambian de fecha y NO se avisan una por una` +
+        (obras.length ? `: ${obras.slice(0, 20).map(o => `"${o.proyecto}" ${o.antes} → ${o.ahora || 'sin fecha'}`).join('; ')}` : ''));
+    try {
+        await guardarClave(CLAVE_CAMBIO_DE_FUENTE, JSON.stringify({ cuando: new Date().toISOString(), meses, total: obras.length, obras: obras.slice(0, MAX_CELDAS) }),
+            'Etapa T: último cambio de fuente del calendario (hoja ↔ agenda de Operación): obras que cambiaron de fecha (no se avisaron una por una)');
+    } catch (e) {
+        console.error('⚠️ No se pudo anotar el cambio de fuente del calendario:', e.message);
+    }
+    if (!resumenAgenda() || !obras.length || !isWhatsAppEnabled()) return;
+    try {
+        await AvisoWhatsApp.create({ destino: 'produccion', tipo: TIPO_RESUMEN_FUENTE, mensaje: resumenCambioDeFuente({ meses, obras }) });
+        console.log(`📅 Resumen del cambio de fuente encolado para PRODUCCIÓN (${obras.length} obra(s))`);
+    } catch (e) {
+        console.error('⚠️ No se pudo encolar el resumen del cambio de fuente:', e.message);
+    }
+};
+
+/** Solo para pruebas: olvida la foto y su regla que la pasada guarda en memoria (así manda la base de mentira). */
+export const _olvidarFotoParaPrueba = () => {
+    ultimaFecha = null;
+    reglaDeFoto = null;
 };
