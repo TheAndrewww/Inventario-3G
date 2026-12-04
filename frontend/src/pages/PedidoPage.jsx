@@ -253,13 +253,12 @@ const PedidoPage = () => {
           const pedidoCompleto = await pedidosService.obtenerPorId(pedidoCreado.id);
           const pedidoData = pedidoCompleto.data.pedido;
 
-          // Generar PDF (descarga automática + retorna base64)
-          const pdfBase64 = await generateTicketPDF(pedidoData);
-
           // Subir ticket a la carpeta del proyecto en Drive. Desde el 27-oct lo sube el servidor solo al crear la
           // orden (ticket_drive: 'servidor'); la pantalla lo sube solo si el servidor dice que no (bandera en 0).
-          if (pdfBase64 && pedidoData.proyecto && response.data?.ticket_drive !== 'servidor') {
-            try {
+          // Ya NO se descarga solo al crear (dic-2026): se descarga desde el Historial cuando se necesite.
+          if (pedidoData.proyecto && response.data?.ticket_drive !== 'servidor') {
+            const pdfBase64 = await generateTicketPDF(pedidoData, { descargar: false });
+            if (pdfBase64) try {
               await pedidosService.uploadTicketDrive({
                 ticket_id: pedidoData.ticket_id,
                 proyecto: pedidoData.proyecto,

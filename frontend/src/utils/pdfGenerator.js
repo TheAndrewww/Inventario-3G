@@ -40,7 +40,7 @@ const loadImageWithDimensions = async (url) => {
  * @param {Object} pedido - Objeto del pedido o movimiento con detalles
  * @returns {Promise<void>}
  */
-export const generateTicketPDF = async (pedido) => {
+export const generateTicketPDF = async (pedido, { descargar = true } = {}) => {
   try {
     // URLs de los logos
     const logoCompletoUrl = 'https://res.cloudinary.com/dd93jrilg/image/upload/v1762292854/logo_completo_web_eknzcb.png';
@@ -293,9 +293,11 @@ export const generateTicketPDF = async (pedido) => {
     // Obtener base64 antes de salvar (para subir a Drive)
     const pdfBase64 = doc.output('datauristring').split(';base64,')[1];
 
-    // Descargar PDF
-    doc.save(`Ticket-${pedido.ticket_id}.pdf`);
-    toast.success('Ticket descargado correctamente');
+    // Descargar PDF (solo cuando el usuario lo pide; al crear el ticket ya no se descarga solo)
+    if (descargar) {
+      doc.save(`Ticket-${pedido.ticket_id}.pdf`);
+      toast.success('Ticket descargado correctamente');
+    }
 
     return pdfBase64;
   } catch (error) {
