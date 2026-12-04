@@ -8,7 +8,7 @@ import { SeccionCalidadObra } from '../../rediseno2/calidad/SeccionCalidadObra';
 // 3-dic · «Subir producción» (TALLER_SUBIR_PRODUCCION): apagada, nada de esto cambia la ventana
 import { SubirProduccion } from '../../rediseno2/produccion/SubirProduccion';
 import { useSubirProduccion } from '../../rediseno2/produccion/useSubirProduccion';
-import { marcarAnteriores, GRUPO_ANTERIORES } from '../../rediseno2/produccion/reglasSubida';
+import { marcarAnteriores, GRUPO_ANTERIORES, noPasaPorProduccion } from '../../rediseno2/produccion/reglasSubida';
 
 const rutaArchivo = (id) => `/produccion/carpeta/archivo/${id}`;
 
@@ -101,6 +101,7 @@ const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto, onSubido }) => {
               proyectoId={proyectoId}
               archivosCarpeta={datosCarpeta?.archivos || []}
               sinCarpeta={Boolean(datosCarpeta) && !datosCarpeta.carpeta}
+              sinProduccion={noPasaPorProduccion(datosCarpeta?.proyecto || proyecto)}
               maxMB={subida.maxMB}
               maxArchivos={subida.maxArchivos}
               resultado={resultado}

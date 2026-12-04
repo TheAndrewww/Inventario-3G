@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   nombreEnCarpeta, limpiarNombre, revisarArchivos, puedeSubir, opcionesReemplazo, marcarAnteriores, resumenSubida,
-  GRUPO_ANTERIORES, ROLES_SUBEN, ROLES_VEN_CARPETA, cuentaComo,
+  GRUPO_ANTERIORES, ROLES_SUBEN, ROLES_VEN_CARPETA, cuentaComo, noPasaPorProduccion,
 } from '../src/rediseno2/produccion/reglasSubida.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -227,6 +227,21 @@ describe('la ventana de la obra con la bandera ENCENDIDA', () => {
     const html = pintarSubir({ proyectoId: 5, sinCarpeta: true });
     assert.match(html, /todavía no tiene carpeta de PRODUCCIÓN/);
     assert.ok(!html.includes('r2-boton--principal'));
+  });
+  it('obra que no pasa por producción (MTO/GTIA sin extensivo, MTO PREMIUM): lo dice así, no «sin carpeta», y no hay botón', () => {
+    const html = pintarSubir({ proyectoId: 5, sinCarpeta: true, sinProduccion: true });
+    assert.match(html, /no pasa por producción/);
+    assert.ok(!html.includes('todavía no tiene carpeta'));
+    assert.ok(!html.includes('r2-boton--principal'));
+    // Si sí tiene carpeta (p. ej. ya se le subió un ticket), la zona para subir sale como en cualquier obra
+    assert.match(pintarSubir({ proyectoId: 5, sinCarpeta: false, sinProduccion: true }), /Suelta aquí los PDF/);
+    assert.equal(noPasaPorProduccion({ tipo_proyecto: 'MTO', es_extensivo: false }), true);
+    assert.equal(noPasaPorProduccion({ tipo_proyecto: 'gtia', es_extensivo: null }), true);
+    assert.equal(noPasaPorProduccion({ tipo_proyecto: 'GTIA', es_extensivo: true }), false);
+    assert.equal(noPasaPorProduccion({ tipo_proyecto: 'A', es_premium: true }), true);
+    assert.equal(noPasaPorProduccion({ tipo_proyecto: 'B' }), false);
+    assert.equal(noPasaPorProduccion({ tipo_proyecto: null }), false);
+    assert.equal(noPasaPorProduccion(null), false);
   });
   it('después de subir: el resumen arriba (verde) y el botón listo para otra subida', () => {
     const html = pintarSubir({

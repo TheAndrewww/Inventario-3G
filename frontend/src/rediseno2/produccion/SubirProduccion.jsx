@@ -20,7 +20,8 @@ import {
 import './produccion.css';
 
 export function SubirProduccion({
-  proyectoId, archivosCarpeta = [], sinCarpeta = false, maxMB = 25, maxArchivos = 10, resultado = null, alSubir,
+  proyectoId, archivosCarpeta = [], sinCarpeta = false, sinProduccion = false, maxMB = 25, maxArchivos = 10, resultado = null,
+  alSubir,
 }) {
   const idArea = useId();
   const entrada = useRef(null);
@@ -87,7 +88,9 @@ export function SubirProduccion({
           </div>
         )}
 
-        {sinCarpeta ? (
+        {sinCarpeta && sinProduccion ? (
+          <Nota>Esta obra no pasa por producción (mantenimiento o garantía sin extensivo, o MTO PREMIUM): el taller no le busca carpeta en Drive, así que aquí no se le sube producción.</Nota>
+        ) : sinCarpeta ? (
           <Nota>Esta obra todavía no tiene carpeta de PRODUCCIÓN en Drive. Cuando exista, aquí podrás subir sus PDF.</Nota>
         ) : (
           <>

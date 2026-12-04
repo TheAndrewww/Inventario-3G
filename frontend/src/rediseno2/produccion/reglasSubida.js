@@ -68,6 +68,16 @@ export function puedeSubir({ area, revisados = [], maxArchivos = 10, subiendo = 
   return { listo: true, motivo: null };
 }
 
+/**
+ * ¿La obra se salta producción? MTO o GTIA sin extensivo, o MTO PREMIUM: la misma regla del servidor
+ * (googleDrive.service.js › sincronizarProyecto, «pasaDirecto»). A esas el taller no les busca carpeta en Drive, así que
+ * la ventana no tiene dónde subir; se dice eso y no «todavía no tiene carpeta». p: el proyecto de GET /:id/carpeta.
+ */
+export function noPasaPorProduccion(p) {
+  const tipo = String(p?.tipo_proyecto ?? '').trim().toUpperCase();
+  return Boolean(p?.es_premium) || ((tipo === 'MTO' || tipo === 'GTIA') && !p?.es_extensivo);
+}
+
 const esDeAnteriores = (a) => sinAcentos(a?.subcarpeta).trim() === CARPETA_ANTERIORES;
 
 // La misma regla con la que el taller cuenta un PDF por su nombre (servidor: googleDrive.service.js › clasificarNombrePDF).
