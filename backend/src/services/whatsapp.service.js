@@ -61,7 +61,7 @@ const MAX_ARTICULOS_AUTORIZAR = 8;
  * Texto de la orden por autorizar, en corto (13-nov-2026): dos renglones como los escribiría
  * una persona, en vez de 10 con «Folio: / Proveedor: / La pidió: / • …: 150 PIEZAS».
  *
- *   🛒 *EL TORNILLO* (pidió Susana): tuerca seguridad 3/8" ×150, tuerca 3/16" ×50.
+ *   🛒 *EL TORNILLO* (pidió Persona): tuerca seguridad 3/8" ×150, tuerca 3/16" ×50.
  *   Orden de compra por autorizar ✅ / ❌ · Folio: OC-111126-2219-01
  *
  * OJO, lo lee Julia (auxiliar-contable-3g): «Folio: OC-…» (server.js, regex /Folio:\s*([\w-]+)/,

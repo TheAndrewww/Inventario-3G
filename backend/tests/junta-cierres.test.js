@@ -15,7 +15,7 @@ const { cerrarEtapa, planDeCierre, leerCierreEtapa, marcarCampana, celdaDeCampan
 
 const obra = (datos = {}) => {
     const p = ProduccionProyecto.build({
-        id: 77, nombre: 'MA DEL CARMEN GONZALEZ', tipo_proyecto: 'A', etapa_actual: 'produccion', activo: true,
+        id: 77, nombre: 'CLIENTE EJEMPLO', tipo_proyecto: 'A', etapa_actual: 'produccion', activo: true,
         tiene_manufactura: true, tiene_herreria: true, manufactura_completado: false, herreria_completado: false,
         herreria_armado_completado: false, herreria_pintado_completado: false, ...datos
     });
@@ -30,7 +30,7 @@ const dobles = (p) => {
 test('«todo» cierra manufactura y herrería y la obra pasa a Preparado, con su aviso al grupo', async () => {
     const p = obra();
     const { m, avisos } = dobles(p);
-    const r = await cerrarEtapa({ proyectoId: 77, etapa: 'todo', quien: 'Carla (junta con Charly)' }, m);
+    const r = await cerrarEtapa({ proyectoId: 77, etapa: 'todo', quien: 'Carla (junta con Encargado A)' }, m);
     assert.equal(r.codigo, 200);
     assert.deepEqual(r.cuerpo.cerradas, ['manufactura', 'herreria']);
     assert.equal(r.cuerpo.etapa, 'instalacion');
@@ -88,8 +88,8 @@ test('marcar ✗: crea la celda, suma notas y no repite la misma', async () => {
     const c = await marcarCampana({ area: 'manufactura', nota: 'Pantallas más grandes', fecha: '2026-11-21', quien: 'Carla' }, m);
     assert.equal(c.cuerpo.ya, true);
     // La que ya estaba en minúsculas se reescribe en mayúsculas en su lugar.
-    celdas.set('2026|4|herreria|47', { status: 'bad', note: 'Jorge Gastón: orejas volteadas' });
-    const d = await marcarCampana({ area: 'herreria', nota: 'Jorge Gastón: orejas volteadas', fecha: '2026-11-17', quien: 'Carla' }, m);
-    assert.equal(d.cuerpo.nota, 'JORGE GASTÓN: OREJAS VOLTEADAS');
+    celdas.set('2026|4|herreria|47', { status: 'bad', note: 'Técnico Uno: orejas volteadas' });
+    const d = await marcarCampana({ area: 'herreria', nota: 'Técnico Uno: orejas volteadas', fecha: '2026-11-17', quien: 'Carla' }, m);
+    assert.equal(d.cuerpo.nota, 'TÉCNICO UNO: OREJAS VOLTEADAS');
     assert.equal((await marcarCampana({ area: 'ventas2', nota: 'x', fecha: '2026-11-21', quien: 'Carla' }, m)).codigo, 400);
 });

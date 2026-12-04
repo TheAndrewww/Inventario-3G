@@ -1,5 +1,5 @@
 /**
- * REABRIR MANUFACTURA POR FALLA DE INSTALACIÓN (11-nov-2026, pedido de Isa).
+ * REABRIR MANUFACTURA POR FALLA DE INSTALACIÓN (11-nov-2026, pedido de PERSONA A).
  *
  * Una obra en «Preparado» (etapa interna 'instalacion') cuya instalación no quedó: el día de la instalación la hora se
  * pinta en rojo oscuro en el calendario (FALLA) y el comentario de la celda dice por qué. Producción sube el ajuste y la

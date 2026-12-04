@@ -8,7 +8,7 @@
  * formatos de cierre (carta garantía, control de calidad, checks).
  *
  * Estructura real hoy:  VENTAS / {MES DD-DD} / {PROYECTO} / archivos
- * (p.ej. "JULIO 28-01" / "ARQ. VIRIDIANA NUÑEZ RAMIREZ").
+ * (p.ej. "JULIO 28-01" / "ARQ. CLIENTE O").
  * Aun así la búsqueda baja recursivamente hasta MAX_PROFUNDIDAD niveles, para
  * que siga funcionando si mañana meten un nivel de asesor o de año.
  *
@@ -114,7 +114,7 @@ export const esExcluido = crearFiltro([
 
 /**
  * Variantes del nombre del proyecto para hacer match con el nombre de la
- * carpeta. El calendario trae cosas como "ARQ. VIRIDIANA NUÑEZ RAMIREZ" o
+ * carpeta. El calendario trae cosas como "ARQ. CLIENTE O" o
  * "JUAN PEREZ / MTO"; en Drive la carpeta puede no traer el título ni el sufijo.
  * @param {string} nombreProyecto
  * @returns {string[]}
@@ -241,7 +241,7 @@ export const buscarCarpetaVentas = async (nombreProyecto, mesHint = null) => {
             }
         }
         // La semana que cruza de mes vive en la carpeta del mes anterior («SEPTIEMBRE 30-03» trae citas de octubre):
-        // se busca ahí antes de recorrer todo VENTAS, que es lento (caso PABLO HERNANDEZ, 19-oct-2026).
+        // se busca ahí antes de recorrer todo VENTAS, que es lento (caso CLIENTE P, 19-oct-2026).
         const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
         const i = MESES.indexOf(mesNorm);
         if (i !== -1) {

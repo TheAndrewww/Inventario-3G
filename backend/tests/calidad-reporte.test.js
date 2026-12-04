@@ -51,7 +51,7 @@ beforeEach(() => {
     banderas({ PANEL_CALIDAD: '1' });
     repo = crearRepoMemoria(ProduccionProyecto);
     S.usarRepoCalidad(repo);
-    ctx = { repo, quien: 'Tableta de Charly', origen: 'tableta', encolarReporte: () => {}, avisar: async () => {} };
+    ctx = { repo, quien: 'Tableta de Encargado A', origen: 'tableta', encolarReporte: () => {}, avisar: async () => {} };
 });
 afterEach(() => {
     S.usarRepoCalidad(null);
@@ -67,7 +67,7 @@ const obraAvalada = async () => {
     const v = await S.vistaObra(1, { repo });
     for (const h of v.hojas) for (const p of h.puntos) await S.marcarPunto(1, p.id, { estado: 'ok' }, ctx);
     await S.marcarPunto(1, 'H9', { estado: 'defecto', nota: 'Lijado disparejo en columna 2; anticipo $12,500 pendiente', saleAsi: true }, ctx);
-    await S.avalar(1, { nombre: 'Charly', observacionesInstalacion: 'Retocar pintura en sitio. Llamar al 462 555 0103 antes de llegar' }, { ...ctx, ahora: new Date('2026-10-28T23:30:00Z') });
+    await S.avalar(1, { nombre: 'Encargado A', observacionesInstalacion: 'Retocar pintura en sitio. Llamar al 462 555 0103 antes de llegar' }, { ...ctx, ahora: new Date('2026-10-28T23:30:00Z') });
 };
 
 test('el PDF dice la obra, qué lleva, cada punto, lo que sale así, las observaciones y quién avaló; sin teléfonos, correos ni montos', async () => {
@@ -77,7 +77,7 @@ test('el PDF dice la obra, qué lleva, cada punto, lo que sale así, las observa
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
     const t = textoDelPDF(pdf);
     for (const x of ['Reporte de calidad', 'VELARIA PLAZA CENTRAL', '3G-26-0412', '2026-11-04', 'Avalada', 'Control de calidad · Manufactura',
-        'Control de calidad · Herrer', 'H9', 'Lijado disparejo', 'sale as', 'Retocar pintura en sitio', 'Charly', 'Autoriza:', 'hora de M']) {
+        'Control de calidad · Herrer', 'H9', 'Lijado disparejo', 'sale as', 'Retocar pintura en sitio', 'Encargado A', 'Autoriza:', 'hora de M']) {
         assert.ok(t.includes(x), `falta «${x}»`);
     }
     for (const x of ['555 0102', '555 0103', 'ventas@plaza', '12,500', '12500']) assert.ok(!t.includes(x), `no debe salir «${x}»`);
@@ -87,7 +87,7 @@ test('el PDF dice la obra, qué lleva, cada punto, lo que sale así, las observa
     const previa = textoDelPDF((await Rep.generarReporteDeObra(1, { repo, fechaDe, logo: null })).pdf);
     assert.ok(previa.includes('vista previa'));
     // Nombre sin ID 3G: el del proyecto, sin diagonales ni comillas
-    assert.equal(Rep.nombreReporte({ obraId: null, proyecto: "TOLDO D'ANGELO / NORTE", fecha: new Date('2026-10-28T18:00:00Z') }), 'CALIDAD - TOLDO D ANGELO NORTE - 2026-10-28.pdf');
+    assert.equal(Rep.nombreReporte({ obraId: null, proyecto: "TOLDO D'ORO / NORTE", fecha: new Date('2026-10-28T18:00:00Z') }), 'CALIDAD - TOLDO D ORO NORTE - 2026-10-28.pdf');
 });
 
 test('subida a Drive: con piezas de mentira sube a la carpeta del proyecto; sin carpeta, sin permiso o con error se reintenta', async () => {

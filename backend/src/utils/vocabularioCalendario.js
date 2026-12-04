@@ -153,7 +153,7 @@ const LARGAS = ['RETIRO', 'CIMENTACION', 'EXTENSIVO', 'REINSTALACION', 'MANTENIM
 // Palabras cortas: solo a una letra.
 const CORTAS = ['MTO', 'GTIA'];
 // Las dos (largas y cortas) se revisan solo después de la primera diagonal de la celda: antes va el nombre del cliente,
-// y ahí daban falsos avisos («RAMIRO GONZALEZ / MTO» salía como RETIRO mal escrito; verificación del 6-nov-2026). En una
+// y ahí daban falsos avisos («RAMIRO APELLIDO / MTO» salía como RETIRO mal escrito; verificación del 6-nov-2026). En una
 // celda sin diagonal, solo las 2 últimas palabras (ver motivosNoEntendida).
 const conocida = (p) => RE_RETIRO.test(p) || RE_CIMENTACION.test(p) || RE_EXTENSIVO.test(p) || RE_REINSTALACION.test(p)
     || RE_MTO.test(p) || RE_GTIA.test(p) || /^INSTALACION(ES)?$/.test(p);

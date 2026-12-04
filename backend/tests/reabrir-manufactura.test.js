@@ -1,5 +1,5 @@
 /**
- * Reabrir Manufactura de una obra en Preparado cuando su instalación falló (11-nov-2026, pedido de Isa).
+ * Reabrir Manufactura de una obra en Preparado cuando su instalación falló (11-nov-2026, pedido de PERSONA A).
  *
  * Solo con FALLA en la última instalación del calendario (la hora en rojo); el motivo es el comentario de la falla y
  * queda en el historial de reaperturas con los sellos que se quitan. Herrería no se toca.
@@ -50,7 +50,7 @@ test('falla en la última instalación: true, con su fecha y el comentario de la
 
 test('sin hora en rojo no hay falla', () => {
     const p = proyectoEnMemoria();
-    const r = fallaDeInstalacion(p, [p], [cita('2026-11-10', { equipoHora: 'GERAS' })], { hoy: HOY });
+    const r = fallaDeInstalacion(p, [p], [cita('2026-11-10', { equipoHora: 'ENCARGADO B' })], { hoy: HOY });
     assert.equal(r.falla, false);
 });
 
@@ -58,7 +58,7 @@ test('una falla vieja que ya se reprogramó no cuenta: manda la cita nueva', () 
     const p = proyectoEnMemoria();
     const r = fallaDeInstalacion(p, [p], [
         cita('2026-11-03', { equipoHora: 'FALLA', nota: 'vieja' }),
-        cita('2026-11-12', { equipoHora: 'GERAS' })
+        cita('2026-11-12', { equipoHora: 'ENCARGADO B' })
     ], { hoy: HOY });
     assert.equal(r.falla, false);
 });
@@ -90,7 +90,7 @@ const contexto = (p, falla, extra = {}) => {
             enTransaccion: async (fn) => fn('tx'),
             anotar: async (id, entrada, opciones) => anotadas.push({ id, entrada, opciones }),
             ahora: new Date('2026-11-11T17:00:00Z'),
-            quien: 'Isa', usuarioId: 3,
+            quien: 'Persona A', usuarioId: 3,
             ...extra
         }
     };
@@ -118,7 +118,7 @@ test('con falla: la obra regresa a producción con Manufactura pendiente; Herrer
     assert.equal(reapertura.motivo, 'No quedó: ajuste de producción');
     assert.equal(reapertura.motivoCalendario, 'No quedó: ajuste de producción');
     assert.equal(reapertura.fechaFalla, '2026-11-10');
-    assert.equal(reapertura.quien, 'Isa');
+    assert.equal(reapertura.quien, 'Persona A');
     assert.equal(reapertura.origen, 'web');
     // Los sellos que se quitaron quedan en el historial
     assert.equal(reapertura.antes.manufactura_completado_en, LISTA.toISOString());
@@ -135,9 +135,9 @@ test('sin comentario en el calendario el motivo dice que fue falla de instalaci�
 
 test('otro sistema puede dar otro motivo; el del calendario se guarda igual', async () => {
     const p = proyectoEnMemoria();
-    const { ctx } = contexto(p, { falla: true, fecha: '2026-11-10', nota: 'del calendario' }, { origen: 'sofia', motivo: '  Pidió Isa: rehacer lona  ' });
+    const { ctx } = contexto(p, { falla: true, fecha: '2026-11-10', nota: 'del calendario' }, { origen: 'sofia', motivo: '  Pidió Persona A: rehacer lona  ' });
     const { reapertura } = await reabrirManufacturaPorFalla(605, ctx);
-    assert.equal(reapertura.motivo, 'Pidió Isa: rehacer lona');
+    assert.equal(reapertura.motivo, 'Pidió Persona A: rehacer lona');
     assert.equal(reapertura.motivoCalendario, 'del calendario');
     assert.equal(reapertura.origen, 'sofia');
 });

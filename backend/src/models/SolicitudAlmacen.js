@@ -2,10 +2,10 @@ import { DataTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 
 /**
- * Pedidos de los encargados a Almacén (23-oct-2026, pedido del jefe): desde su tableta, el encargado (GERAS, MIGUEL,
- * MANE…) le pide a Charly reposición de stock o el uso de una herramienta especial. La tableta habla con Operación y
+ * Pedidos de los encargados a Almacén (23-oct-2026, pedido del jefe): desde su tableta, el encargado (ENCARGADO B, ENCARGADO C,
+ * ENCARGADO D…) le pide a ENCARGADO A reposición de stock o el uso de una herramienta especial. La tableta habla con Operación y
  * Operación lo deja aquí por la puerta entre sistemas (POST /api/sistemas/v1/almacen/solicitudes, alcance
- * «almacen.solicitar»), para que quede registrado en Planta. Charly lo atiende en «Pedidos de encargados».
+ * «almacen.solicitar»), para que quede registrado en Planta. ENCARGADO A lo atiende en «Pedidos de encargados».
  *
  * `referencia` es el id del pedido en Operación: la misma referencia no se anota dos veces.
  * Tabla con su propio sync() al arrancar (crea si no existe; nunca alter).
@@ -16,7 +16,7 @@ export const ESTADOS_SOLICITUD_ALMACEN = ['pendiente', 'surtida', 'parcial', 're
 // 6-nov-2026: «borrar» en Planta ya no quita el renglón; lo deja «cancelada» para que la tableta se entere. No es una
 // respuesta de Almacén (no está en la lista de arriba): solo la pone el administrador.
 export const ESTADO_CANCELADA = 'cancelada';
-// La tableta solo conoce surtida, parcial y rechazada (lo demás lo pinta «Esperando a Charly»): por la puerta, un pedido
+// La tableta solo conoce surtida, parcial y rechazada (lo demás lo pinta «Esperando a ENCARGADO A»): por la puerta, un pedido
 // cancelado sale como «rechazada» con esta nota (routes/sistemas/almacen.js › estadoParaTableta).
 export const NOTA_CANCELADA = 'Lo quitó el administrador en Planta';
 

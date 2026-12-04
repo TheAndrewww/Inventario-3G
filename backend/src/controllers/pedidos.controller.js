@@ -23,7 +23,7 @@ function normalizarNombreProyecto(s) {
 const SEPARADORES_PROYECTO = [' / ', ' /', '/ ', '/', ' - ', ' -', '- ', '-'];
 
 // True si dos nombres de proyecto representan el mismo (match bidireccional con sufijos).
-// p.ej.: "THELMA PADILLA / MTO" ≈ "THELMA PADILLA", y al revés también.
+// p.ej.: "CLIENTE T / MTO" ≈ "CLIENTE T", y al revés también.
 export function mismosProyectos(a, b) {
   const an = normalizarNombreProyecto(a);
   const bn = normalizarNombreProyecto(b);

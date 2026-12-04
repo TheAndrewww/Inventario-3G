@@ -14,7 +14,7 @@
  *   POST /api/sistemas/v1/proveedores/credito  alcance «proveedores.credito»  crédito y plazo de CTAS CRÉDITO (B3 · PLA-20)
  *   GET /api/sistemas/v1/proveedores  alcance «proveedores.credito»  la ficha maestra de proveedores para Julia (B3 · PLA-20)
  *   POST /api/sistemas/v1/almacen/solicitudes  alcance «almacen.solicitar»  pedidos de los encargados a Almacén (23-oct; origen «operacion»)
- *   POST /api/sistemas/v1/almacen/tickets/:folio/cerrar  alcance «almacen.tickets» o «almacen.solicitar»  Carla cierra el ticket que Charly ya surtió (13-nov; tickets.js)
+ *   POST /api/sistemas/v1/almacen/tickets/:folio/cerrar  alcance «almacen.tickets» o «almacen.solicitar»  Carla cierra el ticket que ENCARGADO A ya surtió (13-nov; tickets.js)
  *   GET /api/sistemas/v1/almacen/solicitudes   alcance «almacen.solicitar»  ?encargado= · el estado de esos pedidos para la tableta
  *   GET /api/sistemas/v1/produccion/cerradas   alcance «produccion.leer»  ?desde=&despuesDe= · obras que cerraron producción (Carla 3G, flujo C)
  *   GET /api/sistemas/v1/produccion/estado     alcance «produccion.leer»  ?obras=3G-AA-NNNN,… · ¿sigue cerrada? justo antes de llamar
@@ -27,7 +27,7 @@
  *       producción la Manufactura de una obra en Preparado, solo si su instalación es FALLA en el calendario (11-nov-2026;
  *       la acción de Sofía, services/reaperturaManufactura.service.js)
  *   GET /api/sistemas/v1/produccion/preparados  alcance «produccion.leer» o «produccion.reabrir»  ?q= · las obras en
- *       Preparado, buscadas por el nombre que dicta Isa (tolera acentos, romanos y una letra de error), con su falla del
+ *       Preparado, buscadas por el nombre que dicta PERSONA A (tolera acentos, romanos y una letra de error), con su falla del
  *       calendario y si se pueden reabrir con las reglas de arriba (12-nov-2026; Sofía la lee antes de proponer la orden;
  *       forma de la respuesta en preparados.js)
  *   POST /api/sistemas/v1/calidad/sugerencias  alcance «calidad.sugerir»  lo que dijo la llamada de las 16:00 a Calidad
@@ -540,7 +540,7 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
     // 23-oct: los encargados le piden a Almacén desde su tableta (Operación los reenvía) y ven si ya se surtió
     router.post(`${PREFIJO_SISTEMAS}/almacen/solicitudes`, ...escribirCon(ALCANCE_ALMACEN, (req) => registrarSolicitudAlmacen(req.body)));
     router.get(`${PREFIJO_SISTEMAS}/almacen/solicitudes`, ...leer(ALCANCE_ALMACEN, (req) => listarSolicitudesAlmacen(req)));
-    // 13-nov: Carla cierra el ticket que Charly le dijo en la junta que ya surtió (lo mismo que «Terminar» del almacén)
+    // 13-nov: Carla cierra el ticket que ENCARGADO A le dijo en la junta que ya surtió (lo mismo que «Terminar» del almacén)
     router.post(`${PREFIJO_SISTEMAS}/almacen/tickets/:folio/cerrar`, exigirAlgunAlcance([ALCANCE_TICKETS, ALCANCE_ALMACEN]), async (req, res) => {
         try {
             const { codigo, cuerpo } = await conTope(cerrarTicket(req.params.folio, req.body), 2800);
@@ -583,7 +583,7 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
         const { mandarDocumento } = await import('./documentosProduccion.js');
         return mandarDocumento(req, res);
     });
-    // 11-nov-2026 (pedido de Isa): Sofía puede ordenar que la Manufactura de una obra en Preparado regrese a producción,
+    // 11-nov-2026 (pedido de PERSONA A): Sofía puede ordenar que la Manufactura de una obra en Preparado regrese a producción,
     // con la MISMA regla del botón del tablero (solo si su última instalación es FALLA en el calendario). Cuerpo
     // { proyecto: <id de producción>, motivo?: texto }; sin motivo, el comentario de la falla. Leer el calendario tarda
     // más que el tope de 2.8 s: 20 s, como los documentos.
@@ -601,7 +601,7 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
             error(res, e?.message === 'tiempo' ? 504 : 500, 'Planta no pudo reabrir la Manufactura; intenta de nuevo.');
         }
     });
-    // 12-nov-2026 (pedido de Isa): Sofía busca aquí la obra que Isa dicta y sabe si se puede reabrir ANTES de proponer
+    // 12-nov-2026 (pedido de PERSONA A): Sofía busca aquí la obra que PERSONA A dicta y sabe si se puede reabrir ANTES de proponer
     // la orden de arriba. Solo lee. Leer el calendario tarda más que el tope de 2.8 s: 20 s, como reabrir-manufactura.
     router.get(`${PREFIJO_SISTEMAS}/produccion/preparados`, exigirAlgunAlcance([ALCANCE_PRODUCCION, ALCANCE_REABRIR]), async (req, res) => {
         try {
