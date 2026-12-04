@@ -122,7 +122,7 @@ export default function CajonArmarOrden(p) {
               <Lista etiqueta="Productos del proveedor">
                 {resultadosBusqueda.map((art) => (
                   <FilaLista key={art.id} principal={art.nombre}
-                    secundario={`Existencia ${numero(parseFloat(art.stock_actual || 0))} ${art.unidad || ''}`}
+                    secundario={`Existencia ${numero(parseFloat(art.stock_actual || 0))} ${art.unidad || ''}${art.activo === false ? ' · Desactivado: se reactiva al hacer la orden' : ''}`}
                     accion={<Boton nivel="tonal" tamano="chico" icono={Plus} alHacer={() => handleAgregarArticulo(art)} aria-label={`Agregar ${art.nombre}`}>Agregar</Boton>} />
                 ))}
               </Lista>

@@ -153,7 +153,9 @@ export default function VistaInventario({ p }) {
     const entrada = p.puedeGestionarInventario && { texto: 'Entrada', icono: PackagePlus, alHacer: () => p.handleAbrirEntrada(item), etiqueta: `Registrar entrada de ${item.nombre}` };
     const salida = p.puedeRegistrarSalida && { texto: 'Salida', icono: PackageMinus, alHacer: () => p.handleAbrirSalida(item), etiqueta: `Registrar salida de ${item.nombre}` };
     const agregar = p.puedeAgregarAlPedido && { texto: 'Agregar a la orden', icono: Plus, alHacer: () => p.handleAgregarAlPedido(item), etiqueta: `Agregar ${item.nombre} a la orden de salida` };
-    if (p.mostrarDesactivados) {
+    // El botón depende del SKU, no del filtro: el buscador también muestra desactivados
+    const apagado = item.activo === false;
+    if (apagado) {
       if (p.puedeEditarArticulos) botones.push({ texto: p.esAlmacen ? 'Pedir reactivar' : 'Reactivar', icono: RotateCcw, nivel: 'tonal', alHacer: () => p.handleReactivar(item) });
       for (const x of [entrada, salida, agregar]) if (x) menu.push({ texto: x.etiqueta, icono: x.icono, alHacer: x.alHacer });
     } else if (enCelular && herr) {
@@ -169,9 +171,9 @@ export default function VistaInventario({ p }) {
       }
     }
     menu.push({ texto: 'Ver detalle', icono: Eye, alHacer: () => p.handleVerDetalle(item) });
-    if (p.puedeGestionarTaxonomia && !p.mostrarDesactivados) menu.push({ texto: 'Cambiar ubicación o categoría', icono: MapPin, alHacer: () => p.handleVerDetalle(item) });
+    if (p.puedeGestionarTaxonomia && !apagado) menu.push({ texto: 'Cambiar ubicación o categoría', icono: MapPin, alHacer: () => p.handleVerDetalle(item) });
     if (p.puedeEditarArticulos) {
-      if (p.mostrarDesactivados) {
+      if (apagado) {
         if (p.esAdministrador) menu.push({ texto: 'Eliminar permanentemente', icono: Trash2, peligro: true, alHacer: () => p.handleEliminarPermanente(item) });
       } else {
         menu.push({ texto: p.esAlmacen ? 'Pedir que se desactive' : 'Desactivar artículo', icono: Ban, peligro: true, alHacer: () => p.handleEliminar(item) });
@@ -180,7 +182,7 @@ export default function VistaInventario({ p }) {
     return { botones, menu };
   };
   // Ancho de la columna de acciones (escritorio) según lo que el rol ve en cada renglón
-  const muestra = acciones({ id: 0, nombre: '' });
+  const muestra = acciones({ id: 0, nombre: '', activo: !p.mostrarDesactivados });
   const anchoAcciones = muestra.botones.length >= 2 ? 232 : muestra.botones.some((b) => b.texto.length > 10) ? 228
     : muestra.botones.length === 1 ? 168 : 56;
 
@@ -324,9 +326,9 @@ export default function VistaInventario({ p }) {
             puedeGestionarInventario={p.puedeGestionarInventario} puedeRegistrarSalida={p.puedeRegistrarSalida}
             r2={{
               onAgregar: p.puedeAgregarAlPedido ? p.handleAgregarAlPedido : null,
-              onDesactivar: p.puedeEditarArticulos && !p.mostrarDesactivados ? p.handleEliminar : null,
-              onReactivar: p.puedeEditarArticulos && p.mostrarDesactivados ? p.handleReactivar : null,
-              onEliminarPermanente: p.esAdministrador && p.mostrarDesactivados ? p.handleEliminarPermanente : null,
+              onDesactivar: p.puedeEditarArticulos && articuloFresco?.activo !== false ? p.handleEliminar : null,
+              onReactivar: p.puedeEditarArticulos && articuloFresco?.activo === false ? p.handleReactivar : null,
+              onEliminarPermanente: p.esAdministrador && articuloFresco?.activo === false ? p.handleEliminarPermanente : null,
               esAlmacen: p.esAlmacen,
               puedeCambiar: p.puedeGestionarTaxonomia,
               alCambiar: p.handleQuickUpdate,

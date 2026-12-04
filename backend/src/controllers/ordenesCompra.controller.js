@@ -95,6 +95,23 @@ export const ordenSinImportes = (orden) => {
  * - Las órdenes de compra NO validan stock, ya que son para traer inventario desde proveedores
  * - Se crea en estado 'pendiente_aprobacion' hasta que un administrador la apruebe
  */
+/**
+ * Un SKU desactivado que se pide en una Orden de Compra se REACTIVA solo (regla del
+ * dueño, 3-dic-2026): si se compra, es que se vuelve a usar. Antes la orden se
+ * rechazaba con «no existen o están inactivos». Va en la misma transacción que la
+ * orden: si la orden falla, el SKU se queda como estaba.
+ */
+export const reactivarArticulosDeOrden = async (articuloIds, transaction) => {
+  const ids = [...new Set((articuloIds || []).map(id => parseInt(id)).filter(Boolean))];
+  if (ids.length === 0) return [];
+  const apagados = await Articulo.findAll({ where: { id: ids, activo: false }, attributes: ['id', 'nombre'], transaction });
+  if (apagados.length === 0) return [];
+  // Activación explícita: el hook beforeUpdate la respeta aunque stock_minimo sea 0
+  await Articulo.update({ activo: true }, { where: { id: apagados.map(a => a.id) }, transaction });
+  console.log(`♻️ Orden de compra reactivó ${apagados.length} SKU(s): ${apagados.map(a => `${a.id} ${a.nombre}`).join(' | ')}`);
+  return apagados.map(a => ({ id: a.id, nombre: a.nombre }));
+};
+
 export const crearOrdenCompra = async (req, res) => {
   const transaction = await sequelize.transaction();
 
@@ -144,16 +161,19 @@ export const crearOrdenCompra = async (req, res) => {
     // Validar que los artículos existen
     const articuloIds = articulos.map(a => a.articulo_id);
     const articulosDB = await Articulo.findAll({
-      where: { id: articuloIds, activo: true }
+      where: { id: articuloIds },
+      transaction
     });
 
-    if (articulosDB.length !== articuloIds.length) {
+    if (articulosDB.length !== new Set(articuloIds.map(Number)).size) {
       await transaction.rollback();
       return res.status(400).json({
         success: false,
-        message: 'Uno o más artículos no existen o están inactivos'
+        message: 'Uno o más artículos no existen'
       });
     }
+    // Los desactivados se reactivan al pedirlos
+    await reactivarArticulosDeOrden(articuloIds, transaction);
 
     // Crear mapa de artículos por ID
     const articulosMap = {};
@@ -1276,16 +1296,19 @@ export const actualizarOrdenCompra = async (req, res) => {
       // Validar que los artículos existen
       const articuloIds = articulos.map(a => a.articulo_id);
       const articulosDB = await Articulo.findAll({
-        where: { id: articuloIds, activo: true }
+        where: { id: articuloIds },
+        transaction
       });
 
-      if (articulosDB.length !== articuloIds.length) {
+      if (articulosDB.length !== new Set(articuloIds.map(Number)).size) {
         await transaction.rollback();
         return res.status(400).json({
           success: false,
-          message: 'Uno o más artículos no existen o están inactivos'
+          message: 'Uno o más artículos no existen'
         });
       }
+      // Los desactivados se reactivan al pedirlos
+      await reactivarArticulosDeOrden(articuloIds, transaction);
 
       // Crear mapa de artículos por ID
       const articulosMap = {};
@@ -1478,7 +1501,7 @@ export const crearOrdenDesdeSolicitudes = async (req, res) => {
 
       const idsExtra = extras.map(e => parseInt(e.articulo_id));
       const articulosDB = await Articulo.findAll({
-        where: { id: idsExtra, activo: true },
+        where: { id: idsExtra },
         include: [{ model: Proveedor, as: 'proveedores', attributes: ['id'], through: { attributes: [] }, required: false }],
         transaction
       });
@@ -1491,7 +1514,7 @@ export const crearOrdenDesdeSolicitudes = async (req, res) => {
           await transaction.rollback();
           return res.status(400).json({
             success: false,
-            message: `El artículo ${extra.articulo_id} no existe o está desactivado`
+            message: `El artículo ${extra.articulo_id} no existe`
           });
         }
         const delProveedor = articulo.proveedor_id === parseInt(proveedor_id) ||
@@ -1513,6 +1536,12 @@ export const crearOrdenDesdeSolicitudes = async (req, res) => {
         articulosExtra.push({ articulo, cantidad });
       }
     }
+
+    // Los SKUs desactivados (de las solicitudes o agregados a mano) se reactivan al pedirlos
+    await reactivarArticulosDeOrden([
+      ...solicitudes.map(s => s.articulo_id),
+      ...articulosExtra.map(e => e.articulo.id)
+    ], transaction);
 
     // Generar ticket_id único para la orden
     const fecha = new Date();

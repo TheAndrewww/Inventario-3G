@@ -1438,7 +1438,8 @@ export const ModalCrearOrdenDesdeSolicitudes = ({ isOpen, solicitudes, cantidade
   // Catálogo para el buscador: se carga una vez al abrir el modal
   useEffect(() => {
     if (!isOpen || catalogo.length > 0) return;
-    articulosService.buscar({ activo: true, limit: 99999 })
+    // Incluye desactivados: al pedirlos en la orden el servidor los reactiva
+    articulosService.buscar({ limit: 99999 })
       .then(arts => setCatalogo(Array.isArray(arts) ? arts : []))
       .catch(() => toast.error('Error al cargar artículos para el buscador'));
   }, [isOpen]);
@@ -1683,7 +1684,7 @@ export const ModalCrearOrdenDesdeSolicitudes = ({ isOpen, solicitudes, cantidade
       ...articulosExtra.map(e => e.articulo.id)
     ]);
     return catalogo
-      .filter(art => art.activo !== false && !enOrden.has(art.id) && esDelProveedor(art, proveedorId))
+      .filter(art => !enOrden.has(art.id) && esDelProveedor(art, proveedorId))
       .filter(art =>
         art.nombre?.toLowerCase().includes(termino) ||
         art.codigo_ean13?.includes(termino) ||
