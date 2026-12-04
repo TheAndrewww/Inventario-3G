@@ -185,3 +185,202 @@ export const leerLlave = (llave) => {
 export const estadoAniosTaller = (env = process.env) => Object.fromEntries(
     Object.keys(VARIABLES).map((tipo) => [tipo, aniosConfigurados(tipo, env)])
 );
+
+/* ───────────── agenda de instalaciones de Operación (etapa T, 4-dic-2026) ───────────── */
+
+/*
+ * Desde el corte no habrá hoja CALENDARIO 027: la agenda de instalaciones vive en la base de Operación y el Taller la lee
+ * por la puerta entre sistemas (services/agendaOperacion.service.js). Aquí van solo sus variables y las reglas de fechas,
+ * puras. Todo nace APAGADO: con TALLER_AGENDA_OPERACION vacía, fuenteDelMes da lo mismo que el PR #28 ('hoja' o
+ * 'vacio') y nadie llama a Operación ni guarda nada nuevo.
+ *
+ *   TALLER_AGENDA_OPERACION       vacía (apagada) · `ensayo` (lee y registra, no cambia ninguna respuesta) · `1` (encendida)
+ *   TALLER_AGENDA_DESDE           AAAA-MM-DD; por omisión 2027-01-03 (el mismo corte de AGENDA_DESDE en Operación)
+ *   TALLER_AGENDA_SIN_EQUIPO      `pintura` (por omisión: una hora sin equipo sale como hoy, PINTURA en blanco) · `null`
+ *   TALLER_AGENDA_RESPALDO_MS     cuánto sirve la última lectura buena si Operación no responde (600 000 = 10 min)
+ *   TALLER_AGENDA_MESES_ADELANTE  1-6 (3): la puerta solo se llama para los meses del corte a hoy + 3 meses operativos
+ *   TALLER_AGENDA_RESUMEN         vacía (un resumen al grupo de PRODUCCIÓN al cambiar de fuente) · `0` (lo calla)
+ *   OPERACION_URL, LLAVE_HACIA_OPERACION   las de siempre (festivos y obras de Operación)
+ *
+ * No se usa TALLER_CALENDARIO_POR_ANIO: su validador no acepta texto. Lo que no se entiende se ignora y se avisa una vez,
+ * sin repetir el valor.
+ *
+ * Mes operativo = las semanas de domingo a sábado cuyo MIÉRCOLES cae en ese mes (lo mismo que Operación,
+ * diasHabiles.ts): ENERO 2027 va del domingo 3 al sábado 30 y FEBRERO empieza el domingo 31-ene.
+ */
+
+export const VARIABLES_AGENDA = {
+    modo: 'TALLER_AGENDA_OPERACION',
+    desde: 'TALLER_AGENDA_DESDE',
+    sinEquipo: 'TALLER_AGENDA_SIN_EQUIPO',
+    respaldoMs: 'TALLER_AGENDA_RESPALDO_MS',
+    mesesAdelante: 'TALLER_AGENDA_MESES_ADELANTE',
+    resumen: 'TALLER_AGENDA_RESUMEN'
+};
+
+/** El corte por omisión: el domingo 3-ene-2027, primer día del ENERO operativo (= DESDE_POR_OMISION de las obras de Operación). */
+export const AGENDA_DESDE_POR_OMISION = '2027-01-03';
+/** Nunca antes de aquí (el piso fijo de Operación, corte alterno del 27-dic): antes, todo es de la hoja 026. */
+export const AGENDA_DESDE_PISO = '2026-12-27';
+export const AGENDA_RESPALDO_MS_POR_OMISION = 10 * 60 * 1000;
+export const AGENDA_MESES_ADELANTE_POR_OMISION = 3;
+const RESPALDO_MS_TOPE = 24 * 60 * 60 * 1000;
+
+const ZONA_MEXICO = 'America/Mexico_City';
+const ES_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ENCENDIDA = new Set(['1', 'true', 'si', 'sí', 'on', 'encendida', 'encendido']);
+const APAGADA = new Set(['', '0', 'false', 'no', 'off', 'apagada', 'apagado']);
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+const textoDe = (v) => String(v ?? '').trim();
+
+/** «AAAA-MM-DD» de un día real (no 2027-02-30), o null. */
+export const fechaValida = (v) => {
+    const t = textoDe(v);
+    const m = ES_FECHA.exec(t);
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+};
+
+const isoUTC = (d) => d.toISOString().slice(0, 10);
+
+/**
+ * Lectura tolerante de «ahora»: un Date, milisegundos, una fecha en texto o una función que devuelva cualquiera de esas
+ * (como Date.now). Lo que no se entiende es el reloj de verdad. Devuelve milisegundos.
+ */
+export const instanteDe = (ahora) => {
+    const v = typeof ahora === 'function' ? ahora() : ahora;
+    if (v == null || v === '') return Date.now();
+    const ms = v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(String(v));
+    return Number.isFinite(ms) ? ms : Date.now();
+};
+
+/** El día de HOY en México («AAAA-MM-DD»; el servidor corre en UTC). Un «AAAA-MM-DD» que llega ya es el día. */
+export const hoyMexicoDe = (ahora) => {
+    const v = typeof ahora === 'function' ? ahora() : ahora;
+    if (typeof v === 'string' && fechaValida(v)) return v.trim();
+    return new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_MEXICO }).format(new Date(instanteDe(v)));
+};
+
+/** 'apagada' | 'ensayo' | 'encendida'. Lo que no se entiende queda apagado (y se avisa una vez, sin el valor). */
+export const modoAgendaOperacion = (env = process.env) => {
+    const t = textoDe(env[VARIABLES_AGENDA.modo]).toLowerCase();
+    if (t === 'ensayo') return 'ensayo';
+    if (ENCENDIDA.has(t)) return 'encendida';
+    if (!APAGADA.has(t)) avisarUnaVez('agenda:modo', `⚠️ [Agenda de Operación] ${VARIABLES_AGENDA.modo} no se entiende (vacía, «ensayo» o «1»): queda apagada.`);
+    return 'apagada';
+};
+
+/** El corte del Taller: TALLER_AGENDA_DESDE si es un día real y no es anterior al piso; si no, el 2027-01-03. */
+export const agendaDesdeTaller = (env = process.env) => {
+    const crudo = textoDe(env[VARIABLES_AGENDA.desde]);
+    if (!crudo) return AGENDA_DESDE_POR_OMISION;
+    const f = fechaValida(crudo);
+    if (f && f >= AGENDA_DESDE_PISO) return f;
+    avisarUnaVez('agenda:desde', `⚠️ [Agenda de Operación] ${VARIABLES_AGENDA.desde} no es un día AAAA-MM-DD desde el ${AGENDA_DESDE_PISO}: se usa el ${AGENDA_DESDE_POR_OMISION}.`);
+    return AGENDA_DESDE_POR_OMISION;
+};
+
+/** Una hora sin equipo: 'pintura' (como hoy, D18) o 'null'. */
+export const sinEquipoAgenda = (env = process.env) =>
+    (textoDe(env[VARIABLES_AGENDA.sinEquipo]).toLowerCase() === 'null' ? 'null' : 'pintura');
+
+/** Cuánto vale la última lectura buena si Operación no responde (0 = nada de respaldo). */
+export const respaldoAgendaMs = (env = process.env) => {
+    const t = textoDe(env[VARIABLES_AGENDA.respaldoMs]);
+    const n = Number(t);
+    return t && /^\d+$/.test(t) && n <= RESPALDO_MS_TOPE ? n : AGENDA_RESPALDO_MS_POR_OMISION;
+};
+
+/** Cuántos meses operativos adelante de hoy se le piden a la puerta (1-6; por omisión 3). */
+export const mesesAdelante = (env = process.env) => {
+    const t = textoDe(env[VARIABLES_AGENDA.mesesAdelante]);
+    const n = Number(t);
+    return /^\d$/.test(t) && n >= 1 && n <= 6 ? n : AGENDA_MESES_ADELANTE_POR_OMISION;
+};
+
+/** ¿Se manda el resumen al cambiar de fuente? Solo `0` (o no/false/off) lo calla. */
+export const resumenAgenda = (env = process.env) => !['0', 'no', 'false', 'off'].includes(textoDe(env[VARIABLES_AGENDA.resumen]).toLowerCase());
+
+/** El mes como número 1-12: acepta 1-12 (número o texto) o el nombre («ENERO», «Febrero»). null si no es mes. */
+const numeroDeMes = (mes) => {
+    const t = textoDe(mes);
+    if (/^\d{1,2}$/.test(t)) { const n = Number(t); return n >= 1 && n <= 12 ? n : null; }
+    const i = indiceMes(t);
+    return i >= 0 ? i + 1 : null;
+};
+
+/**
+ * Primer día (domingo) del mes operativo: la semana cuyo MIÉRCOLES cae en ese mes. ENERO 2027 → '2027-01-03';
+ * FEBRERO 2027 → '2027-01-31'; ABRIL 2027 → '2027-04-04' (el jueves 1-abr cae en la semana del miércoles 31-mar, de MARZO).
+ * null si el año o el mes no sirven.
+ */
+export const inicioMesOperativo = (anio, mes) => {
+    const a = Number(anio);
+    const m = numeroDeMes(mes);
+    if (!Number.isInteger(a) || a < 1900 || a > 2200 || !m) return null;
+    const diaSemana = new Date(Date.UTC(a, m - 1, 1)).getUTCDay();
+    const primerMiercoles = 1 + ((3 - diaSemana + 7) % 7);
+    return isoUTC(new Date(Date.UTC(a, m - 1, primerMiercoles - 3)));
+};
+
+/** Último día (sábado) del mes operativo: el día antes de que empiece el siguiente. */
+export const finMesOperativo = (anio, mes) => {
+    const m = numeroDeMes(mes);
+    if (!m) return null;
+    const siguiente = inicioMesOperativo(m === 12 ? Number(anio) + 1 : Number(anio), m === 12 ? 1 : m + 1);
+    return siguiente ? isoUTC(new Date(Date.parse(`${siguiente}T00:00:00Z`) - DIA_MS)) : null;
+};
+
+/** El mes operativo de un día: { anio, mes } del miércoles de su semana (domingo a sábado). */
+export const mesOperativoDe = (fecha) => {
+    const f = fechaValida(fecha);
+    if (!f) return null;
+    const d = new Date(`${f}T00:00:00Z`);
+    const miercoles = new Date(d.getTime() + (3 - d.getUTCDay()) * DIA_MS);
+    return { anio: miercoles.getUTCFullYear(), mes: miercoles.getUTCMonth() + 1 };
+};
+
+/** El primer día del mes operativo que va `n` meses adelante del de hoy (hora de México). */
+export const inicioDelMesOperativoMas = (ahora, n = 0) => {
+    const { anio, mes } = mesOperativoDe(hoyMexicoDe(ahora));
+    const total = anio * 12 + (mes - 1) + Number(n || 0);
+    return inicioMesOperativo(Math.floor(total / 12), (total % 12) + 1);
+};
+
+/**
+ * La ventana de la puerta: del corte al primer día del mes operativo de hoy + TALLER_AGENDA_MESES_ADELANTE. Un mes se
+ * le pide a Operación solo si su primer día cae en [desde, hasta]. Así, aunque las rutas públicas acepten cualquier año y
+ * mes, las llamadas posibles son pocas (4 en enero de 2027, 15 a fin de año) y no se gasta la cuota de la puerta.
+ */
+export const ventanaAgenda = (env = process.env, ahora = new Date()) => ({
+    desde: agendaDesdeTaller(env),
+    hasta: inicioDelMesOperativoMas(ahora, mesesAdelante(env))
+});
+
+/** ¿Es un mes de la agenda (desde el corte) dentro de la ventana? No mira el modo (el ensayo también lo usa). */
+export const mesEnVentanaAgenda = (anio, mes, env = process.env, ahora = new Date()) => {
+    const inicio = inicioMesOperativo(anio, mes);
+    if (!inicio) return false;
+    const { desde, hasta } = ventanaAgenda(env, ahora);
+    return inicio >= desde && inicio <= hasta;
+};
+
+/**
+ * De dónde sale un mes del calendario: 'operacion' | 'fuera' | 'hoja' | 'vacio'.
+ *   'operacion' = agenda encendida, mes desde el corte y dentro de la ventana (del mes del corte hasta
+ *                 TALLER_AGENDA_MESES_ADELANTE meses operativos adelante del mes operativo de hoy, hora de México);
+ *   'fuera'     = agenda encendida y mes desde el corte, pero fuera de la ventana: la forma vacía del PR #28, sin llamar
+ *                 a nadie;
+ *   'hoja'      = lo de siempre (hay libro CALENDARIO de ese año);
+ *   'vacio'     = sin libro de ese año y sin agenda: lo de hoy del PR #28.
+ * Con TALLER_AGENDA_OPERACION vacía o en ensayo nunca da 'operacion' ni 'fuera': todo queda idéntico al PR #28.
+ */
+export const fuenteDelMes = (anio, mes, env = process.env, ahora = new Date()) => {
+    const inicio = inicioMesOperativo(anio, mes);
+    if (inicio && modoAgendaOperacion(env) === 'encendida' && inicio >= agendaDesdeTaller(env)) {
+        return mesEnVentanaAgenda(anio, mes, env, ahora) ? 'operacion' : 'fuera';
+    }
+    return idDelAnio('calendario', anio, env) ? 'hoja' : 'vacio';
+};

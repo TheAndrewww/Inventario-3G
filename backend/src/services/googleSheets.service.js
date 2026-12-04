@@ -76,8 +76,10 @@ const getTipoProyectoFromColor = (backgroundColor) => {
 
 /**
  * Detectar equipo por color de hora (columnas B,D,F,H,J,L,N)
+ * Exportada (4-dic-2026) para que la agenda de Operación (agendaOperacion.service) saque el tipoEquipo con ESTA misma
+ * función y dé lo mismo que la hoja.
  */
-const getEquipoFromColor = (backgroundColor) => {
+export const getEquipoFromColor = (backgroundColor) => {
   if (!backgroundColor) return null;
 
   const { red = 0, green = 0, blue = 0 } = backgroundColor;
