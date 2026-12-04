@@ -78,6 +78,10 @@ test('el año de una pestaña pedida sin año: en diciembre de 2026 solo ENERO y
     assert.equal(A.anioProbableDelMes('JULIO', ene), 2027);
     assert.equal(A.anioProbableDelMes('ENERO', ene), 2027);
     assert.equal(A.anioProbableDelMes('FEBRERO', ene), 2027);
+    // Fuera de diciembre y enero ningún mes cruza de año (lo de siempre: el año actual)
+    for (const [fecha, anio] of [[new Date(2027, 1, 15, 12), 2027], [new Date(2027, 2, 15, 12), 2027], [new Date(2027, 4, 15, 12), 2027], [new Date(2027, 10, 15, 12), 2027], [new Date(2026, 5, 15, 12), 2026]]) {
+        for (const mes of A.MESES) assert.equal(A.anioProbableDelMes(mes, fecha), anio, `${mes} el ${fecha.toISOString().slice(0, 10)}`);
+    }
     // ?anio= manda sobre lo probable
     assert.equal(anioDeLaConsulta({ query: { anio: '2026' } }, 'ENERO', dic), 2026);
     assert.equal(anioDeLaConsulta({ query: {} }, 'ENERO', dic), 2027);

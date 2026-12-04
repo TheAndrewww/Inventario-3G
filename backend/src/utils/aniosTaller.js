@@ -126,9 +126,10 @@ export const MESES_ADELANTE = 2;
 export const MESES_ATRAS = 5;
 
 /**
- * El año de una pestaña de mes que se pide SIN año (las pantallas solo mandan «ENERO»). Es el año actual, salvo cerca
- * del cambio de año: en diciembre, ENERO y FEBRERO son del año que viene; en enero, DICIEMBRE (y hasta AGOSTO) son del
- * año pasado. Con fecha del servidor, igual que el mes que piden las pantallas (`new Date().getMonth()`).
+ * El año de una pestaña de mes que se pide SIN año (las pantallas solo mandan «ENERO»). Es el año actual (lo de siempre),
+ * salvo en los dos meses del cambio de año: en DICIEMBRE, ENERO y FEBRERO son del año que viene; en ENERO, AGOSTO a
+ * DICIEMBRE son del año pasado. Ningún otro mes cruza de año (en mayo, DICIEMBRE es el de este año, como hoy). Con fecha
+ * del servidor, igual que el mes que piden las pantallas (`new Date().getMonth()`).
  * En diciembre de 2026 solo cambia el año de ENERO y FEBRERO (que antes leían los de 2026); los demás meses quedan igual.
  */
 export const anioProbableDelMes = (mes, ahora = new Date()) => {
@@ -136,8 +137,8 @@ export const anioProbableDelMes = (mes, ahora = new Date()) => {
     const hoy = ahora.getMonth();
     const i = indiceMes(mes);
     if (i < 0) return anio;
-    if (i < hoy && (i - hoy + 12) % 12 <= MESES_ADELANTE) return anio + 1;
-    if (i > hoy && (hoy - i + 12) % 12 <= MESES_ATRAS) return anio - 1;
+    if (hoy === 11 && i < MESES_ADELANTE) return anio + 1;
+    if (hoy === 0 && i >= 12 - MESES_ATRAS) return anio - 1;
     return anio;
 };
 
