@@ -32,11 +32,12 @@ import {
     setCache,
     limpiarCache
 } from './driveCarpetas.service.js';
+import { idDelAnio, todosLosIds, avisarSinConfigurar, ANIO_BASE } from '../utils/aniosTaller.js';
 
 // ID de la carpeta raíz de VENTAS en Drive (Mi unidad / 2026 / VENTAS).
 // Se puede sobrescribir con la variable de entorno VENTAS_FOLDER_ID.
-export const VENTAS_FOLDER_ID =
-    process.env.VENTAS_FOLDER_ID || '11VDj3kRwcNufgamLMmV8zBlzmZsaBdDm';
+// Frente 03 (3-dic-2026): las de los demás años, en TALLER_VENTAS_POR_ANIO (utils/aniosTaller.js).
+export const VENTAS_FOLDER_ID = idDelAnio('ventas', ANIO_BASE);
 
 // Hasta cuántos niveles bajar desde la raíz buscando la carpeta del proyecto.
 // Cubre raíz → mes → proyecto, o raíz → asesor → mes → proyecto.
@@ -146,15 +147,29 @@ const generarVariantes = (nombreProyecto) => {
  * @param {string|null} mesHint - Mes del calendario (ej. "AGOSTO")
  * @returns {Promise<Object|null>} - { id, name, ruta } o null
  */
-export const buscarCarpetaVentas = async (nombreProyecto, mesHint = null) => {
-    if (!VENTAS_FOLDER_ID) {
+export const buscarCarpetaVentas = async (nombreProyecto, mesHint = null, { anio = null } = {}) => {
+    // Sin año, la raíz de siempre (2026). Con año (el del mes del calendario), primero la VENTAS de ese año y luego la del
+    // año anterior: una obra que se instala en enero de 2027 casi siempre se vendió en 2026. Un año sin configurar se salta
+    // (nunca se busca en otro año que no sea esos dos).
+    if (!anio) return buscarEnRaizVentas(nombreProyecto, mesHint, VENTAS_FOLDER_ID);
+    if (!idDelAnio('ventas', anio)) avisarSinConfigurar('ventas', Number(anio));
+    const raices = [Number(anio), Number(anio) - 1].map((a) => idDelAnio('ventas', a)).filter(Boolean);
+    for (const raiz of [...new Set(raices)]) {
+        const carpeta = await buscarEnRaizVentas(nombreProyecto, mesHint, raiz);
+        if (carpeta) return carpeta;
+    }
+    return null;
+};
+
+const buscarEnRaizVentas = async (nombreProyecto, mesHint, raizVentas) => {
+    if (!raizVentas) {
         throw new Error(
             'La carpeta de VENTAS no está configurada. Define VENTAS_FOLDER_ID ' +
             'en las variables de entorno del backend con el ID de la carpeta raíz de Drive.'
         );
     }
 
-    const claveCache = `carpeta:${normalizar(nombreProyecto)}:${mesHint || ''}`;
+    const claveCache = `carpeta:${normalizar(nombreProyecto)}:${mesHint || ''}${raizVentas === VENTAS_FOLDER_ID ? '' : `:${raizVentas}`}`;
     const enCache = getCache(claveCache);
     if (enCache !== undefined) return enCache;
 
@@ -164,7 +179,7 @@ export const buscarCarpetaVentas = async (nombreProyecto, mesHint = null) => {
 
     console.log(`🔍 [VENTAS] Buscando carpeta de "${nombreProyecto}"${mesHint ? ` [mes: ${mesHint}]` : ''}`);
 
-    const carpetasRaiz = await listarHijos(drive, VENTAS_FOLDER_ID, true);
+    const carpetasRaiz = await listarHijos(drive, raizVentas, true);
 
     const buscarEn = (carpetas) => {
         // Pasada 1: match exacto
@@ -298,7 +313,8 @@ export const obtenerArchivoVentas = async (archivoId) => {
     return obtenerArchivo({
         drive,
         archivoId,
-        raizId: VENTAS_FOLDER_ID,
+        // Cualquier VENTAS configurada (2026 y las de otros años). Con solo 2026, la de siempre.
+        raizId: todosLosIds('ventas'),
         esExcluido,
         maxSaltos: MAX_PROFUNDIDAD + MAX_PROFUNDIDAD_ARCHIVOS + 1,
         etiqueta: 'VENTAS'

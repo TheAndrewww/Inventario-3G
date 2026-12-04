@@ -190,25 +190,35 @@ const trozosDistintivos = (nombreCita) => normalizarNombre(nombreCita)
  * que el 1-oct, leyendo solo OCTUBRE y NOVIEMBRE, la cita del 2-oct de JOSE LUIS GUERECA no
  * existía. Cada cita ya trae su fecha real resuelta por leerCalendarioMes.
  */
+/**
+ * Mes y año de la pestaña que está `delta` meses después del mes de `hoy` (AAAA-MM-DD). Frente 03: el mes que sigue a
+ * DICIEMBRE es ENERO del año que viene (antes se leía ENERO del mismo libro: el de un año antes) y el anterior a ENERO
+ * es DICIEMBRE del año pasado. Pura.
+ */
+export const pestanaRelativa = (hoy, delta) => {
+    const total = Number(hoy.slice(0, 4)) * 12 + (Number(hoy.slice(5, 7)) - 1) + delta;
+    return { mes: MESES[((total % 12) + 12) % 12], anio: Math.floor(total / 12) };
+};
+
 export const leerCitasCercanas = async (hoy = hoyMexico()) => {
     const mesIdx = Number(hoy.slice(5, 7)) - 1;
     const citas = [];
-    for (const mes of [MESES[mesIdx], MESES[(mesIdx + 1) % 12]]) {
-        const r = await conReintento(() => leerCalendarioMes(mes), mes);
+    for (const { mes, anio } of [pestanaRelativa(hoy, 0), pestanaRelativa(hoy, 1)]) {
+        const r = await conReintento(() => leerCalendarioMes(mes, anio), mes);
         citas.push(...(r?.data?.proyectos || []));
     }
     // Del mes anterior solo la cola que ya es de este mes: sus citas viejas cambiarían la
     // fecha de proyectos que se quedaron abiertos y dispararían avisos de "cambió".
-    const anterior = MESES[(mesIdx + 11) % 12];
-    const r = await conReintento(() => leerCalendarioMes(anterior), anterior);
+    const { mes: anterior, anio: anioAnterior } = pestanaRelativa(hoy, -1);
+    const r = await conReintento(() => leerCalendarioMes(anterior, anioAnterior), anterior);
     citas.push(...(r?.data?.proyectos || []).filter(c => c.mesIndex === mesIdx));
     return citas;
 };
 
 /** El mes anterior COMPLETO, solo para saber si un MTO ya se retiró (no para fechas de instalación). */
 export const leerCitasMesAnterior = async (hoy = hoyMexico()) => {
-    const anterior = MESES[(Number(hoy.slice(5, 7)) + 10) % 12];
-    const r = await conReintento(() => leerCalendarioMes(anterior), anterior);
+    const { mes: anterior, anio } = pestanaRelativa(hoy, -1);
+    const r = await conReintento(() => leerCalendarioMes(anterior, anio), anterior);
     return r?.data?.proyectos || [];
 };
 

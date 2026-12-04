@@ -8,12 +8,20 @@ import {
     obraIdsDeMes
 } from './obraId.service.js';
 import { calidadDetieneCierre, proyectoCerradoPorElAval } from './calidad.service.js';
+import { idDelAnio, avisarSinConfigurar, llaveDeRenglon, prefijoDePestana } from '../utils/aniosTaller.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Configuración del Google Sheet de Producción
-const SPREADSHEET_ID = '1-F2qIlbPdUUxu8Fb0ok1Y15eQk2R1yRYN70l8vBxugk';
+// El libro ÍNDICE de cada año (frente 03, 3-dic-2026): TALLER_INDICE_POR_ANIO; 2026 es el de siempre. En 2027 no habrá
+// ÍNDICE (las obras llegan de los pedidos de Operación, obrasOperacion.service.js): un año sin configurar no lee el libro de
+// otro año, se enseña vacío y se avisa. Las obras de 2026 conservan su llave «MES_fila»; las de otro año, «AAAA-MES_fila».
+const libroDelAnio = (anio) => idDelAnio('indice', anio);
+const anioDeHoy = () => new Date().getFullYear();
+
+// Solo para pruebas: un cliente de Sheets de mentira (sin red ni llaves).
+let sheetsDePrueba = null;
+export const _ponerSheetsParaPrueba = (cliente) => { sheetsDePrueba = cliente; };
 
 // Meses en español
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
@@ -23,6 +31,7 @@ const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
  * Autenticar con Google Sheets API usando Service Account
  */
 const authenticate = async () => {
+    if (sheetsDePrueba) return sheetsDePrueba;
     try {
         let authConfig;
 
@@ -130,14 +139,17 @@ const parsearFecha = (fechaStr) => {
  * @param {string} mes - Nombre del mes (ENERO, FEBRERO, etc.)
  */
 export const leerProyectosProduccion = async (mes = null, opciones = {}) => {
+    // Si no se especifica mes, usar el actual (y su año)
+    const ahora = new Date();
+    if (!mes) mes = MESES[ahora.getMonth()];
+    const anio = Number(opciones.anio) || ahora.getFullYear();
+    const spreadsheetId = libroDelAnio(anio);
+    if (!spreadsheetId) {
+        avisarSinConfigurar('indice', anio, 'Las obras de ese año llegan de los pedidos de Operación (TALLER_OBRAS_DESDE_OPERACION).');
+        return { success: true, data: [], mes, total: 0, anio, sinLibro: true };
+    }
     try {
         const sheets = await authenticate();
-
-        // Si no se especifica mes, usar el actual
-        if (!mes) {
-            const ahora = new Date();
-            mes = MESES[ahora.getMonth()];
-        }
 
         console.log(`📊 Leyendo proyectos de producción del mes: ${mes}`);
 
@@ -154,7 +166,7 @@ export const leerProyectosProduccion = async (mes = null, opciones = {}) => {
         // vacío) y «ID 3G» se busca por su nombre; B a K se arman tal cual los manda Sheets con B6:K200. Apagada, la
         // lectura de siempre.
         const conId = opciones.conId ?? empatePorObra();
-        const lectura = await leerPestana(sheets, mes, conId);
+        const lectura = await leerPestana(sheets, mes, conId, spreadsheetId);
         const rows = lectura.rows;
 
         if (rows.length === 0) {
@@ -168,7 +180,7 @@ export const leerProyectosProduccion = async (mes = null, opciones = {}) => {
             };
         }
 
-        const proyectos = interpretarRenglones(rows, mes, conId ? lectura.ids : null);
+        const proyectos = interpretarRenglones(rows, mes, conId ? lectura.ids : null, anio);
 
         console.log(`✅ Proyectos encontrados: ${proyectos.length}`);
 
@@ -196,16 +208,16 @@ export const leerProyectosProduccion = async (mes = null, opciones = {}) => {
  * la última columna con datos (incluye la última con encabezado), la columna «ID 3G» por su encabezado y los renglones
  * B..K recortados igual que los manda Sheets con `B6:K200`.
  */
-const leerPestana = async (sheets, mes, conId) => {
+const leerPestana = async (sheets, mes, conId, spreadsheetId) => {
     if (!conId) {
         const response = await sheets.spreadsheets.values.get({
-            spreadsheetId: SPREADSHEET_ID,
+            spreadsheetId,
             range: `${mes}!B6:K200`, // Leer un rango amplio
         });
         return { rows: response.data.values || [] };
     }
     const response = await sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_ID,
+        spreadsheetId,
         range: `${mes}!A1:ZZ200`,
     });
     const valores = response.data.values || [];
@@ -238,7 +250,7 @@ const avisarColumnaId3G = (mes, col, repetidos) => {
  * Renglones (B..K, desde el renglón 6) → proyectos. Es la interpretación de siempre; con `ids` (EMPATE_POR_OBRA) cada
  * proyecto suma `obraId` (el ID 3G de su renglón o null).
  */
-const interpretarRenglones = (rows, mes, ids) => {
+const interpretarRenglones = (rows, mes, ids, anio = anioDeHoy()) => {
         const proyectos = [];
 
         for (let i = 0; i < rows.length; i++) {
@@ -283,7 +295,7 @@ const interpretarRenglones = (rows, mes, ids) => {
                 esExtensivo,
                 esPremium,
                 filaOriginal: i + 6, // Para referencia (fila real en el sheet)
-                spreadsheetRowId: `${mes}_${i + 6}` // ID único para sincronización
+                spreadsheetRowId: llaveDeRenglon(mes, i + 6, anio) // ID único para sincronización («MES_fila» en 2026)
             };
 
             // C1 · PLA-19: el ID 3G es un dato más; la llave sigue siendo «MES_fila» (A3)
@@ -325,12 +337,15 @@ export const recuperarPorSubetapas = async (existente, etapaFinalCambios, nombre
  * Sincronizar proyectos de un solo mes con la base de datos.
  * Función interna, no exportada.
  * @param {string} mes - Nombre del mes (ENERO, FEBRERO, etc.)
+ * @param {number} anio - Año del libro (frente 03)
  * @returns {{ creados: number, actualizados: number, total: number }}
  */
-const sincronizarMes = async (mes) => {
+const sincronizarMes = async (mes, anio = anioDeHoy()) => {
     // C1 · PLA-19 (EMPATE_POR_OBRA): el ID 3G de cada renglón se guarda en el proyecto (dato; nunca pisa uno distinto)
     const conId = empatePorObra();
-    const resultado = await leerProyectosProduccion(mes, { conId });
+    const resultado = await leerProyectosProduccion(mes, { conId, anio });
+    // Las llaves de la pestaña empiezan así: «MES» en 2026 (la de siempre) y «AAAA-MES» en otro año
+    const prefijo = prefijoDePestana(mes, anio);
 
     if (!resultado.success || resultado.data.length === 0) {
         return { creados: 0, actualizados: 0, total: 0 };
@@ -339,7 +354,7 @@ const sincronizarMes = async (mes) => {
     let creados = 0;
     let actualizados = 0;
     const id3g = { guardados: 0, conflictos: 0 };
-    const yaGuardados = conId ? await obraIdsDeMes(mes).catch(() => new Map()) : new Map();
+    const yaGuardados = conId ? await obraIdsDeMes(prefijo).catch(() => new Map()) : new Map();
     const guardarId = async (proyectoId, p) => {
         if (!conId || !p.obraId || yaGuardados.get(p.spreadsheetRowId) === p.obraId) return;
         try {
@@ -456,7 +471,7 @@ const sincronizarMes = async (mes) => {
     const huerfanos = await ProduccionProyecto.findAll({
         where: {
             activo: true,
-            spreadsheet_row_id: { [Op.like]: `${mes}\\_%`, [Op.notIn]: rowIdsEnSheet }
+            spreadsheet_row_id: { [Op.like]: `${prefijo}\\_%`, [Op.notIn]: rowIdsEnSheet }
         }
     });
 
@@ -471,18 +486,37 @@ const sincronizarMes = async (mes) => {
 };
 
 /**
- * Sincronizar proyectos del spreadsheet con la base de datos.
- * - Si se pasa un mes específico, sincroniza solo esa pestaña.
- * - Si no se pasa mes, sincroniza todas las pestañas desde ENERO hasta el mes actual,
- *   de modo que los proyectos rezagados de meses anteriores también se actualizan.
- * @param {string} mes - Mes específico a sincronizar (opcional)
+ * Qué pestañas recorre la sincronización sin mes (frente 03). Pura salvo el aviso.
+ *   - Del año actual, de ENERO al mes actual (lo de siempre), si su ÍNDICE está configurado; si no, nada y un aviso: en
+ *     2027 no hay ÍNDICE y sus obras llegan de Operación.
+ *   - Del año pasado, sus 12 pestañas si su ÍNDICE está configurado: en enero de 2027 las obras de diciembre de 2026
+ *     siguen vivas (es lo mismo que ya recorre diciembre). En 2026 no hay 2025 configurado: todo queda igual.
+ * Cada par lleva su etiqueta: el mes solo si es del año actual (como siempre) y «MES AAAA» si es de otro año.
  */
-export const sincronizarConDB = async (mes = null) => {
+export const paresDeLaSincronizacion = (ahora = new Date()) => {
+    const anio = ahora.getFullYear();
+    const pares = [];
+    if (libroDelAnio(anio - 1)) for (const m of MESES) pares.push({ anio: anio - 1, mes: m, etiqueta: `${m} ${anio - 1}` });
+    if (libroDelAnio(anio)) for (const m of MESES.slice(0, ahora.getMonth() + 1)) pares.push({ anio, mes: m, etiqueta: m });
+    else avisarSinConfigurar('indice', anio, 'Las obras de ese año llegan de los pedidos de Operación (TALLER_OBRAS_DESDE_OPERACION).');
+    return pares;
+};
+
+/**
+ * Sincronizar proyectos del spreadsheet con la base de datos.
+ * - Si se pasa un mes específico, sincroniza solo esa pestaña (del año actual, o del que diga `anio`).
+ * - Si no se pasa mes, sincroniza todas las pestañas desde ENERO hasta el mes actual,
+ *   de modo que los proyectos rezagados de meses anteriores también se actualizan (y, desde el frente 03, las del año
+ *   pasado si su ÍNDICE está configurado: ver paresDeLaSincronizacion).
+ * @param {string} mes - Mes específico a sincronizar (opcional)
+ * @param {{ anio?: number, ahora?: Date }} [opciones]
+ */
+export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Date() } = {}) => {
     try {
         // Mes específico solicitado → una sola pestaña
         if (mes) {
             console.log(`🔄 Sincronizando mes específico: ${mes}...`);
-            const resultado = await sincronizarMes(mes);
+            const resultado = await sincronizarMes(mes, Number(anio) || ahora.getFullYear());
             console.log(`✅ Sincronización completada (${mes}): ${resultado.creados} creados, ${resultado.actualizados} actualizados, ${resultado.desactivados} desactivados`);
 
             return {
@@ -496,12 +530,10 @@ export const sincronizarConDB = async (mes = null) => {
             };
         }
 
-        // Sin mes → iterar desde enero hasta el mes actual
-        const ahora = new Date();
-        const mesActualIndex = ahora.getMonth(); // 0 = enero
-        const mesesCandidatos = MESES.slice(0, mesActualIndex + 1);
+        // Sin mes → iterar desde enero hasta el mes actual (y el año pasado, si tiene ÍNDICE configurado)
+        const pares = paresDeLaSincronizacion(ahora);
 
-        console.log(`🔄 Sincronizando meses: ${mesesCandidatos.join(', ')}...`);
+        console.log(`🔄 Sincronizando meses: ${pares.map((p) => p.etiqueta).join(', ')}...`);
 
         let totalCreados = 0;
         let totalActualizados = 0;
@@ -509,18 +541,18 @@ export const sincronizarConDB = async (mes = null) => {
         let totalProyectos = 0;
         const mesesSincronizados = [];
 
-        for (const m of mesesCandidatos) {
+        for (const { anio: a, mes: m, etiqueta } of pares) {
             try {
-                const resultado = await sincronizarMes(m);
+                const resultado = await sincronizarMes(m, a);
                 totalCreados += resultado.creados;
                 totalActualizados += resultado.actualizados;
                 totalDesactivados += resultado.desactivados;
                 totalProyectos += resultado.total;
-                mesesSincronizados.push(m);
+                mesesSincronizados.push(etiqueta);
             } catch (error) {
                 // Pestaña inexistente en el spreadsheet → se omite sin cortar el bucle
                 if (error.message?.includes('no existe')) {
-                    console.log(`⚠️ Pestaña "${m}" no encontrada en el spreadsheet, se omitió`);
+                    console.log(`⚠️ Pestaña "${etiqueta}" no encontrada en el spreadsheet, se omitió`);
                     continue;
                 }
                 throw error;
@@ -549,18 +581,20 @@ export const sincronizarConDB = async (mes = null) => {
  * C1 · PLA-19 — Para el ensayo del ID 3G (solo lectura): una pestaña leída como hoy (B6:K200) y como la leería la
  * sincronización con EMPATE_POR_OBRA, y si lo de B a K salió igual. No guarda nada.
  */
-export const leerMesParaEnsayoId3g = async (mes) => {
+export const leerMesParaEnsayoId3g = async (mes, anio = anioDeHoy()) => {
+    const spreadsheetId = libroDelAnio(anio);
+    if (!spreadsheetId) throw new Error(`La pestaña "${mes}" no existe: el ÍNDICE de ${anio} no está configurado`);
     const sheets = await authenticate();
     let hoy, ancha;
     try {
-        hoy = await leerPestana(sheets, mes, false);
-        ancha = await leerPestana(sheets, mes, true);
+        hoy = await leerPestana(sheets, mes, false, spreadsheetId);
+        ancha = await leerPestana(sheets, mes, true, spreadsheetId);
     } catch (error) {
         if (error.message?.includes('Unable to parse range')) throw new Error(`La pestaña "${mes}" no existe en el Google Sheet de producción`);
         throw error;
     }
-    const deHoy = interpretarRenglones(hoy.rows, mes, null);
-    const conId = interpretarRenglones(ancha.rows, mes, ancha.ids);
+    const deHoy = interpretarRenglones(hoy.rows, mes, null, anio);
+    const conId = interpretarRenglones(ancha.rows, mes, ancha.ids, anio);
     const sinId = conId.map(({ obraId, ...resto }) => resto);
     const diferenciasBK = [];
     const n = Math.max(deHoy.length, sinId.length);
@@ -584,12 +618,17 @@ export const mesesDeLaSincronizacion = () => MESES.slice(0, new Date().getMonth(
 /**
  * Obtener lista de meses disponibles en el spreadsheet
  */
-export const obtenerMesesDisponibles = async () => {
+export const obtenerMesesDisponibles = async (anio = anioDeHoy()) => {
+    const spreadsheetId = libroDelAnio(anio);
+    if (!spreadsheetId) {
+        avisarSinConfigurar('indice', anio);
+        return { success: true, data: [], todasLasHojas: [], sinLibro: true };
+    }
     try {
         const sheets = await authenticate();
 
         const response = await sheets.spreadsheets.get({
-            spreadsheetId: SPREADSHEET_ID,
+            spreadsheetId,
         });
 
         const hojas = response.data.sheets.map(sheet => sheet.properties.title);

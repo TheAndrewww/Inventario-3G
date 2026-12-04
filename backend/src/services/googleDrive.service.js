@@ -3,12 +3,28 @@ import { Readable } from 'stream';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { idDelAnio, avisarSinConfigurar, leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// ID de la carpeta raíz PRODUCCION en Google Drive
-export const PRODUCCION_FOLDER_ID = '1CsvTpQCIYpgnYn9dJoj9HqGYO-nInsok';
+// ID de la carpeta raíz PRODUCCION 2026 en Google Drive. Frente 03 (3-dic-2026): la de cada año sale de
+// TALLER_PRODUCCION_POR_ANIO (utils/aniosTaller.js); 2026 es la de siempre.
+export const PRODUCCION_FOLDER_ID = idDelAnio('produccion', ANIO_BASE);
+
+/**
+ * Año y mes de una obra por su llave (frente 03): «MES_fila» es de 2026 (la de siempre), «AAAA-MES_fila» del año que
+ * dice. Para una llave que no se entiende, lo de antes: lo que va antes del primer «_» como mes, en 2026. Pura.
+ */
+export const anioYMesDeLaObra = (proyecto) => {
+    const llave = leerLlave(proyecto?.spreadsheet_row_id);
+    if (llave?.origen === 'indice') return { anio: llave.anio, mes: llave.mes };
+    return { anio: ANIO_BASE, mes: proyecto?.spreadsheet_row_id?.split('_')[0] || null };
+};
+
+// Solo para pruebas: un cliente de Drive de mentira (sin red ni llaves).
+let driveDePrueba = null;
+export const _ponerDriveParaPrueba = (cliente) => { driveDePrueba = cliente; };
 
 // Token OAuth para ESCRITURA (subir tickets).
 // Ver más abajo (authenticateEscritura) por qué la cuenta de servicio no sirve.
@@ -18,6 +34,7 @@ const OAUTH_TOKEN_PATH = path.join(__dirname, '../../google-oauth-token.json');
  * Autenticar con Google Drive API usando Service Account
  */
 export const authenticate = async () => {
+    if (driveDePrueba) return driveDePrueba;
     try {
         let authConfig;
 
@@ -151,14 +168,21 @@ const listarSubcarpetas = async (parentId) => {
  *
  * @param {string} nombreProyecto - Nombre del proyecto a buscar
  * @param {string|null} mesHint - Mes del Sheet (opcional, e.g. "MARZO")
+ * @param {{ anio?: number }} [opciones] - Año de la obra (frente 03): se busca SOLO en la PRODUCCION de ese año. Sin
+ *   decirlo, 2026 (la de siempre). Un año sin configurar no busca en otro: null y un aviso.
  * @returns {Promise<Object|null>} - Carpeta encontrada o null
  */
-export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null) => {
+export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { anio = ANIO_BASE } = {}) => {
     try {
+        const raiz = idDelAnio('produccion', anio);
+        if (!raiz) {
+            avisarSinConfigurar('produccion', anio);
+            return null;
+        }
         const drive = await authenticate();
 
         // Primero obtener las carpetas de meses
-        const carpetasMeses = await listarSubcarpetas(PRODUCCION_FOLDER_ID);
+        const carpetasMeses = await listarSubcarpetas(raiz);
 
         // Generar variantes del nombre para búsqueda más flexible
         const normalizarNombre = (nombre) =>
@@ -525,8 +549,9 @@ export const sincronizarProyecto = async (proyecto) => {
         // Usamos el mes del spreadsheet_row_id como hint para restringir la
         // búsqueda al mes correspondiente del Drive y evitar ambigüedad cuando
         // hay clientes con el mismo nombre en distintos meses del año.
-        const mesHint = proyecto.spreadsheet_row_id?.split('_')[0] || null;
-        let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint);
+        // Frente 03: el año sale de la llave («MES_fila» = 2026, como siempre; «AAAA-MES_fila» = ese año).
+        const { anio: anioObra, mes: mesHint } = anioYMesDeLaObra(proyecto);
+        let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint, { anio: anioObra });
 
         // Si ya tenía su carpeta y sigue viva, se queda con ella aunque el nombre ya no cuadre: el renglón es el
         // mismo (spreadsheet_row_id) y solo cambió cómo se escribe. Antes se borraban sus archivos y salía de las
