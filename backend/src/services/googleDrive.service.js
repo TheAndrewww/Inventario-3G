@@ -24,9 +24,9 @@ export const anioYMesDeLaObra = (proyecto) => {
 
 /**
  * Frente 03 · TALLER_CARPETA_ESTABLE (apagada por omisión = como hoy). Encendida, una obra que ya tiene su carpeta guardada
- * y viva se queda con ella aunque cambie su nombre (Operación renombra, no recrea): solo la cambia por otra que se llame
- * EXACTAMENTE como la obra. Y los tickets de salida van a la carpeta de su obra por su llave, no por el nombre exacto
- * (ticketDrive.service).
+ * y viva se queda con ella aunque cambie su nombre (Operación renombra, no recrea), mientras la carpeta se siga pareciendo
+ * a la obra («MES_fila» es el renglón y un renglón movido cambia de cliente: carpetaQueSeQueda); solo la cambia por otra
+ * que se llame EXACTAMENTE como la obra. Y los tickets de salida van a la carpeta de su obra por su llave (ticketDrive.service).
  */
 export const BANDERA_CARPETA_ESTABLE = 'TALLER_CARPETA_ESTABLE';
 export const carpetaEstable = (env = process.env) =>
@@ -615,14 +615,36 @@ const sincronizarObraDeOperacion = async (proyecto) => {
     return guardarArchivosDeLaCarpeta(proyecto, { id: data.id, name: data.name, mes: null });
 };
 
+/** Las palabras de 4 letras o más de un nombre, sin acentos (la misma regla que «seParece» en sincronizarProyecto). */
+const palabrasDelNombre = (x) => new Set(String(x ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
+    .split(/[^A-Z0-9Ñ]+/).filter(w => w.length >= 4));
+
+/**
+ * Frente 03 · ¿La carpeta guardada sigue siendo de la obra? Pura.
+ * La llave «MES_fila» es el número de renglón del ÍNDICE: si alguien mete o borra un renglón, la sincronización le pone a
+ * la obra el nombre del cliente que ahora ocupa ese renglón, y su carpeta guardada es la del cliente anterior. Por eso la
+ * llave sola no basta: la guardada se queda solo si comparte con el nombre de la obra alguna palabra (4 letras o más) y,
+ * si la búsqueda encontró otra carpeta parecida, alguna de esas palabras NO está en la encontrada (una palabra de producto
+ * como TOLDO, que también trae la encontrada, no cuenta). Sin carpeta encontrada es la misma regla que «seParece».
+ */
+export const guardadaSigueSiendoDeLaObra = (nombreObra, nombreGuardada, encontrada = null) => {
+    const deLaObra = palabrasDelNombre(nombreObra);
+    const comunes = [...palabrasDelNombre(nombreGuardada)].filter(w => deLaObra.has(w));
+    if (!encontrada) return comunes.length > 0;
+    const deLaEncontrada = palabrasDelNombre(encontrada.name);
+    return comunes.some(w => !deLaEncontrada.has(w));
+};
+
 /**
  * Frente 03 · TALLER_CARPETA_ESTABLE. Con qué carpeta se queda una obra que ya tenía una guardada (`drive_folder_id`):
  *  - la que encontró la búsqueda por nombre si es la misma, o si se llama EXACTAMENTE como la obra (corrige un mal match
  *    viejo por parecido);
- *  - si no (no encontró nada o solo una parecida), la guardada mientras siga viva, aunque ya no se parezca al nombre:
- *    cambiar el nombre ya no saca la obra de las TV;
- *  - si la guardada ya no existe o está en la papelera, lo que haya encontrado la búsqueda (o nada, como hoy);
+ *  - si no (no encontró nada o solo una parecida), la guardada mientras siga viva Y siga pareciéndose a la obra más que
+ *    la encontrada (guardadaSigueSiendoDeLaObra): un cambio de nombre que conserva al cliente ya no saca la obra de las TV,
+ *    y un renglón que se movió no le deja a la obra la carpeta de otro cliente;
+ *  - si la guardada ya no existe, está en la papelera o ya no se parece, lo que haya encontrado la búsqueda (o nada, como hoy);
  *  - si Drive falla al revisar la guardada, no se toca nada en esta vuelta ({ noTocar }).
+ * Las obras de Operación («OPE_») no pasan por aquí: su carpeta es la que Operación les liga (sincronizarObraDeOperacion).
  */
 export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) => {
     if (encontrada && (encontrada.id === proyecto.drive_folder_id || encontrada.tipo !== 'substring')) return { carpeta: encontrada };
@@ -634,10 +656,11 @@ export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) =>
         console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta guardada (${e.message}); se deja como estaba`);
         return { noTocar: true, mensaje: `No se pudo revisar su carpeta (${e.message})` };
     }
-    if (data && !data.trashed) {
+    if (data && !data.trashed && guardadaSigueSiendoDeLaObra(proyecto.nombre, data.name, encontrada)) {
         if (data.name !== proyecto.nombre) console.log(`📌 "${proyecto.nombre}": se queda con su carpeta "${data.name}" (TALLER_CARPETA_ESTABLE)`);
         return { carpeta: { id: data.id, name: data.name, mes: mesHint } };
     }
+    if (data && !data.trashed) console.log(`↪️ "${proyecto.nombre}": su carpeta guardada "${data.name}" ya no se parece a la obra (¿renglón movido?); no se conserva`);
     return { carpeta: encontrada || null };
 };
 

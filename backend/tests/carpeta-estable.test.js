@@ -78,10 +78,24 @@ test('apagada (como hoy): la obra renombrada sin palabras en común pierde su ca
     assert.deepEqual(b, { nombre: 'TALLER_CARPETA_ESTABLE', encendida: false });
 });
 
-test('encendida: la obra renombrada se queda con su carpeta guardada mientras siga viva', async () => {
+test('encendida: la obra renombrada que conserva al cliente se queda con su carpeta aunque la búsqueda encuentre otra parecida', async () => {
+    // La obra se renombró con la regla de nombres; su carpeta sigue con el nombre viejo. La búsqueda por el nombre nuevo
+    // solo encuentra «LEON - TOLDO» (otra obra, contenida en el nombre): apagada se la queda; encendida conserva la suya.
+    const renombrada = { nombre: 'OBRA DE PRUEBA | ANA / LEON - TOLDO' };
+    const conLaOtra = () => driveDeMentira({
+        meta: { 'carpeta-guardada': { id: 'carpeta-guardada', name: 'OBRA DE PRUEBA / TOLDO', trashed: false } },
+        carpetasDelMes: [{ id: 'carpeta-guardada', name: 'OBRA DE PRUEBA / TOLDO' }, { id: 'carpeta-otra', name: 'LEON - TOLDO' }],
+        archivos: pdfDeLaGuardada
+    });
+
+    drive._ponerDriveParaPrueba(conLaOtra());
+    const apagada = obra(renombrada);
+    await drive.sincronizarProyecto(apagada);
+    assert.equal(apagada.drive_folder_id, 'carpeta-otra', 'apagada: como hoy, se va a la parecida');
+
     process.env.TALLER_CARPETA_ESTABLE = '1';
-    drive._ponerDriveParaPrueba(driveDeMentira({ meta: guardadaViva, archivos: pdfDeLaGuardada }));
-    const o = obra();
+    drive._ponerDriveParaPrueba(conLaOtra());
+    const o = obra(renombrada);
     const r = await drive.sincronizarProyecto(o);
     assert.equal(r.success, true);
     assert.equal(o.drive_folder_id, 'carpeta-guardada');
@@ -89,19 +103,49 @@ test('encendida: la obra renombrada se queda con su carpeta guardada mientras si
     assert.deepEqual(r.nuevos.manufactura, [], 'no avisa otra vez lo que ya tenía');
 });
 
-test('encendida: una carpeta que se llama EXACTAMENTE como la obra corrige un mal match viejo; una parecida no', async () => {
+test('encendida: una carpeta que se llama EXACTAMENTE como la obra corrige un mal match viejo', async () => {
     process.env.TALLER_CARPETA_ESTABLE = '1';
     const exacta = driveDeMentira({ meta: guardadaViva, carpetasDelMes: [{ id: 'carpeta-exacta', name: 'OBRA DE PRUEBA / TOLDO' }], archivos: pdfDeLaGuardada });
     drive._ponerDriveParaPrueba(exacta);
     const o = obra();
     await drive.sincronizarProyecto(o);
     assert.equal(o.drive_folder_id, 'carpeta-exacta');
+});
 
-    const parecida = driveDeMentira({ meta: guardadaViva, carpetasDelMes: [{ id: 'carpeta-parecida', name: 'OBRA DE PRUEBA / TOLDO Y PERGOLA OTRA OBRA' }], archivos: pdfDeLaGuardada });
-    drive._ponerDriveParaPrueba(parecida);
-    const o2 = obra();
+test('encendida: un renglón movido del ÍNDICE no le deja a la obra la carpeta del cliente anterior', async () => {
+    process.env.TALLER_CARPETA_ESTABLE = '1';
+    // DICIEMBRE_14 era de «BRAVO»; alguien metió un renglón arriba y la sincronización le puso el nombre de «ALFA»
+    const movida = { nombre: 'ALFA / TOLDO' };
+    const conLaDeAlfa = (guardada) => driveDeMentira({
+        meta: { 'carpeta-guardada': { id: 'carpeta-guardada', name: guardada, trashed: false } },
+        carpetasDelMes: [{ id: 'carpeta-alfa', name: 'ALFA / TOLDO - JARDIN' }],
+        archivos: pdfDeLaGuardada
+    });
+
+    drive._ponerDriveParaPrueba(conLaDeAlfa('BRAVO | CASA'));
+    const o = obra(movida);
+    await drive.sincronizarProyecto(o);
+    assert.equal(o.drive_folder_id, 'carpeta-alfa', 'sin palabras en común: la carpeta de ALFA (como apagada)');
+
+    drive._ponerDriveParaPrueba(conLaDeAlfa('BRAVO / TOLDO'));
+    const o2 = obra(movida);
     await drive.sincronizarProyecto(o2);
-    assert.equal(o2.drive_folder_id, 'carpeta-guardada', 'una carpeta solo parecida no le quita la suya');
+    assert.equal(o2.drive_folder_id, 'carpeta-alfa', 'una palabra de producto que también trae la encontrada no cuenta');
+
+    // Sin carpeta de ALFA todavía y la guardada sin nada en común: sale de las TV, como apagada
+    drive._ponerDriveParaPrueba(driveDeMentira({ meta: { 'carpeta-guardada': { id: 'carpeta-guardada', name: 'BRAVO | CASA', trashed: false } } }));
+    const o3 = obra(movida);
+    const r3 = await drive.sincronizarProyecto(o3);
+    assert.equal(r3.success, false);
+    assert.equal(o3.drive_folder_id, null);
+});
+
+test('guardadaSigueSiendoDeLaObra: la regla, pura', () => {
+    const f = drive.guardadaSigueSiendoDeLaObra;
+    assert.equal(f('OBRA DE PRUEBA / TOLDO', 'OTRA CARPETA | CASA'), false);
+    assert.equal(f('OBRA DE PRUEBA / TOLDO', 'Obra de prueba'), true, 'sin acentos ni mayúsculas, como seParece');
+    assert.equal(f('ALFA / TOLDO', 'BRAVO / TOLDO', { name: 'ALFA / TOLDO - JARDIN' }), false);
+    assert.equal(f('OBRA DE PRUEBA | ANA / LEON - TOLDO', 'OBRA DE PRUEBA / TOLDO', { name: 'LEON - TOLDO' }), true);
 });
 
 test('encendida: si su carpeta ya está en la papelera, como hoy; si Drive falla, no se toca nada', async () => {
@@ -150,18 +194,39 @@ test('apagada: anotar y leer la obra del ticket no hace nada (sin tocar la base)
     assert.equal(porLlave, 0);
 });
 
-test('encendida: el ticket va a la carpeta de su obra aunque la obra ya se llame distinto', async () => {
+test('encendida: el ticket va a la carpeta de su obra de Operación aunque la obra ya se llame distinto', async () => {
     process.env.TALLER_CARPETA_ESTABLE = '1';
     const obraRenombrada = { id: 5, nombre: 'NOMBRE NUEVO', drive_folder_id: 'carpeta-guardada', archivos_ticket: [] };
-    const r = await T.carpetaDelProyecto('NOMBRE VIEJO', { obraLlave: 'DICIEMBRE_14', buscarPorLlave: async (l) => (l === 'DICIEMBRE_14' ? obraRenombrada : null) });
+    const r = await T.carpetaDelProyecto('NOMBRE VIEJO', { obraLlave: 'OPE_ck1', buscarPorLlave: async (l) => (l === 'OPE_ck1' ? obraRenombrada : null) });
     assert.deepEqual(r, { carpetaId: 'carpeta-guardada', proyectoObj: obraRenombrada });
     // Obra de Operación sin carpeta todavía: espera (sin buscar por nombre)
     let buscoPorNombre = false;
     const r2 = await T.carpetaDelProyecto('X', {
-        obraLlave: 'OPE_ck1', buscarPorLlave: async () => ({ id: 6, drive_folder_id: null }), buscar: async () => { buscoPorNombre = true; return null; }
+        obraLlave: 'OPE_ck1', buscarPorLlave: async () => ({ id: 6, nombre: 'Y', drive_folder_id: null }), buscar: async () => { buscoPorNombre = true; return null; }
     });
     assert.equal(r2.carpetaId, null);
     assert.equal(buscoPorNombre, false);
+});
+
+test('encendida: con «MES_fila» el ticket solo sigue a la obra si se sigue llamando como él (el renglón se pudo mover)', async () => {
+    process.env.TALLER_CARPETA_ESTABLE = '1';
+    // La obra creció el nombre (misma obra): va a su carpeta por la llave
+    const crecida = { id: 5, nombre: 'OBRA DE PRUEBA / TOLDO', drive_folder_id: 'carpeta-guardada', archivos_ticket: [] };
+    const r = await T.carpetaDelProyecto('OBRA DE PRUEBA', { obraLlave: 'DICIEMBRE_14', buscarPorLlave: async () => crecida });
+    assert.deepEqual(r, { carpetaId: 'carpeta-guardada', proyectoObj: crecida });
+
+    // El renglón DICIEMBRE_14 ahora es de otro cliente: no se usa la llave; se busca por el nombre del ticket, como hoy
+    const { ProduccionProyecto } = await import('../src/models/index.js');
+    const findOneOriginal = ProduccionProyecto.findOne;
+    const deBravo = { id: 7, nombre: 'BRAVO | CASA', drive_folder_id: 'carpeta-bravo', archivos_ticket: [] };
+    ProduccionProyecto.findOne = async ({ where }) => (where.nombre === 'BRAVO | CASA' ? deBravo : null);
+    try {
+        const otra = { id: 5, nombre: 'ALFA / TOLDO', drive_folder_id: 'carpeta-alfa', archivos_ticket: [] };
+        const r2 = await T.carpetaDelProyecto('BRAVO | CASA', { obraLlave: 'DICIEMBRE_14', buscarPorLlave: async () => otra });
+        assert.deepEqual(r2, { carpetaId: 'carpeta-bravo', proyectoObj: deBravo });
+    } finally {
+        ProduccionProyecto.findOne = findOneOriginal;
+    }
 });
 
 test('subir el ticket: con la llave anotada se la pasa a la búsqueda de carpeta; sin ella, la llamada de siempre', async () => {

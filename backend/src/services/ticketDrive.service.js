@@ -21,6 +21,7 @@ import TicketDrive from '../models/TicketDrive.js';
 import { buscarCarpetaProyecto, uploadTicket, driveEscrituraConfigurada, carpetaEstable } from './googleDrive.service.js';
 import { sequelize } from '../config/database.js';
 import { leerLlave } from '../utils/aniosTaller.js';
+import { mismosProyectos } from './pedidosCleanup.service.js';
 import { avisarTicketSubido } from './avisosProduccion.service.js';
 import { generarTicketPDF } from '../utils/ticketPDF.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
@@ -87,14 +88,19 @@ export const cargarPedidoParaTicket = async (movimientoId) => {
  * Es la misma búsqueda que hacía POST /api/pedidos/ticket-drive (que ahora también la usa).
  *
  * Frente 03 · Con TALLER_CARPETA_ESTABLE y la llave de la obra anotada al crear el ticket (`obraLlave`: «MES_fila» u
- * «OPE_<pedido>»), primero va por la obra: su carpeta guardada aunque la obra ya se llame distinto. Una obra de
- * Operación sin carpeta todavía espera (nunca se busca por nombre). Sin llave, o sin la bandera, lo de siempre.
+ * «OPE_<pedido>»), primero va por la obra. «OPE_<pedido>» es fija: su carpeta aunque la obra ya se llame distinto, y si
+ * todavía no tiene, espera (nunca se busca por nombre). «MES_fila» es el renglón del ÍNDICE y cambia de dueño si el
+ * renglón se mueve: solo se usa si la obra se sigue llamando como el ticket (mismosProyectos); si no, lo de siempre.
+ * Sin llave, o sin la bandera, lo de siempre.
  */
 export const carpetaDelProyecto = async (proyecto, { buscar = buscarCarpetaProyecto, obraLlave = null, buscarPorLlave = obraPorLlave } = {}) => {
     if (obraLlave && carpetaEstable()) {
         const obra = await buscarPorLlave(obraLlave);
-        if (obra?.drive_folder_id) return { carpetaId: obra.drive_folder_id, proyectoObj: obra };
-        if (obra && leerLlave(obraLlave)?.origen === 'operacion') return { carpetaId: null, proyectoObj: obra };
+        const deOperacion = leerLlave(obraLlave)?.origen === 'operacion';
+        if (obra && (deOperacion || mismosProyectos(proyecto, obra.nombre))) {
+            if (obra.drive_folder_id) return { carpetaId: obra.drive_folder_id, proyectoObj: obra };
+            if (deOperacion) return { carpetaId: null, proyectoObj: obra };
+        }
     }
     const proyectoObj = await ProduccionProyecto.findOne({
         where: { nombre: proyecto, activo: true },
@@ -112,7 +118,10 @@ export const carpetaDelProyecto = async (proyecto, { buscar = buscarCarpetaProye
     return { carpetaId, proyectoObj };
 };
 
-/** La obra por su llave (activa o no: un renglón que se movió de lugar deja su obra vieja con la misma carpeta). */
+/**
+ * La obra por su llave, activa o no (una obra que ya salió del ÍNDICE o se cerró conserva su carpeta). Para «MES_fila»,
+ * carpetaDelProyecto revisa además que el nombre siga cuadrando con el del ticket.
+ */
 export const obraPorLlave = (llave) => ProduccionProyecto.findOne({
     where: { spreadsheet_row_id: llave },
     attributes: ['id', 'nombre', 'drive_folder_id', 'archivos_ticket']
