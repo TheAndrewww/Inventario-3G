@@ -1322,6 +1322,42 @@ test('revisión 1 · un mes que entra a la ventana (fuera → operacion) no es c
     }
 });
 
+test('revisión 1 (comprobación) · una cimentación nueva de ENERO en la pasada del encendido se calla con las demás (la obra tenía su fecha del Índice en DICIEMBRE)', async () => {
+    fijarReloj(DIC_21);
+    const { base, estado, pasada } = escenarioDeFuente({ obras: [...OBRAS, obraDe(8, 'CLIENTE 8', '2026-12-23')] });
+    await pasada('ensayo');
+    assert.equal(base.json(FOTO)[8], '2026-12-23', 'sin cita: la fecha del Índice, en DICIEMBRE');
+    // Se enciende y la agenda trae, además de las de siempre, la CIMENTACIÓN de CLIENTE 8 el miércoles 6: se queda sin fecha.
+    // Ni su fecha de antes (DICIEMBRE) ni la de ahora (ninguna) caen en ENERO: solo su cimentación la ata al cambio de fuente.
+    estado.enero = [...CITAS_DE_ENERO(), visitaDe(308, '2027-01-06', 'CLIENTE 8 / CIMENTACIÓN')];
+    const r = await pasada('1');
+    assert.deepEqual(r.r, { avisados: 0, primeraPasada: false, soloPorLaRegla: 0, cambioDeFuente: true, soloPorLaFuente: 3 });
+    assert.deepEqual(r.porObra, [], 'nada de «CLIENTE 8 ya no se instala el miércoles 23 de diciembre y no tiene otra fecha»');
+    assert.equal(r.resumenes.length, 1);
+    assert.deepEqual(base.json(F.CLAVE_CAMBIO_DE_FUENTE).obras.map((o) => [o.proyecto, o.antes, o.ahora]),
+        [['CLIENTE 1', '2027-01-08', '2027-01-04'], ['CLIENTE 2', '2026-12-28', '2027-01-05'], ['CLIENTE 8', '2026-12-23', null]]);
+});
+
+test('revisión 1 (comprobación) · apagada, en varias pasadas y reinicios: no lee ni escribe el mapa, la huella ni el cambio de fuente, y no llama a la puerta', async () => {
+    fijarReloj(DIC_21);
+    const { base, estado, pasada } = escenarioDeFuente();
+    estado.enero = CITAS_DE_ENERO();
+    const leidas = new Set();
+    const findOne = Configuracion.findOne;
+    Configuracion.findOne = async (q) => { leidas.add(q.where.clave); return findOne(q); };
+    await pasada('');
+    await pasada('', { reiniciar: false });
+    await pasada('');
+    mock.timers.setTime(Date.parse(ENE_3));
+    const r = await pasada('');
+    assert.deepEqual(r.r, { avisados: 0, primeraPasada: false, soloPorLaRegla: 0 }, 'la respuesta de siempre');
+    for (const clave of [F.CLAVE_FUENTE, F.CLAVE_FUENTE_HUELLA, F.CLAVE_CAMBIO_DE_FUENTE]) {
+        assert.ok(!leidas.has(clave), `apagada no lee ${clave}`);
+        assert.ok(!base.claves.has(clave), `apagada no escribe ${clave}`);
+    }
+    assert.equal(globalThis.fetch.llamadas.length, 0, 'el fetch espía nunca se llamó');
+});
+
 test('el resumen del cambio de fuente: el mes, cuántas obras cambiaron (y cuántas se adelantaron) y la primera semana', () => {
     const enero = [{ mes: '2027-01', de: 'vacio', a: 'operacion' }];
     const obras = [
