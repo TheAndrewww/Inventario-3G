@@ -1,18 +1,17 @@
 {
-  "version": "1.1.0",
-  "nota": "Sistemas de 3G Velarias para el selector de apps (botón de 9 puntos). El mismo dato vive dentro de diseno-3g.js (G3.sistemas). Si cambias uno, cambia el otro. Este archivo se sirve sin sesión en varios sistemas: NO lleva direcciones internas. url null + sensible true = dirección privada; la completa G3.configurar({urls}) desde una página con sesión (ver DESIGN.md §14 y sistemas-privado.example.js). Sin ella, el selector dice «Ábrela desde Inicio 3G» y no es un enlace. url null sin sensible = todavía sin dirección («Pronto»).",
+  "version": "2.1.0",
+  "nota": "Sistemas de 3G Velarias para el selector de apps (botón de 9 puntos). El mismo dato vive dentro de diseno-3g.js (G3.sistemas): si cambias uno, cambia el otro (herramientas/verificar-sistemas.mjs los compara). Desde v2.1.0 cada app trae su dirección oficial en 3gvelarias.com, fija y pública (autorizado por el dueño); aquí nunca va una IP, una dirección de prueba o de un proveedor de alojamiento, ni un secreto. El dibujo del selector sale del id (mosaicos de la familia del isologo, G3.mosaico); icono es el nombre para G3.icono (Lucide, listas chicas). degradado queda neutro (Gris profundo) solo porque el Inicio 3G lo lee; el selector ya no lo usa. G3.configurar({urls}) sigue sirviendo para cambiar una dirección en tiempo de ejecución (p. ej. un ambiente de prueba).",
   "sistemas": [
     {
       "id": "inicio",
       "nombre": "Inicio 3G",
       "descripcion": "Todas las apps y los pendientes del día",
       "icono": "inicio",
-      "color": "#c4122f",
       "degradado": [
-        "#e0405a",
-        "#b0102a"
+        "#0E1414",
+        "#0E1414"
       ],
-      "url": null,
+      "url": "https://app.3gvelarias.com",
       "sistema_clave": null
     },
     {
@@ -20,12 +19,11 @@
       "nombre": "Ventas",
       "descripcion": "Plataforma de asesores: leads, conversaciones y cotizaciones",
       "icono": "ventas",
-      "color": "#1f5fd1",
       "degradado": [
-        "#4f8df5",
-        "#1f5fd1"
+        "#0E1414",
+        "#0E1414"
       ],
-      "url": "https://frontend-red-five-17.vercel.app",
+      "url": "https://ventas.3gvelarias.com",
       "sistema_clave": "asesores"
     },
     {
@@ -33,13 +31,11 @@
       "nombre": "Operación",
       "descripcion": "Pedidos, obras, calendario y avisos",
       "icono": "operacion",
-      "color": "#0b7d86",
       "degradado": [
-        "#20b8a8",
-        "#0b7d86"
+        "#0E1414",
+        "#0E1414"
       ],
-      "url": null,
-      "sensible": true,
+      "url": "https://operacion.3gvelarias.com",
       "sistema_clave": "operaciones"
     },
     {
@@ -47,13 +43,11 @@
       "nombre": "Entregas",
       "descripcion": "App de supervisores: entrega en obra, check y carta",
       "icono": "entregas",
-      "color": "#188a4c",
       "degradado": [
-        "#3fc27a",
-        "#188a4c"
+        "#0E1414",
+        "#0E1414"
       ],
-      "url": null,
-      "sensible": true,
+      "url": "https://operacion.3gvelarias.com/supervisor",
       "sistema_clave": "operaciones"
     },
     {
@@ -61,12 +55,11 @@
       "nombre": "Planta",
       "descripcion": "Inventario, tickets de material, compras y producción",
       "icono": "planta",
-      "color": "#e07a10",
       "degradado": [
-        "#ffad42",
-        "#e07a10"
+        "#0E1414",
+        "#0E1414"
       ],
-      "url": "https://inventario-3-g.vercel.app",
+      "url": "https://planta.3gvelarias.com",
       "sistema_clave": "inventario"
     },
     {
@@ -74,27 +67,35 @@
       "nombre": "Finanzas",
       "descripcion": "Cobros, pagos, facturas y gastos",
       "icono": "finanzas",
-      "color": "#157347",
       "degradado": [
-        "#38c172",
-        "#157347"
+        "#0E1414",
+        "#0E1414"
       ],
-      "url": null,
-      "sensible": true,
+      "url": "https://finanzas.3gvelarias.com",
       "sistema_clave": "contable"
+    },
+    {
+      "id": "sofia",
+      "nombre": "Sofía",
+      "descripcion": "La asistente de Isa: pregunta, pide y coordina a los bots",
+      "icono": "estrella",
+      "degradado": [
+        "#0E1414",
+        "#0E1414"
+      ],
+      "url": "https://sofia.3gvelarias.com",
+      "sistema_clave": null
     },
     {
       "id": "admin-sitio",
       "nombre": "Administrador del sitio",
       "descripcion": "Contenido de la página web, campañas y contactos",
       "icono": "admin-sitio",
-      "color": "#4250d6",
       "degradado": [
-        "#6b7cff",
-        "#4250d6"
+        "#0E1414",
+        "#0E1414"
       ],
-      "url": null,
-      "sensible": true,
+      "url": "https://admin.3gvelarias.com/admin",
       "sistema_clave": "web-y-otros"
     },
     {
@@ -102,13 +103,24 @@
       "nombre": "Sitio web",
       "descripcion": "www.3gvelarias.com, la página pública",
       "icono": "sitio",
-      "color": "#6b3fbf",
       "degradado": [
-        "#a77bff",
-        "#6b3fbf"
+        "#0E1414",
+        "#0E1414"
       ],
       "url": "https://www.3gvelarias.com",
       "sistema_clave": "web-y-otros"
+    },
+    {
+      "id": "cuentas",
+      "nombre": "Tu cuenta",
+      "descripcion": "Cuentas 3G: tu cuenta y salir de todo",
+      "icono": "usuario",
+      "degradado": [
+        "#0E1414",
+        "#0E1414"
+      ],
+      "url": "https://cuentas.3gvelarias.com",
+      "sistema_clave": null
     }
   ]
 }

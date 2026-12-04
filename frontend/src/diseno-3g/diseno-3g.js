@@ -1,11 +1,11 @@
-/*! Diseño 3G v2.0.0 — diseno-3g.js (sin dependencias, sin CDN)
+/*! Diseño 3G v2.1.0 — diseno-3g.js (sin dependencias, sin CDN)
    API (window.G3):
      G3.activo()                      → true si html[data-diseno="3g"]
      G3.aplicar()                     → lee ?diseno=3g|actual y localStorage('diseno-3g') y pone/quita el atributo
                                         (en una ruta excluida lo quita siempre; llámalo al cambiar de ruta en una SPA)
      G3.excluida()                    → true si esta página no lleva Diseño 3G (data-g3-excluir o window.G3_RUTAS_SIN_DISENO)
-     G3.configurar({urls})            → completa en tiempo de ejecución las direcciones privadas (operacion, entregas,
-                                        finanzas, admin-sitio, inicio). Solo desde páginas CON sesión. Ver DESIGN.md §14.
+     G3.configurar({urls})            → cambia en tiempo de ejecución la dirección de una app (p. ej. un ambiente de prueba).
+                                        Desde v2.1.0 ya no hace falta: todas vienen fijas (dominios oficiales). DESIGN.md §14.
      G3.encender({recargar}) / G3.apagar({recargar}) / G3.alternar({recargar})   (recargar: true por omisión)
      G3.tema('auto'|'claro'|'oscuro'|null) / G3.tema() / G3.esOscuro()
      G3.alCambiar(fn)                 → fn({activo, tema}); devuelve la función para dejar de escuchar
@@ -16,12 +16,15 @@
                    confirmar, cancelar, peligro}) → Promise<boolean>   (vista previa → confirmar)
      G3.abrir(el|selector) / G3.cerrar(el|selector)   (cajones y diálogos; también data-g3-abre="#id" y data-g3-cierra)
      G3.icono(nombre, {tamano, clase, grosor}) → '<svg…>'   G3.iconos → nombres   G3.pintarIconos(raiz)
+     G3.mosaico(id, {tamano, clase})  → '<svg…>' el ícono de una app (cuadro Gris profundo, dibujo blanco, cuadro Rojo 3G)
+                                        o '' si no existe; G3.mosaicos → ids. Para 40-48 px (a 16 px, el favicon de la app).
      G3.urlCon(url)                   → agrega ?diseno=3g si está encendido (para pasar de un sistema a otro)
-     G3.sistemas                      → mismos datos que sistemas.json (las privadas llegan con url null + sensible true)
+     G3.sistemas                      → mismos datos que sistemas.json (10 apps, cada una con su dirección https fija)
      G3.fragmentoHead                 → <style> + <script> cortos para pegar en <head> (sin parpadeo; .g3-si oculto
                                         aunque no cargue el CSS; respeta las rutas excluidas)
      G3.fragmentoPartes               → {css, js}: lo mismo por separado (Next.js: <style> y <script> con dangerouslySetInnerHTML)
-   Íconos: Lucide (licencia ISC), copiados en línea. */
+   Íconos: Lucide (licencia ISC), copiados en línea. Mosaicos de las apps: kit «Familia del isologo» de 3G
+   (Plataforma-3G/iconos-apps/final, mosaico-<id>.svg), copiados en línea. */
 (function () {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -33,7 +36,7 @@
     return;
   }
 
-  var VERSION = '2.0.0';
+  var VERSION = '2.1.0';
   var CLAVE = 'diseno-3g';
   var CLAVE_TEMA = 'diseno-3g-tema';
   var RAIZ = document.documentElement;
@@ -44,19 +47,22 @@
   var FRAGMENTO = "<style>:root:not([data-diseno='3g']) .g3-si{display:none!important}</style><script>(function(d,k){try{var x=d.hasAttribute('data-g3-excluir'),r=window.G3_RUTAS_SIN_DISENO||[],p=location.pathname,i,s;for(i=0;i<r.length&&!x;i++){s=r[i];x=s instanceof RegExp?s.test(p):(s=String(s),s.slice(-1)==='/'&&(s=s.slice(0,-1)),p===s||p.indexOf(s+'/')===0)}if(x){d.removeAttribute('data-diseno');return}var q=new URLSearchParams(location.search).get('diseno');if(q==='3g'||q==='actual')localStorage.setItem(k,q);else q=localStorage.getItem(k);if(q==='3g'){d.setAttribute('data-diseno','3g');var t=localStorage.getItem(k+'-tema');if(/^(auto|claro|oscuro)$/.test(t))d.setAttribute('data-g3-tema',t)}else if(q==='actual')d.removeAttribute('data-diseno')}catch(e){}})(document.documentElement,'diseno-3g')<\/script>";
   var PARTES = FRAGMENTO.match(/^<style>(.*)<\/style><script>(.*)<\/script>$/);
 
-  /* Mismo contenido que sistemas.json.
-     url null + sensible true = dirección privada: NO se escribe aquí (este archivo se sirve sin sesión en varios
-     sistemas). La completa G3.configurar({urls}) desde una página con sesión; sin ella, el selector dice
-     «Ábrela desde Inicio 3G». url null sin sensible = todavía no tiene dirección («Pronto»). */
+  /* Mismo contenido que sistemas.json (herramientas/verificar-sistemas.mjs compara los dos).
+     v2.1.0: cada app trae su dirección oficial en 3gvelarias.com, fija y pública (autorizado por el dueño). Aquí nunca va
+     una IP, una dirección de prueba o de un proveedor de alojamiento, ni un secreto: este archivo se sirve sin sesión.
+     El dibujo del selector sale del id (MOSAICOS, G3.mosaico). «icono» es el nombre para G3.icono (Lucide, listas chicas).
+     «degradado» queda neutro (Gris profundo) solo porque el Inicio 3G lo lee para sus cuadros; el selector ya no lo usa. */
   var SISTEMAS = [
-    { id: 'inicio', nombre: 'Inicio 3G', descripcion: 'Todas las apps y los pendientes del día', icono: 'inicio', color: '#c4122f', degradado: ['#e0405a', '#b0102a'], url: null, sistema_clave: null },
-    { id: 'ventas', nombre: 'Ventas', descripcion: 'Plataforma de asesores: leads, conversaciones y cotizaciones', icono: 'ventas', color: '#1f5fd1', degradado: ['#4f8df5', '#1f5fd1'], url: 'https://frontend-red-five-17.vercel.app', sistema_clave: 'asesores' },
-    { id: 'operacion', nombre: 'Operación', descripcion: 'Pedidos, obras, calendario y avisos', icono: 'operacion', color: '#0b7d86', degradado: ['#20b8a8', '#0b7d86'], url: null, sensible: true, sistema_clave: 'operaciones' },
-    { id: 'entregas', nombre: 'Entregas', descripcion: 'App de supervisores: entrega en obra, check y carta', icono: 'entregas', color: '#188a4c', degradado: ['#3fc27a', '#188a4c'], url: null, sensible: true, sistema_clave: 'operaciones' },
-    { id: 'planta', nombre: 'Planta', descripcion: 'Inventario, tickets de material, compras y producción', icono: 'planta', color: '#e07a10', degradado: ['#ffad42', '#e07a10'], url: 'https://inventario-3-g.vercel.app', sistema_clave: 'inventario' },
-    { id: 'finanzas', nombre: 'Finanzas', descripcion: 'Cobros, pagos, facturas y gastos', icono: 'finanzas', color: '#157347', degradado: ['#38c172', '#157347'], url: null, sensible: true, sistema_clave: 'contable' },
-    { id: 'admin-sitio', nombre: 'Administrador del sitio', descripcion: 'Contenido de la página web, campañas y contactos', icono: 'admin-sitio', color: '#4250d6', degradado: ['#6b7cff', '#4250d6'], url: null, sensible: true, sistema_clave: 'web-y-otros' },
-    { id: 'sitio', nombre: 'Sitio web', descripcion: 'www.3gvelarias.com, la página pública', icono: 'sitio', color: '#6b3fbf', degradado: ['#a77bff', '#6b3fbf'], url: 'https://www.3gvelarias.com', sistema_clave: 'web-y-otros' }
+    { id: 'inicio', nombre: 'Inicio 3G', descripcion: 'Todas las apps y los pendientes del día', icono: 'inicio', degradado: ['#0E1414', '#0E1414'], url: 'https://app.3gvelarias.com', sistema_clave: null },
+    { id: 'ventas', nombre: 'Ventas', descripcion: 'Plataforma de asesores: leads, conversaciones y cotizaciones', icono: 'ventas', degradado: ['#0E1414', '#0E1414'], url: 'https://ventas.3gvelarias.com', sistema_clave: 'asesores' },
+    { id: 'operacion', nombre: 'Operación', descripcion: 'Pedidos, obras, calendario y avisos', icono: 'operacion', degradado: ['#0E1414', '#0E1414'], url: 'https://operacion.3gvelarias.com', sistema_clave: 'operaciones' },
+    { id: 'entregas', nombre: 'Entregas', descripcion: 'App de supervisores: entrega en obra, check y carta', icono: 'entregas', degradado: ['#0E1414', '#0E1414'], url: 'https://operacion.3gvelarias.com/supervisor', sistema_clave: 'operaciones' },
+    { id: 'planta', nombre: 'Planta', descripcion: 'Inventario, tickets de material, compras y producción', icono: 'planta', degradado: ['#0E1414', '#0E1414'], url: 'https://planta.3gvelarias.com', sistema_clave: 'inventario' },
+    { id: 'finanzas', nombre: 'Finanzas', descripcion: 'Cobros, pagos, facturas y gastos', icono: 'finanzas', degradado: ['#0E1414', '#0E1414'], url: 'https://finanzas.3gvelarias.com', sistema_clave: 'contable' },
+    { id: 'sofia', nombre: 'Sofía', descripcion: 'La asistente de Isa: pregunta, pide y coordina a los bots', icono: 'estrella', degradado: ['#0E1414', '#0E1414'], url: 'https://sofia.3gvelarias.com', sistema_clave: null },
+    { id: 'admin-sitio', nombre: 'Administrador del sitio', descripcion: 'Contenido de la página web, campañas y contactos', icono: 'admin-sitio', degradado: ['#0E1414', '#0E1414'], url: 'https://admin.3gvelarias.com/admin', sistema_clave: 'web-y-otros' },
+    { id: 'sitio', nombre: 'Sitio web', descripcion: 'www.3gvelarias.com, la página pública', icono: 'sitio', degradado: ['#0E1414', '#0E1414'], url: 'https://www.3gvelarias.com', sistema_clave: 'web-y-otros' },
+    { id: 'cuentas', nombre: 'Tu cuenta', descripcion: 'Cuentas 3G: tu cuenta y salir de todo', icono: 'usuario', degradado: ['#0E1414', '#0E1414'], url: 'https://cuentas.3gvelarias.com', sistema_clave: null }
   ];
 
   /* Íconos (cuerpo del SVG de 24×24, trazo). Lucide, ISC. */
@@ -117,6 +123,26 @@
     enlace: "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>",
     estrella: "<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z\"/>"
   };
+
+  /* Mosaicos de las apps (v2.1.0): el kit «Familia del isologo» (Plataforma-3G/iconos-apps/final/mosaico-<id>.svg),
+     lienzo de 512 con trazo 40 para verse a 40-48 px. Aquí va solo el dibujo blanco de cada app; G3.mosaico pone el
+     cuadro Gris profundo #0E1414 (radio 112) y el cuadro Rojo 3G #BE202E del isologo en su lugar (x 403-456, y 231-271).
+     Inicio 3G son las letras del isologo con sus trazados originales. Sin texto, sin degradados, sin «SAL. 90:17». */
+  var MOSAICOS = {
+    inicio: '<g transform="translate(56 148) scale(0.22224)" fill="white"><path d="M1357.13 568.052C1357.52 575.787 1358.29 581.589 1358.29 587.391C1358.29 646.954 1357.91 706.518 1358.68 766.082C1358.68 778.072 1354.81 786.194 1346.3 793.93C1296.02 841.117 1236.46 870.125 1168.39 879.021C1050.42 894.879 939.413 873.993 839.624 807.854C735.194 738.234 674.083 639.219 657.451 515.063C640.82 393.615 664.027 279.902 737.128 179.34C809.842 79.1641 910.791 23.4681 1032.24 6.06309C1133.58 -8.63447 1232.2 3.35562 1324.64 50.1558C1430.62 103.918 1499.08 187.849 1526.15 304.656C1531.18 326.702 1526.93 332.504 1504.5 332.504C1436.42 332.504 1367.96 332.504 1298.73 332.504C1296.02 327.089 1293.31 322.061 1290.99 316.646C1266.24 260.95 1223.69 227.687 1164.52 214.923C1123.52 206.027 1082.52 206.801 1042.68 218.017C951.403 244.318 901.122 306.976 884.49 398.256C876.755 441.575 878.688 484.507 893.773 525.893C924.328 609.824 985.826 656.237 1072.85 670.161C1102.25 674.802 1131.25 674.029 1159.88 668.614C1216.73 657.784 1261.99 629.162 1294.86 581.202C1301.82 571.532 1308.79 566.891 1320.78 567.665C1332.38 568.438 1344.37 568.052 1357.13 568.052Z"/><path d="M206.468 612.917C210.722 624.908 213.43 634.577 216.911 643.86C228.514 675.189 250.56 695.688 283.436 703.424C316.313 711.546 349.189 712.706 381.291 701.103C420.743 686.792 442.015 655.463 439.308 616.012C437.761 589.324 424.224 569.985 402.564 555.674C381.678 541.75 358.085 535.562 332.944 534.788C309.737 534.015 286.531 534.788 263.324 534.402C245.145 534.402 242.051 531.694 242.051 513.902C241.793 470.841 241.793 427.78 242.051 384.718C242.051 367.313 245.532 364.606 263.711 364.606C284.21 364.219 304.709 365.38 325.208 363.832C340.293 363.059 355.764 360.738 369.688 355.71C408.753 341.786 429.252 308.523 426.158 267.525C423.45 227.687 398.696 199.452 357.698 190.556C335.265 185.914 312.832 187.075 291.172 194.81C256.749 207.187 237.023 231.941 228.901 266.364C227.354 272.166 226.58 277.968 225.42 285.316C219.231 285.703 213.43 286.477 207.628 286.477C151.932 286.477 96.2359 286.477 40.5399 286.477C18.1067 286.477 15.0125 282.609 17.3332 260.563C31.644 127.124 124.857 30.043 258.296 9.93052C324.822 -0.125707 390.574 2.58176 454.392 25.7884C537.55 55.9571 595.566 110.88 619.547 197.905C631.537 241.997 631.923 286.864 621.094 331.343C612.198 368.861 594.019 401.737 566.171 428.811C562.303 432.421 558.565 436.16 554.955 440.028C554.568 440.414 554.181 441.188 553.407 443.122C558.436 446.603 563.464 450.857 568.492 454.725C621.094 494.563 647.781 547.165 650.102 612.917C654.357 726.243 591.312 816.363 490.75 860.842C420.356 892.171 346.095 898.36 270.673 891.011C249.787 889.077 228.514 885.209 208.402 879.408C95.8491 848.079 30.0969 773.044 4.9563 660.104C3.40919 653.142 2.24886 646.18 1.08852 638.832C-2.0057 615.625 0.314954 612.917 23.1349 612.917C38.2192 612.917 53.3036 612.917 68.7747 612.917C107.968 612.917 147.033 612.917 185.968 612.917C192.544 612.917 199.119 612.917 206.468 612.917Z"/><path d="M1374.92 970.687C1374.92 831.447 1374.92 694.528 1374.92 554.901C1278.23 554.901 1182.69 554.901 1086 554.901C1085.23 547.939 1084.07 543.298 1083.68 539.043C1083.68 491.341 1083.68 443.638 1083.68 395.935C1084.07 376.596 1087.93 372.342 1106.89 372.342C1246.13 372.342 1385.37 372.342 1524.61 372.342C1543.95 372.342 1547.81 376.21 1547.81 395.935C1548.07 579.526 1548.07 763.117 1547.81 946.707C1547.81 967.593 1543.95 971.848 1523.83 971.848C1478.97 971.848 1433.71 971.848 1388.85 971.848C1384.98 971.848 1381.11 971.074 1374.92 970.687Z"/></g>',
+    ventas: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M366 278A40 40 0 0 1 326 318H186L82 398V186A40 40 0 0 1 122 146H326A40 40 0 0 1 366 186Z"/></g><g fill="#FAFCFC" fill-rule="evenodd"><path d="M134 214H170V250H134Z"/><path d="M206 214H242V250H206Z"/><path d="M278 214H314V250H278Z"/></g>',
+    operacion: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M114 154H334A32 32 0 0 1 366 186V358A32 32 0 0 1 334 390H114A32 32 0 0 1 82 358V186A32 32 0 0 1 114 154Z"/><path d="M82 238H366"/><path d="M154 104V190"/><path d="M294 104V190"/></g><g fill="#FAFCFC" fill-rule="evenodd"><path d="M128 272H160V304H128Z"/><path d="M208 272H240V304H208Z"/><path d="M288 272H320V304H288Z"/><path d="M128 320H160V352H128Z"/><path d="M208 320H240V352H208Z"/><path d="M288 320H320V352H288Z"/></g>',
+    entregas: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M162 150H126A32 32 0 0 0 94 182V366A32 32 0 0 0 126 398H322A32 32 0 0 0 354 366V182A32 32 0 0 0 322 150H286"/><path d="M150 282L202 334L300 232"/></g><g fill="#FAFCFC" fill-rule="evenodd"><path d="M176 110H272A14 14 0 0 1 286 124V164A14 14 0 0 1 272 178H176A14 14 0 0 1 162 164V124A14 14 0 0 1 176 110Z"/></g>',
+    planta: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M82 390V122H148V244L220 190V244L292 190V244L366 190V390Z"/></g><g fill="#FAFCFC" fill-rule="evenodd"><path d="M178 300H214V336H178Z"/><path d="M250 300H286V336H250Z"/></g>',
+    calidad: '<g fill="#FAFCFC" fill-rule="evenodd"><path d="M96 118H352V240C352 322 302 376 224 410C146 376 96 322 96 240ZM143.858 276.142L204.485 336.769L304.611 229.658L275.389 202.342L203.515 279.231L172.142 247.858Z"/></g>',
+    finanzas: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M318 150H180A53 53 0 0 0 180 256H268A53 53 0 0 1 268 362H130"/><path d="M224 100V412"/></g>',
+    sofia: '<g fill="#FAFCFC" fill-rule="evenodd"><path d="M89 136Q224 233.8 359 166Q264.2 271 335 376Q218 284.2 101 358Q177.8 247 89 136ZM153.5 250A28.5 31.5 0 1 0 210.5 250A28.5 31.5 0 1 0 153.5 250ZM231.5 256A28.5 31.5 0 1 0 288.5 256A28.5 31.5 0 1 0 231.5 256ZM194 298Q221 334 248 301Q221 316 194 298Z"/><path d="M173.6 256A14.4 14.4 0 1 0 202.4 256A14.4 14.4 0 1 0 173.6 256Z"/><path d="M251.6 262A14.4 14.4 0 1 0 280.4 262A14.4 14.4 0 1 0 251.6 262Z"/><path d="M63 136A26 26 0 1 0 115 136A26 26 0 1 0 63 136Z"/><path d="M333 166A26 26 0 1 0 385 166A26 26 0 1 0 333 166Z"/><path d="M309 376A26 26 0 1 0 361 376A26 26 0 1 0 309 376Z"/><path d="M75 358A26 26 0 1 0 127 358A26 26 0 1 0 75 358Z"/></g>',
+    cuentas: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M82 251A64 64 0 1 0 210 251A64 64 0 1 0 82 251Z"/><path d="M210 251H398"/><path d="M292 251V322"/><path d="M352 251V302"/></g>',
+    'admin-sitio': '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M88 256A136 136 0 1 0 360 256A136 136 0 1 0 88 256Z"/><path d="M174 256A50 136 0 1 0 274 256A50 136 0 1 0 174 256Z"/><path d="M88 256H360"/></g>',
+    fotos: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M114 128H334A32 32 0 0 1 366 160V352A32 32 0 0 1 334 384H114A32 32 0 0 1 82 352V160A32 32 0 0 1 114 128Z"/><path d="M82 330L170 232Q214 300 300 268L366 330"/></g><g fill="#FAFCFC" fill-rule="evenodd"><path d="M248 196A28 28 0 1 0 304 196A28 28 0 1 0 248 196Z"/></g>'
+  };
+  MOSAICOS.sitio = MOSAICOS['admin-sitio']; /* Sitio web: el globo de la familia, igual que su Administrador (ver DESIGN.md §14) */
+  var MOSAICO_ROJO = '<path transform="translate(56 148) scale(0.22224)" fill="#BE202E" d="M1799.22 552.967C1719.54 552.967 1642.19 552.967 1564.83 552.967C1560.58 539.817 1559.03 405.992 1562.9 373.502C1568.31 373.115 1574.12 372.342 1579.92 372.342C1644.9 372.342 1709.87 372.342 1774.85 372.342C1797.29 372.342 1799.99 375.049 1799.99 397.482C1799.99 443.38 1799.99 489.149 1799.99 534.789C1799.99 540.203 1799.61 545.232 1799.22 552.967Z"/>';
 
   /* ---------------------------------------------------------------- utilidades */
   function leer(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
@@ -239,7 +265,7 @@
     try { var u = new URL(url, window.location.href); u.searchParams.set('diseno', '3g'); return u.toString(); } catch (e) { return url; }
   }
 
-  /* ---------------------------------------------------------------- G3.configurar (direcciones privadas) */
+  /* ---------------------------------------------------------------- G3.configurar (cambiar una dirección) */
   var versionSistemas = 0;
   function limpiarUrl(v) {
     if (v == null || v === '' || v === '#') return null;
@@ -248,9 +274,10 @@
       return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
     } catch (e) { return null; }
   }
-  /* G3.configurar({ urls: { operacion, entregas, finanzas, 'admin-sitio', inicio } })
-     Completa (o borra con null) la url de cada sistema en G3.sistemas. Solo acepta http(s); un id que no existe se ignora.
-     Llámalo desde un archivo que solo se sirva CON sesión (nunca desde el JS público de una SPA). Devuelve los ids cambiados. */
+  /* G3.configurar({ urls: { <id>: 'https://…' } })
+     Cambia (o borra con null) la url de cada sistema en G3.sistemas. Solo acepta http(s); un id que no existe se ignora.
+     Desde v2.1.0 todas las direcciones vienen fijas; esto sigue por compatibilidad (los sistemas que ya ponen la suya con
+     location.origin siguen igual) y para un ambiente de prueba. Devuelve los ids cambiados. */
   function configurar(op) {
     op = op || {};
     var urls = op.urls || {}, cambiados = [];
@@ -274,6 +301,16 @@
     var t = op.tamano || 20;
     return '<svg class="g3-icono' + (op.clase ? ' ' + esc(op.clase) : '') + '" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + t + '" height="' + t +
       '" fill="none" stroke="currentColor" stroke-width="' + (op.grosor || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + cuerpo + '</svg>';
+  }
+  /* El ícono de una app (mosaico de la familia del isologo), para 40-48 px. '' si el id no tiene mosaico.
+     Va con aria-hidden: el nombre de la app lo dice el texto de al lado. */
+  function mosaico(id, op) {
+    op = op || {};
+    var cuerpo = Object.prototype.hasOwnProperty.call(MOSAICOS, id) ? MOSAICOS[id] : '';
+    if (!cuerpo) return '';
+    var t = Math.max(1, Math.round(Number(op.tamano) || 48));
+    return '<svg class="g3-mosaico' + (op.clase ? ' ' + esc(op.clase) : '') + '" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="' + t + '" height="' + t +
+      '" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="112" fill="#0E1414"/>' + cuerpo + MOSAICO_ROJO + '</svg>';
   }
   /* Cambia <i data-g3-icono="buscar"></i> por el SVG (conserva clases y aria-label). Solo para HTML hecho a mano; en React usa lucide-react. */
   function pintarIconos(raiz) {
@@ -321,7 +358,10 @@
     '.rej{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}' +
     '.app{display:grid;justify-items:center;align-content:start;gap:6px;min-height:100px;padding:10px 4px 8px;border-radius:16px;color:var(--t);text-decoration:none;text-align:center;cursor:pointer}' +
     'a.app:hover{background:var(--h)}.app:focus-visible{outline:3px solid var(--f);outline-offset:-1px}' +
-    '.ico{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 10px rgba(0,0,0,.14)}' +
+    /* v2.1.0: el mosaico trae su cuadro; .ico solo da la forma (radio 112/512) para el filete. En oscuro el Gris profundo
+       se funde con el panel: un filete de 1 px con el token de línea lo separa (.osc, lo pone abrir() con G3.esOscuro()). */
+    '.ico{display:grid;place-items:center;width:48px;height:48px;border-radius:21.875%;color:#fafcfc}' +
+    '.ico--suelto{background:#0e1414}.p.osc .ico{box-shadow:0 0 0 1px var(--l)}' +
     '.nom{font-size:13px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}' +
     '.nota{font-size:12px;font-weight:600;line-height:1.2;color:var(--t2)}' +
     '.app[aria-current="page"]{background:var(--ps);color:var(--sps)}.app[aria-current="page"] .nota{color:var(--sps)}' +
@@ -414,10 +454,15 @@
       lista.forEach(function (s) {
         var es = s.id === op.actual;
         var sinUrl = !s.url || s.url === '#';
-        /* Sin dirección: privada (sensible) → «Ábrela desde Inicio 3G»; sin dirección todavía → «Pronto». Nunca un enlace roto. */
+        /* Desde v2.1.0 todas las del paquete traen dirección. Si una lista propia (op.sistemas) o G3.configurar deja una sin
+           ella: privada (sensible) → «Ábrela desde Inicio 3G»; sin dirección todavía → «Pronto». Nunca un enlace roto. */
         var nota = es ? 'Estás aquí' : !sinUrl ? '' : s.sensible ? 'Ábrela desde Inicio 3G' : 'Pronto';
-        var fondo = s.degradado ? 'linear-gradient(160deg,' + s.degradado[0] + ',' + s.degradado[1] + ')' : (s.color || '#5e5e5e');
-        var dentro = '<span class="ico" style="background:' + esc(fondo) + '">' + icono(s.icono, { tamano: 24 }) + '</span>' +
+        /* El mosaico de la app; un id sin mosaico (lista propia) lleva su ícono Lucide en un cuadro (su degradado o color si
+           los trae; si no, Gris profundo). */
+        var dibujo = mosaico(s.id);
+        var fondo = dibujo ? '' : s.degradado ? 'linear-gradient(160deg,' + s.degradado[0] + ',' + s.degradado[1] + ')' : (s.color || '');
+        var dentro = (dibujo ? '<span class="ico">' + dibujo
+          : '<span class="ico ico--suelto"' + (fondo ? ' style="background:' + esc(fondo) + '"' : '') + '>' + icono(s.icono, { tamano: 24 })) + '</span>' +
           '<span class="nom">' + esc(s.nombre) + '</span>' +
           (nota ? '<span class="nota">' + esc(nota) + '</span>' : '');
         h += '<li>' + (sinUrl
@@ -483,6 +528,7 @@
       if (capa && armadoCon !== versionSistemas) { if (quitarInt) quitarInt(); capa.remove(); capa = null; }
       if (!capa) construir();
       abierto = true;
+      panel.classList.toggle('osc', esOscuro()); /* filete de los mosaicos en oscuro; se revisa cada vez que se abre */
       panel.hidden = false;
       boton.setAttribute('aria-expanded', 'true');
       posicionar();
@@ -779,6 +825,7 @@
     version: VERSION,
     sistemas: SISTEMAS,
     iconos: Object.keys(ICONOS),
+    mosaicos: Object.keys(MOSAICOS),
     fragmentoHead: FRAGMENTO,
     fragmentoPartes: { css: PARTES[1], js: PARTES[2] },
     activo: activo,
@@ -793,6 +840,7 @@
     alCambiar: alCambiar,
     urlCon: urlCon,
     icono: icono,
+    mosaico: mosaico,
     pintarIconos: pintarIconos,
     selectorApps: selectorApps,
     interruptor: interruptor,

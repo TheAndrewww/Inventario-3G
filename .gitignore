@@ -49,6 +49,8 @@ barcodes/
 *.jpg
 *.jpeg
 *.pdf
+# Íconos de la app (kit de íconos 3G): sí van al repo
+!frontend/public/iconos/*.png
 
 # Backups
 backups/

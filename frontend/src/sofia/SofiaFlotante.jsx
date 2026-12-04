@@ -1,12 +1,13 @@
 // Sofía (7-nov-2026) · la ventana flotante de la asistente de Dirección en las pantallas internas de Planta.
-// Ver ventanaSofia.js: sin VITE_SOFIA_FLOTANTE_URL no hace nada (ni pide, ni guarda); con ella, solo en los aparatos
-// de Isa (marcados con #sofia o ?sofia=1) pide el guion de Sofía. App.jsx lo monta dentro de PrivateRoute, junto al
+// Ver ventanaSofia.js: la dirección sale de VITE_SOFIA_FLOTANTE_URL o, sin ella, de SOFIA_OMISION (sofia.3gvelarias.com);
+// con «apagado» no hace nada (ni pide, ni guarda). Solo en los aparatos de Isa (marcados con #sofia o ?sofia=1) pide el
+// guion de Sofía; en los demás aparatos no pide nada. App.jsx lo monta dentro de PrivateRoute, junto al
 // armazón: nunca en las rutas públicas, de TV, de la terminal ni en Entrar.
 import { useEffect } from 'react';
-import { origenSofia, aparatoDeIsa, rutaSinSofia, ponerSofia } from './ventanaSofia.js';
+import { origenSofia, aparatoDeIsa, rutaSinSofia, ponerSofia, SOFIA_OMISION } from './ventanaSofia.js';
 
-// Sin la variable, Vite deja `SOFIA = null` fijo y el resto se cae del paquete al compilar.
-const DIRECCION = import.meta.env.VITE_SOFIA_FLOTANTE_URL;
+// Sin la variable, la dirección oficial. Con VITE_SOFIA_FLOTANTE_URL=apagado, `SOFIA = null` y no hace nada.
+const DIRECCION = import.meta.env.VITE_SOFIA_FLOTANTE_URL || SOFIA_OMISION;
 const SOFIA = DIRECCION ? origenSofia(DIRECCION) : null;
 
 const almacen = () => {
@@ -15,7 +16,7 @@ const almacen = () => {
 const sinAlmacen = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 // La marca se lee al arrancar, antes de que el inicio de sesión cambie la dirección (PrivateRoute manda a /login y el
-// #sofia se perdería). Solo con la variable puesta.
+// #sofia se perdería). Solo con una dirección válida.
 if (SOFIA && typeof window !== 'undefined') aparatoDeIsa(window.location, almacen() || sinAlmacen);
 
 export default function SofiaFlotante() {

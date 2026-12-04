@@ -86,8 +86,9 @@ export default function VistaEntrar({
   );
 }
 
-/** «Entrando…» mientras Planta canjea el regreso de Cuentas 3G (mismo texto de la página). */
-export function VistaEntrando({ texto }) {
+/** «Entrando…» mientras Planta canjea el regreso de Cuentas 3G (mismo texto de la página). /entrar/cuentas3g la usa con
+ * su propio `detalle` mientras va a Cuentas 3G. */
+export function VistaEntrando({ texto, detalle = 'Cuentas 3G ya revisó tu cuenta; Planta está abriendo tu sesión.' }) {
   return (
     <div className="r2g-entrar">
       <main className="r2g-entrar-bloque" role="status" aria-live="polite">
@@ -97,7 +98,7 @@ export function VistaEntrando({ texto }) {
           <span className="r2-hueso r2-hueso--tenue" style={{ width: '90%' }} />
         </div>
         <p className="r2g-fuerte r2g-centro">{texto}</p>
-        <p className="r2g-sec r2g-centro">Cuentas 3G ya revisó tu cuenta; Planta está abriendo tu sesión.</p>
+        <p className="r2g-sec r2g-centro">{detalle}</p>
       </main>
     </div>
   );

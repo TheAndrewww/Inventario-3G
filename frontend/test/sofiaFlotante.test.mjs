@@ -1,12 +1,13 @@
-// Sofía (7-nov-2026): la ventana flotante en Planta. Sin VITE_SOFIA_FLOTANTE_URL nada cambia; con ella, el guion de Sofía
-// se pide solo en los aparatos de Isa y solo en pantallas internas. Correr: `npm test` desde frontend/ (sin red ni navegador).
+// Sofía (7-nov-2026): la ventana flotante en Planta. Desde el 3-dic-2026 la dirección por omisión es la oficial
+// (sofia.3gvelarias.com) y VITE_SOFIA_FLOTANTE_URL=apagado la quita; el guion de Sofía se pide solo en los aparatos de Isa y
+// solo en pantallas internas. Correr: `npm test` desde frontend/ (sin red ni navegador).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  origenSofia, marcaDeLaDireccion, aparatoDeIsa, rutaSinSofia, ponerSofia, CLAVE_VISIBLE, ID_GUION, EXCLUIR_PLANTA,
+  origenSofia, marcaDeLaDireccion, aparatoDeIsa, rutaSinSofia, ponerSofia, CLAVE_VISIBLE, ID_GUION, EXCLUIR_PLANTA, SOFIA_OMISION,
 } from '../src/sofia/ventanaSofia.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,6 +45,11 @@ describe('origenSofia (VITE_SOFIA_FLOTANTE_URL)', () => {
       'https://usuario:clave@sofia.ejemplo.test', 'https://sofia.ejemplo.test/?x=1', 'https://sofia.ejemplo.test/#a']) {
       assert.equal(origenSofia(v), null, String(v));
     }
+  });
+  it('por omisión, la dirección oficial de Sofía; «apagado» = sin Sofía', () => {
+    assert.equal(SOFIA_OMISION, 'https://sofia.3gvelarias.com');
+    assert.equal(origenSofia(SOFIA_OMISION).guion, 'https://sofia.3gvelarias.com/flotante.js');
+    assert.equal(origenSofia('apagado'), null);
   });
   it('https, con o sin diagonal final o /flotante.js; http solo en la misma máquina', () => {
     assert.deepEqual(origenSofia('https://sofia.ejemplo.test/'), { origen: 'https://sofia.ejemplo.test', base: 'https://sofia.ejemplo.test', guion: 'https://sofia.ejemplo.test/flotante.js' });
@@ -122,17 +128,17 @@ describe('dónde se monta', () => {
     assert.match(app, /<PrivateRoute>\s*<SofiaFlotante \/>\s*<DashboardLayout \/>\s*<\/PrivateRoute>/);
     assert.equal(app.match(/<SofiaFlotante\b/g).length, 1);
   });
-  it('sin la variable el componente no hace nada (ni guarda la marca ni pide el guion)', () => {
+  it('sin dirección válida («apagado») el componente no hace nada (ni guarda la marca ni pide el guion)', () => {
     const c = leer('src/sofia/SofiaFlotante.jsx');
-    assert.match(c, /const DIRECCION = import\.meta\.env\.VITE_SOFIA_FLOTANTE_URL;\s*const SOFIA = DIRECCION \? origenSofia\(DIRECCION\) : null;/);
+    assert.match(c, /const DIRECCION = import\.meta\.env\.VITE_SOFIA_FLOTANTE_URL \|\| SOFIA_OMISION;\s*const SOFIA = DIRECCION \? origenSofia\(DIRECCION\) : null;/);
     assert.match(c, /if \(SOFIA && typeof window !== 'undefined'\) aparatoDeIsa\(/);
     assert.match(c, /if \(!SOFIA \|\| rutaSinSofia\(window\.location\.pathname\)\) return undefined;/);
     assert.match(c, /window\.addEventListener\('hashchange', intentar\);\s*return \(\) => window\.removeEventListener\('hashchange', intentar\);/);
   });
-  it('repositorio público: ninguna dirección de Sofía escrita en el código ni en los ejemplos', () => {
+  it('repositorio público: solo el dominio oficial *.3gvelarias.com (nunca IP, nip.io ni direcciones internas)', () => {
     const textos = [...readdirSync(join(RAIZ, 'src/sofia')).map((n) => leer(`src/sofia/${n}`)), leer('.env.example')];
     for (const t of textos) {
-      assert.doesNotMatch(t, /https?:\/\/(?!127\.0\.0\.1|localhost)[\w.-]+/i);
+      assert.doesNotMatch(t, /https?:\/\/(?!127\.0\.0\.1|localhost|[\w-]+\.3gvelarias\.com\b)[\w.-]+/i);
       assert.doesNotMatch(t, /nip\.io|\b(?!127\.0\.0\.1\b)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/);
     }
   });

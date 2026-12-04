@@ -1,10 +1,28 @@
 # Diseño 3G en Planta (Inventario 3G)
 
+## Diseño 3G v2.1.0 (3-dic-2026): el selector lleva a todas las apps
+
+- **Paquete:** `diseno-3g.css`, `diseno-3g.js` y `sistemas.json` son la copia sin cambios de **v2.1.0**
+  (`Plataforma-3G/diseno-3g/`, ver su `COPIAR-2.1.0.md`). `puentes/` y `fuentes/` no cambiaron. No se quitó nada de la API.
+- **Selector de 9 puntos:** las 10 apps tienen su dominio oficial en `3gvelarias.com` (autorizado por el dueño también en
+  este repo público) y todas son enlace: ya no sale «Pronto» ni «Ábrela desde Inicio 3G». Entran `sofia` (Sofía) y
+  `cuentas` («Tu cuenta», la raíz de Cuentas 3G). Los cuadros de colores pasan a los mosaicos del kit «Familia del isologo»
+  (`G3.mosaico(id)`), escritos en el JS sin pedir archivos.
+- **Proveedores → Finanzas** (`pages/ProveedoresPage.jsx`): antes decía «Ábrela desde Inicio 3G»; ahora es enlace a
+  `https://finanzas.3gvelarias.com` (lo lee de `G3.sistemas`, sin cambiar el código).
+- **Íconos de pestaña y de app (kit de íconos, propuesta A):** los de Planta de `Plataforma-3G/iconos-apps/final/planta/`,
+  copiados tal cual en `public/iconos/`. `index.html`: `favicon.ico` (sizes 32x32) + `favicon.svg` y
+  `apple-touch-icon.png`; `public/manifest.json`: 192 y 512 «any», `icono.svg` y `maskable-512.png` «maskable», fondo
+  #0E1414. `theme-color` sigue en #be202e y los nombres («Inventario 3G») no cambiaron. Se quitaron `public/icono-oscuro.svg`,
+  `public/apple-touch-icon.png`, `public/icono-192.png` y `public/icono-512.png` (nadie más los usaba). `Logo3G.svg` y
+  `vite.svg` (notificaciones) siguen igual. La terminal y Tabletas de calidad son rutas de esta misma app: comparten estos
+  íconos (la app «3G Calidad» de la tableta es aparte y no vive en este repo).
+- Revisar la copia: `node Plataforma-3G/diseno-3g/herramientas/verificar-sistemas.mjs frontend/src/diseno-3g`.
+
 ## Diseño 3G v2.0.0 (3-dic-2026): alineado al libro de marca
 
-- **Paquete:** `diseno-3g.css` y `diseno-3g.js` son la copia sin cambios de **v2.0.0** (`Plataforma-3G/diseno-3g/`). Misma API y
-  mismas clases que v1: no cambió ninguna pantalla, petición ni ruta. `sistemas.json` y `puentes/tailwind-preset.cjs` no
-  cambiaron en v2 (mismo SHA-256).
+- **Paquete (v2.0.0, ya reemplazado por v2.1.0):** misma API y mismas clases que v1: no cambió ninguna pantalla, petición ni
+  ruta. `sistemas.json` y `puentes/tailwind-preset.cjs` no cambiaron en v2 (mismo SHA-256).
 - **Letra Archivo alojada** en `fuentes/` (woff2 latin + latin-ext y la licencia `OFL.txt`), junto a `diseno-3g.css`. Vite
   resuelve la `url("fuentes/…")` relativa del `@font-face` y publica los archivos en `/assets/` (estáticos, sin sesión). Ya no
   se pide Outfit a Google. La TV clásica no lleva `data-diseno`, así que no usa ni descarga Archivo.
@@ -76,8 +94,8 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 
 | Archivo | Origen | Qué es |
 |---|---|---|
-| `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v2.0.0** (`Plataforma-3G/diseno-3g/`, 3-dic-2026; `sistemas.json` y `puentes/` siguen iguales que en v1). SHA-256 abajo. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
-| `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. |
+| `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v2.1.0** (`Plataforma-3G/diseno-3g/`, 3-dic-2026; `puentes/` sigue igual que en v1). SHA-256 abajo. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
+| `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0; v2.1.0 no la cambió) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. |
 | `planta-mapa-tailwind.css` | **Generado** por `generar-mapa-tailwind.mjs` | Re-pinta con tokens las ~170 clases de color de Tailwind que usa Planta (gris → neutros, rojo 700–900 y azul fuerte → acción `--g3-primario`, que en v2 es el Rojo 3G; anillos de foco → `--g3-foco`; estados…). Si se agregan colores nuevos: `node src/diseno-3g/generar-mapa-tailwind.mjs` desde `frontend/`. |
 | `planta-3g.css` | Propio de Planta | Armazón (riel, barra, pestañas, barra inferior), radios, sombras, tablas, formularios y modales de siempre bajo el interruptor. |
 | `menuPlanta.js` | Propio | Grupos del riel (Almacén, Compras, Producción, Calendario, Herramientas y cuadrillas, Administración), títulos claros de cada pantalla y secciones con pestañas (Tickets de material, Compras). **Permisos y rutas salen de `ALL_MENU_ITEMS`** (`components/layout/Sidebar.jsx`); si se agrega una pantalla allí y no aquí, aparece en «Otros». |
@@ -89,11 +107,11 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 SHA-256 de los archivos del paquete (para saber si ya hay versión nueva):
 
 ```
-641dda8ab8d73177a3c0a44b2643caa8c424480a7efb748df6d7a8250bc2ee66  diseno-3g.css   (v2.0.0)
-16464e386dae39ae74fc746fa108f88998c21468b57c781bca6e5aff9399f5f7  diseno-3g.js    (v2.0.0)
+f8f0712fd6ca441364e81fd0c2544c061c59944a8fda038408418d2e710d8115  diseno-3g.css   (v2.1.0)
+2477818406aaa1ab84578c41afa87d6fc6351484600f1780095e4c688825b881  diseno-3g.js    (v2.1.0)
 56cb7d88b17f652825667b2de610fe89fa2d69212967ee3bdfe7257ab8aa2de1  fuentes/archivo-latin.woff2
 c73b45e56fdb05d119f0088b8fc8f964f352a43adfead275118ba36a3473444c  fuentes/archivo-latin-ext.woff2
-f4bac54ef921c330e501e35d6e5065c226f44586a896f84f0d22924fac9b8e54  sistemas.json
+96a419ddff6efc3fc216a05d66249105013ed9c98f48b99c3d32b25a5bb7c082  sistemas.json   (v2.1.0)
 3030e48847509347cb1d99eed54e067c263a54fe4d0b4d5073278277e929469c  puentes/tailwind-preset.cjs
 ```
 
@@ -105,7 +123,8 @@ f4bac54ef921c330e501e35d6e5065c226f44586a896f84f0d22924fac9b8e54  sistemas.json
   cambia). Todas las marcas «3G» del rediseño 2 (riel, barra, entrada, TV, terminal, anuncios) ya usaban `.g3-logo-marca`.
 - Icono de pestaña: `public/icono-oscuro.svg` (isologo en cuadro oscuro). `apple-touch-icon` → `public/apple-touch-icon.png`
   y los íconos de `public/manifest.json` → `public/icono-192.png` y `public/icono-512.png` (todos de `Plataforma-3G/diseno-3g/marca/`).
-  `public/Logo3G.svg` (ícono de las notificaciones) no se tocó.
+  `public/Logo3G.svg` (ícono de las notificaciones) no se tocó. **3-dic-2026:** esos cuatro archivos se quitaron; los íconos de Planta viven
+  en `public/iconos/` (ver v2.1.0 arriba).
 
 ## Reglas para seguir trabajando
 
@@ -128,15 +147,16 @@ f4bac54ef921c330e501e35d6e5065c226f44586a896f84f0d22924fac9b8e54  sistemas.json
 
 ## Diseño 3G v1.1.0 (12-oct-2026): qué cambió para este sistema
 
-- **Direcciones:** el paquete ya no trae las direcciones internas (Operación, Entregas, Finanzas, Administrador del sitio):
-  `url: null, sensible: true`. Sin dirección, el selector de apps dice «Ábrela desde Inicio 3G» y no es enlace.
-  Se completan con `G3.configurar({ urls })` **solo desde un archivo servido con sesión** (DESIGN.md §14 del paquete).
-  Nunca pongas direcciones internas en esta carpeta.
+- **Direcciones (ya no aplica desde v2.1.0):** el paquete dejó de traer las direcciones internas (`url: null, sensible: true`)
+  y el selector decía «Ábrela desde Inicio 3G». Desde v2.1.0 cada app trae su dominio oficial `https://….3gvelarias.com`
+  y ya no hay `sensible`. La regla que sigue: en esta carpeta solo dominios `*.3gvelarias.com`; nunca IP, `nip.io`,
+  `railway.app` ni secretos.
 - **Fragmento de `<head>`:** ahora `<style>` + `<script>` (copiado igual en las páginas de este sistema): oculta `.g3-si`
   aunque `diseno-3g.css` no cargue y respeta `<html data-g3-excluir>` / `window.G3_RUTAS_SIN_DISENO`.
 - **Movimiento reducido** solo afecta a los componentes `g3-*`; **barra inferior**: `--g3-espacio-inferior` y
   `g3-sobre-barra-inferior` para que las barras fijas del sistema queden encima; sesión en la barra con `g3-sesion`.
-- **Planta es SPA con JS público:** no configura direcciones privadas (ni en el bundle ni en `public/`).
+- **Planta es SPA con JS público:** no configura direcciones privadas (ni en el bundle ni en `public/`). Con v2.1.0 no hace
+  falta: las direcciones oficiales ya vienen en el paquete.
 - El fragmento de `index.html` ya es el de v1.1.0 (con `<meta charset>` antes), con `window.G3_RUTAS_SIN_DISENO` (TV, terminal,
   anuncios, calendario público) justo antes, y `RutaDiseno3G` llama `G3.aplicar()` al cambiar de ruta (ola 2).
 
