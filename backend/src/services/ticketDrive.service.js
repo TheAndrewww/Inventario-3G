@@ -20,7 +20,7 @@ import { Movimiento, DetalleMovimiento, Articulo, Usuario, Categoria, Ubicacion,
 import TicketDrive from '../models/TicketDrive.js';
 import { buscarCarpetaProyecto, uploadTicket, driveEscrituraConfigurada, carpetaEstable } from './googleDrive.service.js';
 import { sequelize } from '../config/database.js';
-import { leerLlave } from '../utils/aniosTaller.js';
+import { leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
 import { mismosProyectos } from './pedidosCleanup.service.js';
 import { avisarTicketSubido } from './avisosProduccion.service.js';
 import { generarTicketPDF } from '../utils/ticketPDF.js';
@@ -104,12 +104,19 @@ export const carpetaDelProyecto = async (proyecto, { buscar = buscarCarpetaProye
     }
     const proyectoObj = await ProduccionProyecto.findOne({
         where: { nombre: proyecto, activo: true },
-        attributes: ['id', 'nombre', 'drive_folder_id', 'archivos_ticket']
+        attributes: ['id', 'nombre', 'drive_folder_id', 'archivos_ticket', 'spreadsheet_row_id']
     });
 
     let carpetaId = proyectoObj?.drive_folder_id || null;
     if (!carpetaId) {
-        const carpeta = await buscar(proyecto);
+        // Frente 03, con cualquier valor de TALLER_CARPETA_ESTABLE: una obra de Operación («OPE_») nunca se busca por
+        // nombre; espera la carpeta que Operación le liga (si no, se quedaría para siempre con una carpeta de PRODUCCION
+        // 2026). Una obra «AAAA-MES_fila» busca solo en la PRODUCCION de su año. Las de 2026 («MES_fila»), lo de siempre.
+        const llave = leerLlave(proyectoObj?.spreadsheet_row_id);
+        if (llave?.origen === 'operacion') return { carpetaId: null, proyectoObj };
+        const carpeta = llave?.origen === 'indice' && llave.anio !== ANIO_BASE
+            ? await buscar(proyecto, null, { anio: llave.anio })
+            : await buscar(proyecto);
         if (carpeta) {
             carpetaId = carpeta.id;
             if (proyectoObj) await proyectoObj.update({ drive_folder_id: carpeta.id });

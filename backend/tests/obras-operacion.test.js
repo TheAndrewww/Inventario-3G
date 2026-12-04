@@ -237,3 +237,52 @@ test('una obra de Operación: sin carpeta todavía o en la papelera sale de las 
     assert.deepEqual(conFalla.cambios, [], 'no se tocó nada');
     drive._ponerDriveParaPrueba(null);
 });
+
+/* ───────────── el ticket de una obra de Operación sin carpeta: espera, nunca la busca por nombre ───────────── */
+
+test('ticket de una obra de Operación sin carpeta: no se busca por nombre en PRODUCCION 2026 (con TALLER_CARPETA_ESTABLE apagada y encendida)', async () => {
+    const T = await import('../src/services/ticketDrive.service.js');
+    const { ProduccionProyecto } = await import('../src/models/index.js');
+    const findOneOriginal = ProduccionProyecto.findOne;
+    // En PRODUCCION 2026 › MARZO hay una carpeta que se parece al nombre de la obra de 2027
+    const pedidosADrive = [];
+    drive._ponerDriveParaPrueba({ files: {
+        list: async ({ q }) => {
+            const padre = /'([^']+)' in parents/.exec(q)?.[1];
+            pedidosADrive.push(padre);
+            return { data: { files: { [PROD_2026]: [{ id: 'mes-mar', name: 'MARZO 01-28' }], 'mes-mar': [{ id: 'carpeta-2026', name: 'CLIENTE PRUEBA' }] }[padre] || [] } };
+        },
+        get: async () => { throw new Error('no debe revisar nada'); }
+    } });
+    try {
+        for (const bandera of [undefined, '1']) {
+            if (bandera) process.env.TALLER_CARPETA_ESTABLE = bandera; else delete process.env.TALLER_CARPETA_ESTABLE;
+            const obra = obraFalsa({ nombre: 'CLIENTE PRUEBA | CONTACTO / CIUDAD - VELARIA / A', drive_folder_id: null });
+            ProduccionProyecto.findOne = async () => obra;
+            const r = await T.carpetaDelProyecto(obra.nombre);
+            assert.equal(r.carpetaId, null, `bandera ${bandera ?? 'apagada'}: queda «sin carpeta» y se reintenta`);
+            assert.equal(r.proyectoObj, obra);
+            assert.equal(obra.drive_folder_id, null, 'no se le guardó ninguna carpeta de 2026');
+            assert.deepEqual(obra.cambios, []);
+        }
+        assert.deepEqual(pedidosADrive, [], 'ni siquiera se listó PRODUCCION');
+
+        // Una obra de 2026 («MES_fila») sin carpeta: lo de siempre, se busca por nombre (sin mes ni año)
+        delete process.env.TALLER_CARPETA_ESTABLE;
+        const llamadas = [];
+        const de2026 = obraFalsa({ spreadsheet_row_id: 'MARZO_7', drive_folder_id: null });
+        ProduccionProyecto.findOne = async () => de2026;
+        const r2 = await T.carpetaDelProyecto('CLIENTE PRUEBA', { buscar: async (...args) => { llamadas.push(args); return { id: 'carpeta-2026' }; } });
+        assert.equal(r2.carpetaId, 'carpeta-2026');
+        assert.equal(de2026.drive_folder_id, 'carpeta-2026');
+        // Una obra «AAAA-MES_fila» (ÍNDICE de otro año): busca solo en la PRODUCCION de su año
+        const de2027 = obraFalsa({ spreadsheet_row_id: '2027-ENERO_6', drive_folder_id: null });
+        ProduccionProyecto.findOne = async () => de2027;
+        await T.carpetaDelProyecto('CLIENTE PRUEBA', { buscar: async (...args) => { llamadas.push(args); return null; } });
+        assert.deepEqual(llamadas, [['CLIENTE PRUEBA'], ['CLIENTE PRUEBA', null, { anio: 2027 }]]);
+    } finally {
+        ProduccionProyecto.findOne = findOneOriginal;
+        delete process.env.TALLER_CARPETA_ESTABLE;
+        drive._ponerDriveParaPrueba(null);
+    }
+});
