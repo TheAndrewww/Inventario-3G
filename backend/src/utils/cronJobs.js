@@ -323,6 +323,10 @@ export const iniciarCronJobs = () => {
   iniciarJobSincronizacionSheets();
   iniciarReintentosTicketsDrive();
   iniciarReintentosReportesCalidad();
+  // Frente 03: obras de 2027 desde los pedidos de Operación (con TALLER_OBRAS_DESDE_OPERACION; apagada no corre nada)
+  import('../services/obrasOperacion.service.js')
+    .then(({ iniciarObrasOperacion }) => iniciarObrasOperacion())
+    .catch((e) => console.error('⚠️ No se pudieron iniciar las obras desde Operación:', e.message));
   // 6-nov-2026 (revisión, punto 9): recordatorios de pedidos, tickets atorados y resumen diario (con PLANTA_SEGUIMIENTO)
   import('../services/seguimientoPlanta.service.js')
     .then(({ iniciarSeguimientoPlanta }) => iniciarSeguimientoPlanta())

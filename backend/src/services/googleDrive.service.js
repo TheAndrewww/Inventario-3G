@@ -512,6 +512,100 @@ export const obtenerLinksArchivo = async (archivoId) => {
 };
 
 /**
+ * Lee la carpeta de la obra, compara con lo guardado y guarda lo nuevo (lo de siempre de sincronizarProyecto, aparte para
+ * que lo usen también las obras de Operación, frente 03).
+ */
+const guardarArchivosDeLaCarpeta = async (proyecto, carpeta) => {
+    // Clasificar archivos PDF
+    const clasificacion = await clasificarArchivosPDF(carpeta.id);
+
+    // Qué apareció desde la última pasada. Normalmente es lo que no estaba
+    // en la lista guardada.
+    //
+    // El caso especial es la PRIMERA vez que se mira un proyecto —recién dado
+    // de alta, o su carpeta apareció apenas—: ahí no hay lista contra qué
+    // comparar y "nuevo" sería la carpeta entera, que puede traer meses de
+    // archivos. Pero tampoco puede callarse todo: cuando se da de alta un
+    // proyecto, el diseñador acaba de subir sus planos minutos antes, y ese es
+    // justamente el aviso que el grupo necesita. Así que en la primera pasada
+    // se avisa solo lo subido hace poco y el resto solo se anota.
+    const esPrimerSync = !proyecto.drive_sync_at || !proyecto.drive_folder_id;
+    // Los tickets llevan su propia lista, más nueva que las otras dos: null
+    // significa que este proyecto todavía no la tiene registrada.
+    const esPrimerRegistroDeTickets = proyecto.archivos_ticket == null;
+
+    const VENTANA_PRIMER_AVISO_MS = 48 * 60 * 60 * 1000;
+    const esReciente = (a) => a.creado &&
+        (Date.now() - new Date(a.creado).getTime()) < VENTANA_PRIMER_AVISO_MS;
+    const idsPrevios = (lista) => new Set((lista || []).map(a => a.id));
+    const nuevosDe = (archivos, previos, primeraVez) => archivos
+        .filter(a => primeraVez ? esReciente(a) : !idsPrevios(previos).has(a.id))
+        .map(a => a.nombre);
+
+    const nuevos = {
+        manufactura: nuevosDe(clasificacion.archivos.manufactura, proyecto.archivos_manufactura, esPrimerSync),
+        herreria: nuevosDe(clasificacion.archivos.herreria, proyecto.archivos_herreria, esPrimerSync),
+        tickets: nuevosDe(clasificacion.archivos.tickets, proyecto.archivos_ticket, esPrimerRegistroDeTickets)
+    };
+
+    // Preparar datos para actualizar
+    const datosActualizacion = {
+        drive_folder_id: carpeta.id,
+        tiene_manufactura: clasificacion.tieneManufactura,
+        tiene_herreria: clasificacion.tieneHerreria,
+        archivos_manufactura: clasificacion.archivos.manufactura,
+        archivos_herreria: clasificacion.archivos.herreria,
+        archivos_ticket: clasificacion.archivos.tickets,
+        drive_sync_at: new Date()
+    };
+
+    // Actualizar el proyecto
+    await proyecto.update(datosActualizacion);
+
+
+
+    return {
+        success: true,
+        carpeta: carpeta.name,
+        mes: carpeta.mes,
+        tieneManufactura: clasificacion.tieneManufactura,
+        tieneHerreria: clasificacion.tieneHerreria,
+        totalArchivosManufactura: clasificacion.archivos.manufactura.length,
+        totalArchivosHerreria: clasificacion.archivos.herreria.length,
+        nuevos
+    };
+};
+
+/**
+ * Frente 03 · La obra de un pedido de Operación: su carpeta es la que Operación creó (drive_folder_id). Si todavía no
+ * llega, o la mandaron a la papelera, la obra se queda sin planos (sale de las TV) pero conserva el id: no se busca por
+ * nombre. Si Drive falla, no se toca nada (no hay de dónde volver a sacar la carpeta).
+ */
+const sincronizarObraDeOperacion = async (proyecto) => {
+    const sinCarpeta = async () => {
+        await proyecto.update({
+            tiene_manufactura: false,
+            tiene_herreria: false,
+            archivos_manufactura: [],
+            archivos_herreria: [],
+            drive_sync_at: new Date()
+        });
+        return { success: false, message: 'Carpeta no encontrada', proyecto: proyecto.nombre };
+    };
+    if (!proyecto.drive_folder_id) return sinCarpeta();
+    let data;
+    try {
+        const drive = await authenticate();
+        ({ data } = await drive.files.get({ fileId: proyecto.drive_folder_id, fields: 'id, name, trashed', supportsAllDrives: true }));
+    } catch (e) {
+        console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta de Operación (${e.message}); se deja como estaba`);
+        return { success: false, message: `No se pudo revisar su carpeta (${e.message})`, proyecto: proyecto.nombre };
+    }
+    if (!data || data.trashed) return sinCarpeta();
+    return guardarArchivosDeLaCarpeta(proyecto, { id: data.id, name: data.name, mes: null });
+};
+
+/**
  * Sincronizar información de Drive para un proyecto específico
  * @param {Object} proyecto - Instancia del modelo ProduccionProyecto
  * @returns {Promise<Object>} - Resultado de la sincronización
@@ -549,6 +643,12 @@ export const sincronizarProyecto = async (proyecto) => {
         // Usamos el mes del spreadsheet_row_id como hint para restringir la
         // búsqueda al mes correspondiente del Drive y evitar ambigüedad cuando
         // hay clientes con el mismo nombre en distintos meses del año.
+        // Frente 03 · Una obra que llegó de un pedido de Operación (llave «OPE_<pedido>», TALLER_OBRAS_DESDE_OPERACION)
+        // trae su carpeta de PRODUCCIÓN por id: nunca se busca por nombre ni se le quita. Las demás, como siempre.
+        if (leerLlave(proyecto.spreadsheet_row_id)?.origen === 'operacion') {
+            return await sincronizarObraDeOperacion(proyecto);
+        }
+
         // Frente 03: el año sale de la llave («MES_fila» = 2026, como siempre; «AAAA-MES_fila» = ese año).
         const { anio: anioObra, mes: mesHint } = anioYMesDeLaObra(proyecto);
         let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint, { anio: anioObra });
@@ -593,64 +693,7 @@ export const sincronizarProyecto = async (proyecto) => {
             };
         }
 
-        // Clasificar archivos PDF
-        const clasificacion = await clasificarArchivosPDF(carpeta.id);
-
-        // Qué apareció desde la última pasada. Normalmente es lo que no estaba
-        // en la lista guardada.
-        //
-        // El caso especial es la PRIMERA vez que se mira un proyecto —recién dado
-        // de alta, o su carpeta apareció apenas—: ahí no hay lista contra qué
-        // comparar y "nuevo" sería la carpeta entera, que puede traer meses de
-        // archivos. Pero tampoco puede callarse todo: cuando se da de alta un
-        // proyecto, el diseñador acaba de subir sus planos minutos antes, y ese es
-        // justamente el aviso que el grupo necesita. Así que en la primera pasada
-        // se avisa solo lo subido hace poco y el resto solo se anota.
-        const esPrimerSync = !proyecto.drive_sync_at || !proyecto.drive_folder_id;
-        // Los tickets llevan su propia lista, más nueva que las otras dos: null
-        // significa que este proyecto todavía no la tiene registrada.
-        const esPrimerRegistroDeTickets = proyecto.archivos_ticket == null;
-
-        const VENTANA_PRIMER_AVISO_MS = 48 * 60 * 60 * 1000;
-        const esReciente = (a) => a.creado &&
-            (Date.now() - new Date(a.creado).getTime()) < VENTANA_PRIMER_AVISO_MS;
-        const idsPrevios = (lista) => new Set((lista || []).map(a => a.id));
-        const nuevosDe = (archivos, previos, primeraVez) => archivos
-            .filter(a => primeraVez ? esReciente(a) : !idsPrevios(previos).has(a.id))
-            .map(a => a.nombre);
-
-        const nuevos = {
-            manufactura: nuevosDe(clasificacion.archivos.manufactura, proyecto.archivos_manufactura, esPrimerSync),
-            herreria: nuevosDe(clasificacion.archivos.herreria, proyecto.archivos_herreria, esPrimerSync),
-            tickets: nuevosDe(clasificacion.archivos.tickets, proyecto.archivos_ticket, esPrimerRegistroDeTickets)
-        };
-
-        // Preparar datos para actualizar
-        const datosActualizacion = {
-            drive_folder_id: carpeta.id,
-            tiene_manufactura: clasificacion.tieneManufactura,
-            tiene_herreria: clasificacion.tieneHerreria,
-            archivos_manufactura: clasificacion.archivos.manufactura,
-            archivos_herreria: clasificacion.archivos.herreria,
-            archivos_ticket: clasificacion.archivos.tickets,
-            drive_sync_at: new Date()
-        };
-
-        // Actualizar el proyecto
-        await proyecto.update(datosActualizacion);
-
-
-
-        return {
-            success: true,
-            carpeta: carpeta.name,
-            mes: carpeta.mes,
-            tieneManufactura: clasificacion.tieneManufactura,
-            tieneHerreria: clasificacion.tieneHerreria,
-            totalArchivosManufactura: clasificacion.archivos.manufactura.length,
-            totalArchivosHerreria: clasificacion.archivos.herreria.length,
-            nuevos
-        };
+        return await guardarArchivosDeLaCarpeta(proyecto, carpeta);
     } catch (error) {
         console.error(`❌ Error al sincronizar proyecto "${proyecto.nombre}":`, error);
         return {

@@ -247,6 +247,12 @@ const piezasConBase = async () => {
                 ? { id: 'festivos', nombre: 'Días festivos', estado: 'ok', mensaje: `Oficiales y ${cal.festivosNegocio} del negocio (Operación)` }
                 : { id: 'festivos', nombre: 'Días festivos', estado: 'aviso', mensaje: 'No se ha podido leer el calendario de Operación: solo los oficiales' });
     } catch { /* sin pieza */ }
+    // Frente 03: las obras de 2027 desde los pedidos de Operación (solo con TALLER_OBRAS_DESDE_OPERACION)
+    try {
+        const { piezaObrasOperacion } = await import('../../services/obrasOperacion.service.js');
+        const pieza = piezaObrasOperacion();
+        if (pieza) piezas.push(pieza);
+    } catch { /* sin pieza */ }
     // Frente 03: el CALENDARIO y la carpeta PRODUCCION del año en curso (solo aparece si falta alguno; el ÍNDICE no, en 2027
     // no habrá). Solo los nombres de las variables, nunca los identificadores.
     try {

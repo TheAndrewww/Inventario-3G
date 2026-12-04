@@ -141,6 +141,7 @@ export const banderasPlanta = async () => {
     const { modoCuentas3g, emergenciaCuentas3g } = await import('../services/cuentas3g.service.js');
     const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
+    const { obrasDesdeOperacion } = await import('../services/obrasOperacion.service.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -171,7 +172,9 @@ export const banderasPlanta = async () => {
         // 28-oct: panel de calidad de Charly (3G Calidad). Las dos últimas solo cuentan con PANEL_CALIDAD encendida.
         { nombre: 'PANEL_CALIDAD', encendida: panelCalidad() },
         { nombre: 'CALIDAD_AVAL_CIERRA', encendida: calidadAvalCierra() },
-        { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() }
+        { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() },
+        // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
+        { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() }
     ];
 };
 
