@@ -1,5 +1,5 @@
 /**
- * Vista única de Planta (28-nov-2026): Inicio por perfil. Apagada responde 404 sin pedir sesión; encendida para unos
+ * Vista única del Taller (28-nov-2026): Inicio por perfil. Apagada responde 404 sin pedir sesión; encendida para unos
  * roles, los demás ven 404; los números de cada rol salen solo de las pantallas que ese rol ve en el menú; una fuente que
  * falla deja su número vacío sin tumbar lo demás; y el adaptador de controladores entrega lo mismo que la ruta de siempre.
  *
@@ -123,14 +123,37 @@ test('encendida: pide sesión; con un rol fuera de la lista, 404 como si no exis
     assert.equal((await s.pedir('GET', `${PREFIJO_VISTA_UNICA}/resumen`, sesion('almacen'))).status, 404);
     const yo = await s.pedir('GET', `${PREFIJO_VISTA_UNICA}/yo`, sesion('compras'));
     assert.equal(yo.status, 200);
-    assert.deepEqual(yo.json.data, { activo: true, arranque: false, perfil: 'compras' });
+    assert.deepEqual(yo.json.data, { activo: true, arranque: false, perfil: 'compras', entrada: null });
     assert.equal((await s.pedir('GET', `${PREFIJO_VISTA_UNICA}/no-existe`, sesion('compras'))).status, 404);
 });
 
 test('arranque: /yo lo dice solo con PLANTA_VISTA_UNICA_ARRANQUE', async () => {
     await armar({ env: { PLANTA_VISTA_UNICA: '1', PLANTA_VISTA_UNICA_ARRANQUE: '1' } });
     const yo = await s.pedir('GET', `${PREFIJO_VISTA_UNICA}/yo`, sesion('diseñador'));
-    assert.deepEqual(yo.json.data, { activo: true, arranque: true, perfil: 'diseñador' });
+    assert.deepEqual(yo.json.data, { activo: true, arranque: true, perfil: 'diseñador', entrada: null });
+});
+
+test('entrada por Producción: con la vista encendida, administración (Isa) y almacén (Charly) entran al Tablero', async () => {
+    await armar({ env: { PLANTA_VISTA_UNICA: 'administrador,almacen,compras' } });
+    for (const rol of ['administrador', 'almacen']) {
+        const yo = await s.pedir('GET', `${PREFIJO_VISTA_UNICA}/yo`, sesion(rol));
+        assert.equal(yo.status, 200, rol);
+        assert.equal(yo.json.data.entrada, '/produccion', rol);
+        assert.equal(yo.json.data.arranque, false);
+    }
+    const compras = await s.pedir('GET', `${PREFIJO_VISTA_UNICA}/yo`, sesion('compras'));
+    assert.equal(compras.json.data.entrada, null, 'los demás roles entran por donde siempre');
+});
+
+test('entrada por Producción: solo con la vista encendida para ese rol (apagada o para otros, nada cambia)', () => {
+    assert.equal(V.entradaDe('administrador', {}), null);
+    assert.equal(V.entradaDe('almacen', { PLANTA_VISTA_UNICA: '0' }), null);
+    assert.equal(V.entradaDe('almacen', { PLANTA_VISTA_UNICA: 'compras' }), null);
+    assert.equal(V.entradaDe('almacen', { PLANTA_VISTA_UNICA: 'almacen' }), '/produccion');
+    assert.equal(V.entradaDe('administrador', { PLANTA_VISTA_UNICA: 'todos' }), '/produccion');
+    for (const rol of ['diseñador', 'compras', 'encargado', 'ventas', 'operador']) {
+        assert.equal(V.entradaDe(rol, { PLANTA_VISTA_UNICA: '1' }), null, rol);
+    }
 });
 
 test('resumen de compras: solo sus números (solicitudes, borradores y cambios por autorizar) y solo sus fuentes', async () => {
@@ -242,7 +265,7 @@ test('rechazos recientes con el modelo real: solo los míos, rechazados dentro d
     await assert.rejects(V.fuentesPorOmision.rechazosRecientes({ rol: 'almacen' }, { env: {}, ahora }), /sin usuario/);
 });
 
-test('resumen de administración: todo, con los avisos del seguimiento de Planta', async () => {
+test('resumen de administración: todo, con los avisos del seguimiento del Taller', async () => {
     await armar({ env: { PLANTA_VISTA_UNICA: '1' } });
     const d = (await s.pedir('GET', `${PREFIJO_VISTA_UNICA}/resumen`, sesion('administrador'))).json.data;
     const ids = d.cifras.map((c) => c.id);

@@ -1,4 +1,4 @@
-// Vista única de Planta (Inicio por perfil, 28-nov-2026). Apagada no cambia nada (ni la entrada, ni el navegador); encendida,
+// Vista única del Taller (Inicio por perfil, 28-nov-2026). Apagada no cambia nada (ni la entrada, ni el navegador); encendida,
 // Inicio junta por área las pantallas que el rol ya ve en su riel, con sus números, sin enseñar nunca más que el menú.
 // Datos inventados. Correr: `npm test` desde frontend/ (sin red ni navegador).
 import { describe, it } from 'node:test';
@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   RUTA_INICIO, claveVistaUnica, recordarVistaUnica, leerVistaUnicaGuardada, rutaDeEntrada, armarInicio, grupoInicioRiel,
-  PANTALLAS, ORDEN_AREAS,
+  PANTALLAS, ORDEN_AREAS, RUTAS_DE_ENTRADA,
 } from '../src/rediseno2/inicio/vistaUnica.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +73,31 @@ describe('encendida: la entrada sigue lo que dijo el servidor', () => {
     assert.equal(rutaDeEntrada({ rol: 'compras', userId: 5, almacen: a, rutaDeSiempre: deSiempre }), '/solicitudes-compra');
   });
 
+  it('administración y almacén: con la entrada que dijo el servidor abren Producción, no Inventario', () => {
+    const a = almacenFalso();
+    recordarVistaUnica(a, 7, { activo: true, arranque: false, entrada: '/produccion' });
+    assert.equal(rutaDeEntrada({ rol: 'almacen', userId: 7, almacen: a, rutaDeSiempre: deSiempre }), '/produccion');
+    assert.equal(rutaDeEntrada({ rol: 'almacen', userId: 8, almacen: a, rutaDeSiempre: deSiempre }), '/inventario', 'es por persona');
+    // Con arranque manda Inicio (que enseña Producción primero)
+    recordarVistaUnica(a, 7, { activo: true, arranque: true, entrada: '/produccion' });
+    assert.equal(rutaDeEntrada({ rol: 'almacen', userId: 7, almacen: a, rutaDeSiempre: deSiempre }), RUTA_INICIO);
+    // Si el servidor deja de decirlo (o la vista se apaga), vuelve la de siempre
+    recordarVistaUnica(a, 7, { activo: true, arranque: false, entrada: null });
+    assert.equal(rutaDeEntrada({ rol: 'almacen', userId: 7, almacen: a, rutaDeSiempre: deSiempre }), '/inventario');
+    recordarVistaUnica(a, 7, { activo: true, arranque: false, entrada: '/produccion' });
+    recordarVistaUnica(a, 7, { activo: false });
+    assert.equal(rutaDeEntrada({ rol: 'almacen', userId: 7, almacen: a, rutaDeSiempre: deSiempre }), '/inventario');
+  });
+
+  it('la entrada guardada solo puede ser una de la lista (nunca otra dirección)', () => {
+    const a = almacenFalso({ [claveVistaUnica(5)]: JSON.stringify({ activo: true, arranque: false, entrada: 'https://otro.sitio' }) });
+    assert.equal(leerVistaUnicaGuardada(a, 5).entrada, null);
+    assert.equal(rutaDeEntrada({ rol: 'almacen', userId: 5, almacen: a, rutaDeSiempre: deSiempre }), '/inventario');
+    recordarVistaUnica(a, 6, { activo: true, entrada: '/usuarios' });
+    assert.equal(leerVistaUnicaGuardada(a, 6).entrada, null);
+    assert.deepEqual(RUTAS_DE_ENTRADA, ['/produccion']);
+  });
+
   it('lo guardado a mano o roto no abre Inicio', () => {
     const a = almacenFalso({ [claveVistaUnica(5)]: '{"arranque":true}', [claveVistaUnica(6)]: 'no es json' });
     assert.equal(leerVistaUnicaGuardada(a, 5), null, 'sin activo: true no cuenta');
@@ -91,7 +116,8 @@ describe('armarInicio', () => {
 
   it('reúne por área las pantallas del riel, con su nombre completo y para qué sirve', () => {
     const { secciones } = armarInicio({ rol: 'almacen', grupos: rielAlmacen });
-    assert.deepEqual(secciones.map((s) => s.id), ['almacen', 'compras', 'produccion', 'calendario', 'administracion']);
+    // 3-dic: almacén también es calidad (Charly): Producción primero
+    assert.deepEqual(secciones.map((s) => s.id), ['produccion', 'almacen', 'compras', 'calendario', 'administracion']);
     const recepcion = secciones.find((s) => s.id === 'compras').filas[0];
     assert.equal(recepcion.ruta, '/recepcion-mercancia');
     assert.equal(recepcion.nombre, 'Recepción de mercancía');

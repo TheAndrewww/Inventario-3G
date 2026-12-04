@@ -1,4 +1,4 @@
-/* Rediseño 2 · Inicio por perfil (vista única de Planta, 28-nov-2026). TODO bajo :root[data-diseno="3g"]; clases propias
+/* Rediseño 2 · Inicio por perfil (vista única del Taller, 28-nov-2026). TODO bajo :root[data-diseno="3g"]; clases propias
    r2i-*; solo tokens del paquete (--g3-*) y del rediseño (--r2-*). Sin tarjetas dentro de tarjetas: cada área es una
    sección con su lista de renglones (FilaLista), en columnas cuando hay ancho. */
 
@@ -22,7 +22,7 @@
 /* Error al leer los números: la nota y «Reintentar» en una fila */
 :root[data-diseno="3g"] .r2i-nota-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; }
 
-/* Avisos de Planta (solo administración) */
+/* Avisos del Taller (solo administración) */
 :root[data-diseno="3g"] .r2i-avisos { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g3-linea); }
 :root[data-diseno="3g"] .r2i-aviso {
   display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--g3-linea);

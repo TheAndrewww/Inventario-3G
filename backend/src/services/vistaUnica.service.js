@@ -1,13 +1,13 @@
 /**
- * Vista única de Planta (revisión con dirección del 28-nov-2026, minutos 24:42–27:19): una pantalla de INICIO por perfil
- * que junta en un solo lugar lo que ese perfil usa de compras, calendario, producción (Planta) e inventario: sus accesos
+ * Vista única del Taller (revisión con dirección del 28-nov-2026, minutos 24:42–27:19): una pantalla de INICIO por perfil
+ * que junta en un solo lugar lo que ese perfil usa de compras, calendario, producción (Taller) e inventario: sus accesos
  * y sus números clave. No quita ni cambia ninguna pantalla: solo las reúne y lleva a ellas.
  *
- * Banderas (APAGADAS por omisión; se leen en cada llamada, como las demás de Planta):
+ * Banderas (APAGADAS por omisión; se leen en cada llamada, como las demás del Taller):
  *   PLANTA_VISTA_UNICA           vacía, 0, no u off = apagada: /api/vista-unica responde 404 y la pantalla no existe.
  *                                1, true, si, sí, on o todos = encendida para todos los roles.
  *                                Una lista de roles (`compras,almacen`) = solo para esos roles; los demás ven 404, como hoy.
- *   PLANTA_VISTA_UNICA_ARRANQUE  1 (pide la anterior para ese rol): al entrar a Planta se abre Inicio en vez de la pantalla
+ *   PLANTA_VISTA_UNICA_ARRANQUE  1 (pide la anterior para ese rol): al entrar al Taller se abre Inicio en vez de la pantalla
  *                                de siempre. Apagada, Inicio solo es una entrada más del menú.
  *
  * Ajuste (no es bandera; solo cuenta con la vista encendida):
@@ -69,6 +69,18 @@ export const arranqueEnInicio = (rol, env = process.env) => vistaUnicaPara(rol, 
 
 /** ¿La de arranque cuenta para alguien? (para /salud: sin PLANTA_VISTA_UNICA no hace nada). */
 export const arranqueEncendido = (env = process.env) => vistaUnicaEncendida(env) && arranquePuesto(env);
+
+// 3-dic-2026 (pedido de Isa: «Charly e Isa entran por Producción, no por Inventario»). Con la vista encendida para su rol,
+// administración (Isa) y almacén (Charly, que hace calidad) entran al Taller por el Tablero de producción y no por
+// Inventario. Solo cambia la primera pantalla: el menú, los permisos y las rutas son los de siempre. Con
+// PLANTA_VISTA_UNICA_ARRANQUE manda Inicio (que también enseña Producción primero). Apagada, la entrada es la de siempre.
+export const ROLES_ENTRAN_A_PRODUCCION = ['administrador', 'almacen'];
+export const RUTA_PRODUCCION = '/produccion';
+
+/** La pantalla de entrada de este rol con la vista encendida (null = la de siempre). */
+export const entradaDe = (rol, env = process.env) => (
+    vistaUnicaPara(rol, env) && ROLES_ENTRAN_A_PRODUCCION.includes(normalizarRol(rol)) ? RUTA_PRODUCCION : null
+);
 
 // ---------- Catálogo de números clave ----------
 //
@@ -156,7 +168,7 @@ export const CIFRAS = [
     },
     {
         id: 'celdas_calendario', ruta: '/calendario', roles: SOLO_ADMIN, fuente: 'planta',
-        texto: 'Celdas del calendario que Planta no entiende', etiqueta: 'celdas del calendario', corto: 'sin entender', tono: 'aviso',
+        texto: 'Celdas del calendario que el Taller no entiende', etiqueta: 'celdas del calendario', corto: 'sin entender', tono: 'aviso',
         leer: (d) => d?.calendario?.celdasNoEntendidas
     }
 ];
@@ -263,7 +275,7 @@ const numeroONulo = (v) => {
  * El resumen de Inicio para quien pide:
  *   { perfil, arranque, cifras: [{ id, ruta, texto, etiqueta, corto, tono, valor }], avisos: [texto], incompleto, generado }
  * `valor` es null si su fuente falló (incompleto = true). `avisos` solo trae texto para administración (lo que el
- * seguimiento de Planta ya dice en /api/seguimiento/pendientes).
+ * seguimiento del Taller ya dice en /api/seguimiento/pendientes).
  */
 export const armarResumen = async ({ usuario, fuentes = fuentesPorOmision, env = process.env, ahora = new Date() } = {}) => {
     const rol = normalizarRol(usuario?.rol);

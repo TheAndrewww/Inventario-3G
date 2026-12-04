@@ -1,4 +1,4 @@
-// Rediseño 2 · Inicio por perfil (vista única de Planta, revisión con dirección del 28-nov-2026, min 24:42–27:19).
+// Rediseño 2 · Inicio por perfil (vista única del Taller, revisión con dirección del 28-nov-2026, min 24:42–27:19).
 // Lógica PURA (sin React, sin íconos, sin pedir nada): la usan VistaInicio.jsx, App.jsx y las pruebas (test/vistaUnica.test.mjs).
 //
 // Inicio junta en un solo lugar lo que el perfil usa de compras, calendario, producción e inventario: los accesos salen del
@@ -21,10 +21,17 @@ export const almacenDelNavegador = () => {
   try { return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null; } catch { return null; }
 };
 
+// 3-dic-2026: con la vista encendida, administración (Isa) y almacén (Charly) entran por Producción y no por Inventario. El
+// servidor dice cuál (/yo › entrada). Solo se acepta una ruta de esta lista: lo guardado nunca lleva a otra parte.
+export const RUTAS_DE_ENTRADA = ['/produccion'];
+const entradaValida = (e) => (RUTAS_DE_ENTRADA.includes(e) ? e : null);
+
 export function recordarVistaUnica(almacen, userId, estado) {
   try {
     const clave = claveVistaUnica(userId);
-    if (estado?.activo) almacen.setItem(clave, JSON.stringify({ activo: true, arranque: Boolean(estado.arranque) }));
+    if (estado?.activo) {
+      almacen.setItem(clave, JSON.stringify({ activo: true, arranque: Boolean(estado.arranque), entrada: entradaValida(estado.entrada) }));
+    }
     else if (almacen.getItem(clave) !== null) almacen.removeItem(clave); // apagada y sin nada guardado: ni se toca
   } catch { /* sin almacenamiento: la entrada es la de siempre */ }
 }
@@ -32,16 +39,20 @@ export function recordarVistaUnica(almacen, userId, estado) {
 export function leerVistaUnicaGuardada(almacen, userId) {
   try {
     const v = JSON.parse(almacen.getItem(claveVistaUnica(userId)));
-    return v && v.activo === true ? { activo: true, arranque: v.arranque === true } : null;
+    return v && v.activo === true ? { activo: true, arranque: v.arranque === true, entrada: entradaValida(v.entrada) } : null;
   } catch {
     return null;
   }
 }
 
-/** A dónde entra la persona: Inicio solo si el servidor ya dijo que es su entrada; si no, la pantalla de siempre. */
+/**
+ * A dónde entra la persona: Inicio solo si el servidor ya dijo que es su entrada (arranque); si no, la entrada que dijo el
+ * servidor para su rol (Producción para administración y almacén); si no, la pantalla de siempre.
+ */
 export function rutaDeEntrada({ rol, userId, almacen, rutaDeSiempre }) {
   const guardada = almacen ? leerVistaUnicaGuardada(almacen, userId) : null;
-  return guardada?.arranque ? RUTA_INICIO : rutaDeSiempre(rol);
+  if (guardada?.arranque) return RUTA_INICIO;
+  return guardada?.entrada || rutaDeSiempre(rol);
 }
 
 // ---------- Textos de cada pantalla ----------
@@ -70,18 +81,18 @@ export const PANTALLAS = {
   '/camionetas': ['Equipos', 'Camionetas, mínimos y checklist'],
   '/renta-herramientas': ['Herramientas de renta', 'Disponibles, asignadas y devoluciones'],
   '/mi-equipo': ['Mi equipo', 'Herramientas y camioneta asignadas'],
-  '/usuarios': ['Usuarios', 'Cuentas y roles de Planta'],
+  '/usuarios': ['Usuarios', 'Cuentas y roles del Taller'],
   '/reportes': ['Reportes', 'Ajustes sugeridos y salud del inventario'],
   '/control-campana': ['Campaña de control', 'Calificación semanal por área'],
   '/calidad/tabletas': ['Tabletas de calidad', 'Tabletas vinculadas al panel de calidad'],
 };
 
 // Orden de las áreas en Inicio según el rol: primero lo que ese perfil usa más (ids de los grupos del riel). Las que no
-// estén aquí van después, en el orden del riel.
+// estén aquí van después, en el orden del riel. Almacén es también calidad (Charly): Producción va primero (3-dic-2026).
 export const ORDEN_AREAS = {
   administrador: ['produccion', 'compras', 'almacen', 'calendario', 'herramientas', 'administracion'],
   'diseñador': ['produccion', 'almacen', 'compras', 'calendario', 'herramientas', 'administracion'],
-  almacen: ['almacen', 'compras', 'produccion', 'calendario', 'herramientas', 'administracion'],
+  almacen: ['produccion', 'almacen', 'compras', 'calendario', 'herramientas', 'administracion'],
   compras: ['compras', 'almacen', 'calendario', 'produccion', 'herramientas', 'administracion'],
   encargado: ['calendario', 'herramientas', 'administracion'],
   ventas: ['calendario', 'almacen', 'herramientas'],
@@ -97,7 +108,7 @@ const esNumero = (v) => typeof v === 'number' && Number.isFinite(v);
  * Arma Inicio para un rol.
  *   grupos: el riel del rol (rielR2: [{ id, titulo, items: [{ clave, etiqueta, icono, destino, rutas, oculto, subitems? }] }]).
  *   cifras: lo que mandó el servidor ([{ id, ruta, texto, etiqueta, corto, tono, valor }]); vacío mientras carga.
- *   avisos: textos del seguimiento de Planta (solo administración).
+ *   avisos: textos del seguimiento del Taller (solo administración).
  * Regresa:
  *   secciones: [{ id, titulo, filas: [{ clave, ruta, nombre, descripcion, icono, cifras }] }] en el orden del rol.
  *   urgentes:  las cifras con alarma y mayores que cero, de pantallas que la persona ve (máximo 6, lo urgente primero).

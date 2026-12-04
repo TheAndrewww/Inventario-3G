@@ -1,4 +1,4 @@
-// Vista única de Planta (Inicio por perfil, 28-nov-2026). Solo lectura. Con PLANTA_VISTA_UNICA apagada en el servidor
+// Vista única del Taller (Inicio por perfil, 28-nov-2026). Solo lectura. Con PLANTA_VISTA_UNICA apagada en el servidor
 // las dos responden 404 (ver backend/src/routes/vistaUnica.routes.js).
 import api from './api';
 

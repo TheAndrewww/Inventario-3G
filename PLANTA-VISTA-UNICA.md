@@ -1,7 +1,7 @@
-# Vista única de Planta: Inicio por perfil
+# Vista única del Taller: Inicio por perfil
 
 Diciembre de 2026 · rama `feat/planta-vista-unica`. Viene de la revisión con dirección del 28-nov-2026 (grabación, minutos
-24:42–27:19). Isa pidió **una sola vista** para compras, calendario, Planta (producción) e inventario, para que nadie
+24:42–27:19). Isa pidió **una sola vista** para compras, calendario, el Taller (producción) e inventario, para que nadie
 tenga que brincar de un programa a otro. También pidió conservar lo que cada perfil ya usa y sacar del inventario las
 herramientas y pantallas que no son de inventario. **El alcance exacto de inventario quedó pendiente** en la junta.
 
@@ -9,7 +9,7 @@ Este cambio es el **primer paso seguro**: una pantalla de **Inicio por perfil** 
 de ese perfil. **No quita ni cambia ninguna pantalla, ruta, permiso ni pantalla de entrada**: solo agrega Inicio y lleva
 a las pantallas de siempre.
 
-**Todo viene apagado. Con las banderas apagadas, Planta queda igual que hoy.** Las pruebas
+**Todo viene apagado. Con las banderas apagadas, el Taller queda igual que hoy.** Las pruebas
 (`backend/tests/vista-unica.test.js` y `frontend/test/vistaUnica.test.mjs`) lo comprueban. También se revisó a ojo con un
 servidor de mentira, en escritorio y en celular.
 
@@ -19,7 +19,7 @@ servidor de mentira, en escritorio y en celular.
 
 Los permisos del menú salen de `ALL_MENU_ITEMS` (`frontend/src/components/layout/Sidebar.jsx`). El riel los agrupa por
 área (`frontend/src/diseno-3g/menuPlanta.js` › `GRUPOS_RIEL`). Hay **7 roles**: `administrador`, `diseñador`, `almacen`,
-`compras`, `encargado`, `ventas` y `operador`. Un rol es un perfil; Planta no distingue a dos personas con el mismo rol.
+`compras`, `encargado`, `ventas` y `operador`. Un rol es un perfil; el Taller no distingue a dos personas con el mismo rol.
 
 | Área / pantalla (ruta) | admin | diseñador | almacén | compras | encargado | ventas | operador |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -57,7 +57,7 @@ La pantalla de entrada de hoy (`rutaInicialPorRol`) es Inventario si el rol lo v
 Lo que la junta deja ver de cada perfil:
 
 - **La persona de compras y calendario** (min 25:04–25:24) necesita en un solo lugar sus compras, los calendarios y lo
-  que le toca de Planta. **Con el rol `compras` hoy no ve Calendario, Producción ni Recepción** (ver tabla). No sabemos
+  que le toca del Taller. **Con el rol `compras` hoy no ve Calendario, Producción ni Recepción** (ver tabla). No sabemos
   con qué rol entra: es la primera pregunta.
 - **El jefe de almacén y planta** (min 25:24–26:14) usa su propia pantalla (Inventario, tickets, pedidos de encargados).
   Se acordó dejársela igual. La renta de herramientas todavía no se despliega.
@@ -72,12 +72,13 @@ Una pantalla por perfil (`frontend/src/rediseno2/inicio/VistaInicio.jsx`, lógic
 
 - **Lo que te espera**: una tira con los números que piden atención y son mayores que cero, primero lo urgente y hasta
   6. Cada número lleva a su pantalla.
-- **Avisos de Planta** (solo administración): lo que hoy solo daba `/api/seguimiento/pendientes` y ninguna pantalla
+- **Avisos del Taller** (solo administración): lo que hoy solo daba `/api/seguimiento/pendientes` y ninguna pantalla
   mostraba. Incluye tickets de salida que no llegan a Drive, la lista de celdas del calendario que no es de hoy y avisos
   que no salieron.
 - **Por área** (Producción, Compras, Almacén, Calendario, Herramientas, Administración): cada pantalla que el rol **ya
   ve en su riel**, con su nombre, para qué sirve y su número al lado. El orden de las áreas depende del perfil
-  (`ORDEN_AREAS`); por ejemplo, compras ve Compras primero y almacén ve Almacén primero.
+  (`ORDEN_AREAS`); por ejemplo, compras ve Compras primero. Almacén (que también hace calidad: Charly) ve **Producción
+  primero** desde el 3-dic, y luego Almacén.
 - Los accesos salen del **mismo riel** (`rielR2`): mismos permisos y mismas pantallas ocultas con «Personalizar menú».
   **Inicio nunca enseña más que el menú.** Un número de una pantalla que el rol no ve, o que la persona ocultó, no sale.
 - Si los números no cargan, los accesos funcionan igual y aparece «Reintentar». Si falla una sola fuente, ese número sale
@@ -126,16 +127,16 @@ que no se desfasen.
   `frontend/src/services/vistaUnica.service.js`. Se tocaron cuatro archivos de siempre, sin cambio con la vista apagada:
   `App.jsx` (ruta `/inicio` y entrada), `LoginPage.jsx` (entrada después del login), `EntrarRegresoPage.jsx` (entrada
   después de Cuentas 3G) y `Armazon.jsx` (Inicio en el riel y en el logo).
-- Pruebas: `backend/tests/vista-unica.test.js` (20) y `frontend/test/vistaUnica.test.mjs` (19).
+- Pruebas: `backend/tests/vista-unica.test.js` (22) y `frontend/test/vistaUnica.test.mjs` (21).
 
 ## 3. Cómo se enciende
 
-Variables del servidor de Planta (Railway). Se leen en cada petición; no hace falta volver a construir la pantalla.
+Variables del servidor del Taller (Railway). Se leen en cada petición; no hace falta volver a construir la pantalla.
 
 | Variable | Encendida | Apagada (por omisión) |
 |---|---|---|
-| `PLANTA_VISTA_UNICA` | `1` (o `si`, `on`, `todos`) para todos los roles; o una lista de roles, p. ej. `compras` o `compras,almacen` (acepta `disenador` sin ñ). Para esos roles existen `/inicio`, «Inicio» en el riel y el logo a Inicio. | `/api/vista-unica/*` responde 404 **sin pedir sesión**; `/inicio` manda a la pantalla de siempre; el riel, el logo y la entrada quedan como hoy; no se guarda nada en el navegador. |
-| `PLANTA_VISTA_UNICA_ARRANQUE` (pide la anterior) | `1`: al entrar a Planta (`/`, después del login y al regresar de Cuentas 3G) se abre Inicio en vez de la pantalla de siempre. | Inicio solo es una entrada más del menú. |
+| `PLANTA_VISTA_UNICA` | `1` (o `si`, `on`, `todos`) para todos los roles; o una lista de roles, p. ej. `compras` o `compras,almacen` (acepta `disenador` sin ñ). Para esos roles existen `/inicio`, «Inicio» en el riel y el logo a Inicio. Además, **administración (Isa) y almacén (Charly) entran por el Tablero de producción** (`/produccion`) y ya no por Inventario. | `/api/vista-unica/*` responde 404 **sin pedir sesión**; `/inicio` manda a la pantalla de siempre; el riel, el logo y la entrada quedan como hoy; no se guarda nada en el navegador. |
+| `PLANTA_VISTA_UNICA_ARRANQUE` (pide la anterior) | `1`: al entrar al Taller (`/`, después del login y al regresar de Cuentas 3G) se abre Inicio en vez de la pantalla de siempre. | Inicio solo es una entrada más del menú. |
 | `PLANTA_VISTA_UNICA_RECHAZOS_DIAS` (ajuste, no bandera; solo cuenta con la vista encendida para almacén) | Número de días que cuenta «Tus cambios rechazados» de almacén, p. ej. `14`. `0` quita ese número. | Sin poner (o inválida): 7 días. |
 
 Orden sugerido:
@@ -147,8 +148,21 @@ Orden sugerido:
 4. Si Isa quiere que Inicio sea la primera pantalla: `PLANTA_VISTA_UNICA_ARRANQUE=1`. El navegador lo aprende en la
    primera carga después de encenderla; **desde la siguiente entrada** abre Inicio.
 
+### Charly e Isa entran por Producción (3-dic-2026)
+
+Pedido de Isa: que ni ella ni Charly entren al Taller por Inventario. Con `PLANTA_VISTA_UNICA` encendida para su rol:
+
+- **Entrada**: `administrador` y `almacen` abren el **Tablero de producción** (`/produccion`) al entrar (`/`, después del
+  login y al regresar de Cuentas 3G). Lo dice el servidor en `/api/vista-unica/yo` (`entrada`) y el navegador lo aprende
+  igual que el arranque: **desde la siguiente entrada**. Si además está `PLANTA_VISTA_UNICA_ARRANQUE=1`, manda Inicio.
+- **Inicio de almacén**: Producción va primero (`ORDEN_AREAS.almacen`), luego Almacén, Compras y lo demás.
+- No cambia ningún permiso, menú ni ruta: solo la primera pantalla y el orden en Inicio. Los demás roles entran como hoy.
+- Para Charly solo: `PLANTA_VISTA_UNICA=almacen`. Para los dos: `PLANTA_VISTA_UNICA=almacen,administrador`. Ojo: el Taller
+  no distingue personas, así que **todos** los de ese rol cambian de entrada (otro administrador también entra por
+  Producción; si alguien más tiene el rol almacén, también).
+
 Para apagar, borrar la variable o ponerla en `0`. Todo regresa a como hoy, y el aviso guardado en cada navegador se borra
-solo la siguiente vez que Planta pregunta.
+solo la siguiente vez que el Taller pregunta.
 
 ## 4. Errores que ya existían (no se tocaron)
 
@@ -170,12 +184,12 @@ solo la siguiente vez que Planta pregunta.
 
 ## 5. Preguntas para Isa
 
-1. **La persona de compras y calendario** (min 25:04): ¿con qué usuario y rol entra hoy a Planta? Con `compras` no ve
+1. **La persona de compras y calendario** (min 25:04): ¿con qué usuario y rol entra hoy al Taller? Con `compras` no ve
    Calendario, Producción ni Recepción, e Inicio solo junta lo que su rol ve. ¿Qué preferimos?
    (a) darle el rol `diseñador`, que ve compras, calendario, producción y orden de salida;
    (b) ampliar el rol `compras` con Calendario y Producción, lo que afecta a todos los de compras; o
    (c) crear un perfil nuevo de oficina.
-2. **«Ver parte de esto»** (min 25:04): ¿qué datos de Ventas u Operación necesita ver ella dentro de Planta? Juntar datos
+2. **«Ver parte de esto»** (min 25:04): ¿qué datos de Ventas u Operación necesita ver ella dentro del Taller? Juntar datos
    de otros sistemas es el paso de «APIs entre sistemas» (min 26:28) y **no se hizo aquí**.
 3. **Inventario** (min 26:40–27:10): ¿qué sale del inventario y a dónde va? En la junta salieron las pantallas y otro
    artículo que no se entiende en la grabación. ¿Los artículos marcados como herramienta se pasan a «Herramientas y
@@ -186,7 +200,7 @@ solo la siguiente vez que Planta pregunta.
    (`PLANTA_VISTA_UNICA_ARRANQUE`) o solo una entrada del menú?
 6. **Números por perfil**: ¿falta o sobra alguno de la tabla de arriba? Por ejemplo, las instalaciones de hoy y mañana
    para quien ve el calendario, o las órdenes por aprobar para compras.
-7. **Avisos de Planta** (tickets que no llegan a Drive, calendario sin leer, avisos que no salieron): hoy solo los ve
+7. **Avisos del Taller** (tickets que no llegan a Drive, calendario sin leer, avisos que no salieron): hoy solo los ve
    administración. ¿Alguien más debe verlos?
 8. **Cambios rechazados de almacén**: Inicio cuenta los de los últimos 7 días (`PLANTA_VISTA_UNICA_RECHAZOS_DIAS`). ¿Les
    sirve ese plazo, otro, o prefieren quitar el número (`0`)? Si quieren que se borre cuando la persona lo vea, hay que

@@ -1,18 +1,19 @@
 /**
- * Vista única de Planta (28-nov-2026): lo que necesita la pantalla de Inicio por perfil. Solo lectura.
+ * Vista única del Taller (28-nov-2026): lo que necesita la pantalla de Inicio por perfil. Solo lectura.
  *
  * Con PLANTA_VISTA_UNICA apagada TODO /api/vista-unica responde 404 (como si no existiera), antes de pedir sesión, y no
  * lee nada. Encendida, pide la sesión de siempre (verificarToken); si la bandera no incluye el rol de quien pide, también
- * 404: para ese rol Planta sigue como hoy.
+ * 404: para ese rol el Taller sigue como hoy.
  *
- *   GET /yo        { activo: true, arranque, perfil }   la pantalla pregunta una vez por sesión si Inicio existe para ella
+ *   GET /yo        { activo: true, arranque, perfil, entrada }   la pantalla pregunta una vez por sesión si Inicio existe para
+ *                  ella y por dónde entra (entrada: '/produccion' para administración y almacén; null, la de siempre)
  *   GET /resumen   { perfil, arranque, cifras, avisos, incompleto, generado }   los números clave (ver vistaUnica.service.js)
  *
  * Errores { success: false, message } en español.
  */
 import express from 'express';
 import { verificarToken } from '../middleware/auth.middleware.js';
-import { vistaUnicaEncendida, vistaUnicaPara, arranqueEnInicio, armarResumen, normalizarRol, fuentesPorOmision } from '../services/vistaUnica.service.js';
+import { vistaUnicaEncendida, vistaUnicaPara, arranqueEnInicio, entradaDe, armarResumen, normalizarRol, fuentesPorOmision } from '../services/vistaUnica.service.js';
 
 export const PREFIJO_VISTA_UNICA = '/api/vista-unica';
 
@@ -28,7 +29,16 @@ export const crearRutasVistaUnica = ({ verificarSesion = verificarToken, fuentes
     router.use((req, res, next) => (vistaUnicaPara(req.usuario?.rol, env) ? next() : res.status(404).json(NO_EXISTE)));
 
     router.get('/yo', (req, res) => {
-        res.json({ success: true, data: { activo: true, arranque: arranqueEnInicio(req.usuario.rol, env), perfil: normalizarRol(req.usuario.rol) } });
+        res.json({
+            success: true,
+            data: {
+                activo: true,
+                arranque: arranqueEnInicio(req.usuario.rol, env),
+                perfil: normalizarRol(req.usuario.rol),
+                // Administración y almacén entran por Producción (null = la entrada de siempre)
+                entrada: entradaDe(req.usuario.rol, env)
+            }
+        });
     });
 
     router.get('/resumen', async (req, res) => {

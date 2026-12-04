@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { yoVistaUnica } from '../../services/vistaUnica.service';
 import { recordarVistaUnica, almacenDelNavegador } from './vistaUnica';
 
-const APAGADA = { activo: false, arranque: false };
+const APAGADA = { activo: false, arranque: false, entrada: null };
 
 let usuarioConsultado;
 let consulta = null;
@@ -19,7 +19,7 @@ export function leerVistaUnica(userId) {
   if (!consulta) {
     consulta = yoVistaUnica()
       .then((d) => {
-        const r = { activo: d?.activo === true, arranque: d?.arranque === true };
+        const r = { activo: d?.activo === true, arranque: d?.arranque === true, entrada: d?.entrada ?? null };
         const a = almacenDelNavegador();
         if (a) recordarVistaUnica(a, userId, r);
         return r;
@@ -34,7 +34,7 @@ export function leerVistaUnica(userId) {
   return consulta;
 }
 
-/** { activo, arranque, cargando } */
+/** { activo, arranque, entrada, cargando } */
 export function useVistaUnica() {
   const { user } = useAuth();
   const id = user?.id;

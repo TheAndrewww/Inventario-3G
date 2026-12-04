@@ -1,7 +1,7 @@
-// Rediseño 2 · Inicio (/inicio), vista única de Planta por perfil (revisión con dirección del 28-nov-2026). Solo existe con
+// Rediseño 2 · Inicio (/inicio), vista única del Taller por perfil (revisión con dirección del 28-nov-2026). Solo existe con
 // PLANTA_VISTA_UNICA encendida en el servidor para el rol (App.jsx la protege con useVistaUnica).
 //
-// En una sola pantalla: lo que te espera (los números con alarma, mayores que cero), los avisos de Planta (solo
+// En una sola pantalla: lo que te espera (los números con alarma, mayores que cero), los avisos del Taller (solo
 // administración) y, por área (Compras, Calendario, Producción, Almacén, Herramientas…), cada pantalla que tu rol ya ve
 // con su número clave al lado. Los accesos salen del mismo riel (mismos permisos y mismas pantallas ocultas); los números,
 // de /api/vista-unica/resumen. Ninguna pantalla cambia: cada renglón lleva a la de siempre.
@@ -89,7 +89,7 @@ export default function VistaInicio() {
       {!error && datos?.incompleto && <Nota>Algunos números no se pudieron leer y salen con «—».</Nota>}
 
       {inicio.avisos.length > 0 && (
-        <Seccion titulo="Avisos de Planta">
+        <Seccion titulo="Avisos del Taller">
           <ul className="r2i-avisos">
             {inicio.avisos.map((a) => (
               <li key={a.id} className="r2i-aviso">
