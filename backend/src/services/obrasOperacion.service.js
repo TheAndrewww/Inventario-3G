@@ -20,6 +20,9 @@
  *  - su carpeta de PRODUCCIÓN es la que Operación creó para el pedido (`carpetas.produccionId`): ya no se busca por nombre
  *    (googleDrive.service › sincronizarProyecto);
  *  - el ID 3G (`obra`) se guarda como dato en obra_id (nunca pisa uno distinto, obraId.service);
+ *  - no se crea la obra si otra obra activa ya tiene ese ID 3G (p. ej. la del renglón que Operación escribió en el ÍNDICE
+ *    2026 antes de publicar su frente 01): se cuenta como «yaExiste» y se avisa. Solo protege si la otra ya trae su ID
+ *    (EMPATE_POR_OBRA); el orden de encendido (primero Operación) es lo que de verdad evita la obra repetida;
  *  - un pedido detenido en Operación (homónimo, «¿reemplaza?» sin contestar, PDF pendiente) espera; uno que Operación
  *    marcó como «el mismo proyecto» de otro no crea obra nueva; uno cuyo renglón vive en un ÍNDICE que el Taller ya lee
  *    (TALLER_INDICE_POR_ANIO) tampoco, para no tener la obra dos veces;
@@ -31,6 +34,7 @@
  * extensivo (pasa directo a Preparado, igual que en el ÍNDICE con la columna J vacía).
  */
 import { ProduccionProyecto, Configuracion } from '../models/index.js';
+import { sequelize } from '../config/database.js';
 import { PREFIJO_OPERACION, idDelAnio } from '../utils/aniosTaller.js';
 import { guardarObraIdProyecto, ES_ID3G } from './obraId.service.js';
 
@@ -125,15 +129,33 @@ export const repoObrasOperacion = {
         if (!creada) await fila.update({ valor });
     },
     buscarObra: (llave) => ProduccionProyecto.findOne({ where: { spreadsheet_row_id: llave } }),
+    /** Otra obra ACTIVA (con otra llave) que ya tiene ese ID 3G; null si no hay. obra_id va fuera del modelo (obraId.service). */
+    async obraActivaConId(obraId, llave) {
+        const [filas] = await sequelize.query(
+            `SELECT id, nombre, spreadsheet_row_id FROM produccion_proyectos
+              WHERE obra_id = :obraId AND activo = true AND (spreadsheet_row_id IS NULL OR spreadsheet_row_id <> :llave)
+              LIMIT 1`,
+            { replacements: { obraId, llave } }
+        );
+        return filas[0] || null;
+    },
     crearObra: (datos) => ProduccionProyecto.create(datos),
     guardarObraId: (proyectoId, obraId) => guardarObraIdProyecto(proyectoId, obraId)
 };
 
-/** Crea o actualiza la obra de un pedido. 'nuevas' | 'actualizadas' | 'iguales'. */
+/** Crea o actualiza la obra de un pedido. 'nuevas' | 'actualizadas' | 'iguales' | 'yaExiste'. */
 export const guardarObraDePedido = async (obra, repo = repoObrasOperacion) => {
     const existente = await repo.buscarObra(obra.llave);
     let resultado;
     let id;
+    if (!existente && obra.obraId) {
+        // Otra obra activa ya tiene este ID 3G: sería la misma obra dos veces (p. ej. su renglón en el ÍNDICE 2026)
+        const otra = await repo.obraActivaConId(obra.obraId, obra.llave);
+        if (otra) {
+            console.warn(`⚠️ [Obras de Operación] "${obra.nombre}" (pedido ${obra.pedidoId}): no se crea, la obra «${otra.spreadsheet_row_id ?? otra.id}» ya tiene el ID 3G ${obra.obraId}`);
+            return 'yaExiste';
+        }
+    }
     if (!existente) {
         const nueva = await repo.crearObra({
             nombre: obra.nombre,
@@ -176,7 +198,7 @@ export const sincronizarObrasOperacion = async ({ env = process.env, fetchFn = f
     const cfg = configObrasOperacion(env);
     if (!cfg.url || !cfg.llave) throw new Error('Falta OPERACION_URL o LLAVE_HACIA_OPERACION');
     let marca = (await repo.leerMarca()) || { desde: LEER_DESDE_POR_OMISION, despues: null };
-    const res = { paginas: 0, leidos: 0, nuevas: 0, actualizadas: 0, iguales: 0, esperan: 0, antes: 0, mismoProyecto: 0, delIndice: 0, sinNombre: 0, sinId: 0 };
+    const res = { paginas: 0, leidos: 0, nuevas: 0, actualizadas: 0, iguales: 0, yaExiste: 0, esperan: 0, antes: 0, mismoProyecto: 0, delIndice: 0, sinNombre: 0, sinId: 0 };
     for (let i = 0; i < paginas; i++) {
         const q = new URLSearchParams({ desde: marca.desde, limite: '50' });
         if (marca.despues) q.set('despues', marca.despues);

@@ -105,7 +105,7 @@ test('un cambio de nombre en Operación renombra la obra; una fecha o carpeta qu
 
 /* ───────────── la vuelta contra Operación ───────────── */
 
-const repoEnMemoria = () => {
+const repoEnMemoria = ({ delIndice = [] } = {}) => {
     const obras = new Map();
     const ids = new Map();
     const marcas = [];
@@ -116,6 +116,9 @@ const repoEnMemoria = () => {
         leerMarca: async () => marca,
         guardarMarca: async (m) => { marca = m; marcas.push(m); },
         buscarObra: async (llave) => obras.get(llave) || null,
+        // `delIndice`: obras que ya existen fuera de Operación ({ id, spreadsheet_row_id, obra_id, activo })
+        obraActivaConId: async (obraId, llave) => [...delIndice, ...[...obras.values()].map((o) => ({ ...o, obra_id: ids.get(o.id) }))]
+            .find((o) => o.activo && o.obra_id === obraId && o.spreadsheet_row_id !== llave) || null,
         crearObra: async (datos) => {
             const o = { id: sig++, ...datos, update: async (c) => Object.assign(o, c) };
             obras.set(datos.spreadsheet_row_id, o);
@@ -165,6 +168,21 @@ test('la vuelta: lee por páginas con la llave del Taller, crea las obras y guar
     assert.equal(repo.obras.size, 1);
     assert.equal(repo.obras.get('OPE_ckpedido0001').nombre, 'NOMBRE CORREGIDO');
     assert.equal(repo.obras.get('OPE_ckpedido0001').drive_folder_id, 'carpeta-produccion-x');
+});
+
+test('la vuelta: no crea la obra si otra obra activa ya tiene su ID 3G (la del renglón en el ÍNDICE 2026)', async () => {
+    const repo = repoEnMemoria({ delIndice: [{ id: 40, spreadsheet_row_id: 'ENERO_9', obra_id: '3G-27-0001', activo: true }] });
+    const { fn } = fetchDeMentira([{ hayMas: false, siguiente: { desde: '2027-01-06T10:00:00.000Z', despues: null }, pedidos: [pedido(), pedido({ id: 'ckpedido0002', obra: '3G-27-0002' })] }]);
+    const r = await O.sincronizarObrasOperacion({ env: ENV, fetchFn: fn, repo });
+    assert.deepEqual({ nuevas: r.nuevas, yaExiste: r.yaExiste }, { nuevas: 1, yaExiste: 1 });
+    assert.equal(repo.obras.has('OPE_ckpedido0001'), false, 'no se repite la obra del ÍNDICE');
+    assert.equal(repo.obras.has('OPE_ckpedido0002'), true);
+    // Una obra inactiva con ese ID no detiene nada; tampoco un pedido sin ID 3G
+    const repo2 = repoEnMemoria({ delIndice: [{ id: 41, spreadsheet_row_id: 'ENERO_9', obra_id: '3G-27-0001', activo: false }] });
+    assert.equal(await O.guardarObraDePedido(O.obraDePedido(pedido()).obra, repo2), 'nuevas');
+    assert.equal(await O.guardarObraDePedido(O.obraDePedido(pedido({ id: 'ckpedido0003', obra: null })).obra, repo2), 'nuevas');
+    // Y la obra que ya existe con su propia llave se actualiza como siempre (no se confunde con «otra»)
+    assert.equal(await O.guardarObraDePedido(O.obraDePedido(pedido({ carpetas: { nombre: 'OTRO NOMBRE', produccionId: 'carpeta-produccion-x' } })).obra, repo2), 'actualizadas');
 });
 
 test('la vuelta: si Operación no deja (403) o está apagada (503) lo dice y no mueve la marca', async () => {
