@@ -48,7 +48,7 @@ export function PanelAvisos({
                 <BellRing size={20} aria-hidden="true" />
                 <div>
                   <p className="r2-panel-avisos-nota-titulo">Activa las notificaciones push</p>
-                  <p className="r2-nota">Recibe alertas de pedidos, órdenes y más, aunque no tengas Planta abierta.</p>
+                  <p className="r2-nota">Recibe alertas de pedidos, órdenes y más, aunque no tengas Taller abierta.</p>
                 </div>
                 <Boton nivel="tonal" tamano="chico" alHacer={pedirPush}>Activar notificaciones</Boton>
               </div>

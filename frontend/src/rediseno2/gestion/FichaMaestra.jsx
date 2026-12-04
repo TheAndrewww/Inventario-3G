@@ -198,7 +198,7 @@ export function ReporteSinRfcR2({ reporte, cargando, error, onReintentar, onAbri
       <Nota>Con el RFC, Julia reconoce al proveedor en sus facturas y en CTAS CRÉDITO sin depender del nombre. Empieza por los que tienen órdenes recientes. Este reporte solo lee: no cambia nada.</Nota>
 
       <section className="r2g-reporte-seccion" aria-labelledby="r2g-rep-sin-rfc">
-        <h2 id="r2g-rep-sin-rfc" className="r2g-reporte-titulo">En Planta sin RFC</h2>
+        <h2 id="r2g-rep-sin-rfc" className="r2g-reporte-titulo">En Taller sin RFC</h2>
         <Tabla etiqueta="Proveedores sin RFC" clave="id" densidad="compacta" fija={false} filas={reporte.sinRfc}
           columnas={[
             { id: 'proveedor', titulo: 'Proveedor', celda: (x) => <span className="r2g-celda-doble"><span className="r2g-fuerte">{x.nombre}</span>{x.nombreCorto && <span className="r2g-sec">{x.nombreCorto}</span>}</span> },
@@ -208,7 +208,7 @@ export function ReporteSinRfcR2({ reporte, cargando, error, onReintentar, onAbri
           ]}
           accion={(x) => <Boton nivel="tonal" tamano="chico" alHacer={() => onAbrir(x.id)}>Completar ficha</Boton>}
           filaCelular={(x) => ({ principal: x.nombre, secundario: `${plural(x.articulos, 'artículo', 'artículos')} · ${plural(x.ordenes90, 'orden', 'órdenes')} en 90 días` })}
-          vacio={{ icono: BadgeCheck, titulo: 'Nadie sin RFC', texto: 'Todos los proveedores activos tienen RFC en Planta.', compacto: true }} />
+          vacio={{ icono: BadgeCheck, titulo: 'Nadie sin RFC', texto: 'Todos los proveedores activos tienen RFC en Taller.', compacto: true }} />
       </section>
 
       {reporte.rfcInvalido.length > 0 && (
@@ -241,13 +241,13 @@ export function ReporteSinRfcR2({ reporte, cargando, error, onReintentar, onAbri
       )}
 
       <section className="r2g-reporte-seccion" aria-labelledby="r2g-rep-ctas">
-        <h2 id="r2g-rep-ctas" className="r2g-reporte-titulo">De CTAS CRÉDITO (Contabilidad) sin RFC en Planta</h2>
+        <h2 id="r2g-rep-ctas" className="r2g-reporte-titulo">De CTAS CRÉDITO (Contabilidad) sin RFC en Taller</h2>
         {r.pestanasCtasCredito === 0 ? (
           <Nota>Todavía no llega la lista de CTAS CRÉDITO (la manda Julia cuando se conecte, FIN-23).</Nota>
         ) : reporte.deCtasCredito.length === 0 ? (
-          <Nota>Las {r.pestanasCtasCredito} pestañas de CTAS CRÉDITO se reconocen por RFC en Planta.</Nota>
+          <Nota>Las {r.pestanasCtasCredito} pestañas de CTAS CRÉDITO se reconocen por RFC en Taller.</Nota>
         ) : (
-          <Tabla etiqueta="Pestañas de CTAS CRÉDITO sin RFC en Planta" clave="pestana" densidad="compacta" fija={false} filas={reporte.deCtasCredito}
+          <Tabla etiqueta="Pestañas de CTAS CRÉDITO sin RFC en Taller" clave="pestana" densidad="compacta" fija={false} filas={reporte.deCtasCredito}
             columnas={[
               { id: 'pestana', titulo: 'Pestaña', celda: (c) => <span className="r2g-celda-doble"><span className="r2g-fuerte">{c.pestana}</span>{c.nombre !== c.pestana && <span className="r2g-sec">{c.nombre}</span>}</span> },
               { id: 'rfc', titulo: 'RFC', ancho: '180px', celda: (c) => <span className="r2g-clave">{c.rfc || '—'}</span> },

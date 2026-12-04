@@ -62,11 +62,11 @@ export function Riel({
   return (
     <>
       <aside ref={ref} id="r2-riel" className={clases('r2-riel', abierto && 'r2-riel--abierto', editando && 'r2-riel--editando')}
-        aria-label="Menú de Planta" {...(abierto ? { role: 'dialog', 'aria-modal': 'true' } : {})}>
+        aria-label="Menú de Taller" {...(abierto ? { role: 'dialog', 'aria-modal': 'true' } : {})}>
         <div className="r2-riel-cab">
-          <Link to={inicio} className="g3-logo r2-riel-logo" aria-label="Planta, inicio">
+          <Link to={inicio} className="g3-logo r2-riel-logo" aria-label="Taller, inicio">
             <span className="g3-logo-marca" aria-hidden="true">3G</span>
-            <span className="r2-riel-texto">Planta<small>3G Velarias</small></span>
+            <span className="r2-riel-texto">Taller<small>3G Velarias</small></span>
           </Link>
           {abierto ? (
             <button type="button" className="r2-boton-icono r2-boton-icono--normal r2-boton-icono--fantasma" onClick={alCerrar} aria-label="Cerrar menú" data-r2-foco="">

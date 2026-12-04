@@ -44,7 +44,7 @@ const EntrarCuentas3gPage = () => {
     return () => { vivo = false; };
   }, [navigate]);
 
-  return <VistaEntrando texto="Abriendo Cuentas 3G…" detalle="Entras con tu cuenta de Google de 3G y regresas a Planta." />;
+  return <VistaEntrando texto="Abriendo Cuentas 3G…" detalle="Entras con tu cuenta de Google de 3G y regresas a Taller." />;
 };
 
 export default EntrarCuentas3gPage;

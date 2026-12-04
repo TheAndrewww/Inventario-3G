@@ -13,7 +13,7 @@ function Marca({ subtitulo }) {
   return (
     <div className="r2g-entrar-marca">
       <span className="g3-logo-marca r2g-entrar-logo" aria-hidden="true">3G</span>
-      <h1 className="r2g-entrar-titulo">Planta <span className="r2g-entrar-titulo-sec">· 3G Velarias</span></h1>
+      <h1 className="r2g-entrar-titulo">Taller <span className="r2g-entrar-titulo-sec">· 3G Velarias</span></h1>
       {subtitulo && <p className="r2g-sec">{subtitulo}</p>}
     </div>
   );
@@ -50,7 +50,7 @@ export default function VistaEntrar({
               </>
             )}
             {!conFormulario && (
-              <p className="r2g-sec r2g-centro">El acceso con correo y contraseña ya no se usa en Planta. ¿No puedes entrar? Pide ayuda a Dirección.</p>
+              <p className="r2g-sec r2g-centro">El acceso con correo y contraseña ya no se usa en Taller. ¿No puedes entrar? Pide ayuda a Dirección.</p>
             )}
             {conFormulario && botonC3g && (
               <div className="r2g-entrar-separador" aria-hidden="true"><span>{emergenciaC3g ? 'Acceso de emergencia · solo Dirección' : 'o usa el acceso de siempre'}</span></div>
@@ -88,7 +88,7 @@ export default function VistaEntrar({
 
 /** «Entrando…» mientras Planta canjea el regreso de Cuentas 3G (mismo texto de la página). /entrar/cuentas3g la usa con
  * su propio `detalle` mientras va a Cuentas 3G. */
-export function VistaEntrando({ texto, detalle = 'Cuentas 3G ya revisó tu cuenta; Planta está abriendo tu sesión.' }) {
+export function VistaEntrando({ texto, detalle = 'Cuentas 3G ya revisó tu cuenta; Taller está abriendo tu sesión.' }) {
   return (
     <div className="r2g-entrar">
       <main className="r2g-entrar-bloque" role="status" aria-live="polite">

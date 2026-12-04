@@ -77,7 +77,7 @@ export default function VistaAvisos({
 
   const vacio = filtrando || busca
     ? { sinResultados: true, busqueda: busca || null, titulo: busca ? null : 'Sin avisos con estos filtros', texto: 'Prueba con otro día o quita los filtros.', alQuitar: quitar }
-    : { icono: Megaphone, titulo: 'Sin avisos en los últimos días', texto: 'Cuando Planta, Carla o Julia le avisen algo a Producción (etapas, archivos, tickets, cambios de fecha o recordatorios), aparece aquí.' };
+    : { icono: Megaphone, titulo: 'Sin avisos en los últimos días', texto: 'Cuando Taller, Carla o Julia le avisen algo a Producción (etapas, archivos, tickets, cambios de fecha o recordatorios), aparece aquí.' };
 
   const e = abierto ? estadoDe('aviso', abierto.estado) : null;
   // El motivo que da el servidor; si la página solo tiene su texto de siempre, no se repite
@@ -120,7 +120,7 @@ export default function VistaAvisos({
       {datos && faltan.length > 0 && (
         <Nota className="r2-prod-avisos-fuentes">
           {faltan.length === 2
-            ? <>Por ahora se ven los avisos que manda <strong>Planta</strong> al grupo Producción. Los de Carla y Julia (recordatorios, confirmación del calendario y cita confirmada al asesor) se sumarán aquí.</>
+            ? <>Por ahora se ven los avisos que manda <strong>Taller</strong> al grupo Producción. Los de Carla y Julia (recordatorios, confirmación del calendario y cita confirmada al asesor) se sumarán aquí.</>
             : <>Todavía no llegan aquí los avisos de <strong>{faltan[0].nombre}</strong>; se sumarán en cuanto Finanzas los mande.</>}
         </Nota>
       )}

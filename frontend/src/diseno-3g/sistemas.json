@@ -52,7 +52,7 @@
     },
     {
       "id": "planta",
-      "nombre": "Planta",
+      "nombre": "Taller",
       "descripcion": "Inventario, tickets de material, compras y producción",
       "icono": "planta",
       "degradado": [

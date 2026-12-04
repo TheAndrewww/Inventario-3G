@@ -11,7 +11,7 @@ export function BarraSuperior({ area, titulo, usuario, inicio }) {
   const nombreCorto = (usuario?.nombre || 'Mi perfil').replace(/\s*\(.*$/, '').split(/\s+/)[0];
   return (
     <header className="r2-barra">
-      <Link to={inicio} className="g3-logo r2-barra-logo r2-solo-movil" aria-label="Planta, inicio">
+      <Link to={inicio} className="g3-logo r2-barra-logo r2-solo-movil" aria-label="Taller, inicio">
         <span className="g3-logo-marca" aria-hidden="true">3G</span>
       </Link>
       <p className="r2-barra-area r2-solo-ancho">{area}</p>

@@ -81,7 +81,7 @@ export async function regresoDeCuentas3g(busqueda) {
   if (q.get('error')) {
     throw new Error(q.get('error') === 'access_denied'
       ? 'No terminaste de entrar con tu cuenta 3G. Vuelve a intentarlo.'
-      : 'Cuentas 3G no te dejó entrar a Planta. Vuelve a intentarlo o pide acceso a Dirección.');
+      : 'Cuentas 3G no te dejó entrar a Taller. Vuelve a intentarlo o pide acceso a Dirección.');
   }
   if (!ida || !q.get('code') || q.get('state') !== ida.state || Date.now() - (ida.en || 0) > DIEZ_MIN) {
     throw new Error('La entrada con tu cuenta 3G venció o no empezó en este navegador. Vuelve a intentarlo.');
@@ -94,11 +94,11 @@ export async function regresoDeCuentas3g(busqueda) {
       body: JSON.stringify({ code: q.get('code'), code_verifier: ida.verificador, nonce: ida.nonce }),
     });
   } catch {
-    throw new Error('No hay conexión con Planta. Revisa tu internet y vuelve a intentarlo.');
+    throw new Error('No hay conexión con Taller. Revisa tu internet y vuelve a intentarlo.');
   }
   const cuerpo = await r.json().catch(() => ({}));
   if (!r.ok || !cuerpo?.data?.token) {
-    if (rutaNoEncendida(r, cuerpo)) throw new Error('La entrada con cuenta 3G todavía no está encendida en Planta. Usa el acceso de siempre.');
+    if (rutaNoEncendida(r, cuerpo)) throw new Error('La entrada con cuenta 3G todavía no está encendida en Taller. Usa el acceso de siempre.');
     if (r.status === 429) throw new Error(cuerpo?.message || 'Demasiados intentos. Espera unos minutos.');
     throw new Error(cuerpo?.message || 'No se pudo entrar con tu cuenta 3G. Vuelve a intentarlo.');
   }

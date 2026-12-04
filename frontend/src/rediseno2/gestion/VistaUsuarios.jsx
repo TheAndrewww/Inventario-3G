@@ -95,7 +95,7 @@ export default function VistaUsuarios(p) {
           <CajonCuerpo>
             {reporteC3g && !usuarioEditando && (
               <SeccionCajon>
-                <Nota>Para que entre con su cuenta 3G, dale de alta también en Cuentas 3G › Personas con este mismo correo (o anótalo como «correo en Planta» en su ficha). La contraseña solo sirve para el acceso de siempre.</Nota>
+                <Nota>Para que entre con su cuenta 3G, dale de alta también en Cuentas 3G › Personas con este mismo correo (o anótalo como «correo en Taller» en su ficha). La contraseña solo sirve para el acceso de siempre.</Nota>
               </SeccionCajon>
             )}
             <SeccionCajon>
@@ -141,9 +141,9 @@ function ReporteCuenta3G({ r }) {
     <div className="r2g-reporte">
       <p className="r2g-linea r2g-reporte-resumen">
         <Estado tono={r.faltan.length ? 'aviso' : 'ok'} texto={r.faltan.length ? `Faltan ${numero(r.faltan.length)}` : 'Ya entraron todos'} />
-        <span><b>{numero(r.conCuenta)}</b> de {numero(r.activos)} usuarios activos ya entraron a Planta con su cuenta 3G.</span>
+        <span><b>{numero(r.conCuenta)}</b> de {numero(r.activos)} usuarios activos ya entraron a Taller con su cuenta 3G.</span>
       </p>
-      <Nota>Planta pasa a «solo cuenta 3G» cuando esta lista queda vacía. Modo de hoy: {r.modo === 'solo' ? 'solo cuenta 3G' : 'cuenta 3G y acceso de siempre'}.</Nota>
+      <Nota>Taller pasa a «solo cuenta 3G» cuando esta lista queda vacía. Modo de hoy: {r.modo === 'solo' ? 'solo cuenta 3G' : 'cuenta 3G y acceso de siempre'}.</Nota>
       {r.lista?.vieja && <p className="r2g-aviso-linea r2g-aviso-linea--aviso">La lista de Cuentas 3G no se actualiza desde hace más de 24 horas. Las sesiones siguen; avisa a Dirección para revisar Cuentas 3G.</p>}
       {r.emergencia && <p className="r2g-aviso-linea r2g-aviso-linea--aviso">La llave de emergencia está puesta: Dirección puede entrar con su contraseña. Quítala en cuanto Cuentas 3G responda.</p>}
       {r.emergencias.length > 0 && (
@@ -161,7 +161,7 @@ function ReporteCuenta3G({ r }) {
         </Seccion>
       )}
       <p className="r2g-linea">
-        A las personas se les da (y se les quita) la entrada en Cuentas 3G › Personas. Aquí solo se elige su rol en Planta, con el mismo correo o con el «correo en Planta» de su ficha.
+        A las personas se les da (y se les quita) la entrada en Cuentas 3G › Personas. Aquí solo se elige su rol en Taller, con el mismo correo o con el «correo en Taller» de su ficha.
         {r.emisor && <> <a href={r.emisor} target="_blank" rel="noreferrer" className="r2g-enlace">Abrir Cuentas 3G <ExternalLink size={14} aria-hidden="true" /></a></>}
       </p>
     </div>

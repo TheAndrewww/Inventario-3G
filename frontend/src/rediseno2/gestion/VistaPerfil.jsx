@@ -37,7 +37,7 @@ export default function VistaPerfil({ user, handleLogout }) {
       </Seccion>
       <div className="r2g-perfil-salir">
         <Boton nivel="contorno" icono={LogOut} alHacer={handleLogout}>Cerrar sesión</Boton>
-        <span className="r2g-sec">Sales de Planta en este equipo.</span>
+        <span className="r2g-sec">Sales de Taller en este equipo.</span>
       </div>
     </Pagina>
   );

@@ -94,7 +94,7 @@ export default function PedidosEncargadosPage() {
       datos: [['Encargado', titulo(s.encargado)], ['Pide', s.texto]],
       // 6-nov-2026: ya no se borra el renglón; queda «cancelado» para que la tableta se entere (antes seguía «por atender»).
       // La tableta no conoce «cancelado»: lo recibe como «No se puede» con la nota de abajo (routes/sistemas/almacen.js).
-      pasa: ['Desaparece de esta lista.', 'En la tableta del encargado sale como «No se puede», con la nota «Lo quitó el administrador en Planta».'],
+      pasa: ['Desaparece de esta lista.', 'En la tableta del encargado sale como «No se puede», con la nota «Lo quitó el administrador en Taller».'],
       confirmar: 'Borrar pedido', cancelar: 'No borrar', peligro: true,
     }))) return;
     setProcesando(s.id);

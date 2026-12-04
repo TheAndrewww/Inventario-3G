@@ -30,7 +30,7 @@ const PESTANA = {
 };
 
 /** Nombre claro de la pantalla (barra del celular). */
-export const tituloDeRutaR2 = (ruta) => TITULOS[ruta] || (ruta?.startsWith('/produccion/avisos') ? 'Avisos a Producción' : 'Planta');
+export const tituloDeRutaR2 = (ruta) => TITULOS[ruta] || (ruta?.startsWith('/produccion/avisos') ? 'Avisos a Producción' : 'Taller');
 
 /** Pestañas de la sección de esa ruta para el rol, con el orden guardado del usuario: [{ruta, texto, activa}]. */
 export function pestanasDeRuta(ruta, rol, userId) {

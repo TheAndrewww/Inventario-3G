@@ -49,7 +49,7 @@ export function LineaTiempo({ eventos = [], vacio = 'Sin movimientos todavía.',
   );
 }
 
-export function Mensaje({ texto, de = 'Planta', para, fecha, estado, className }) {
+export function Mensaje({ texto, de = 'Taller', para, fecha, estado, className }) {
   return (
     <figure className={clases('r2-mensaje', className)}>
       <figcaption className="r2-mensaje-cab">De {de}{para && <> · para {para}</>}</figcaption>

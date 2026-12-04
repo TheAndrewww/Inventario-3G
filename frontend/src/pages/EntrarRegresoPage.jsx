@@ -22,7 +22,7 @@ const EntrarRegresoPage = () => {
     enCurso.promesa.then(({ token, usuario, destino }) => {
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(usuario));
-      setTexto('Listo. Abriendo Planta…');
+      setTexto('Listo. Abriendo Taller…');
       window.location.replace(destino && destino !== '/login' && destino !== '/' ? destino : rutaInicialPorRol(usuario?.rol));
     }).catch((error) => {
       if (vivo) navigate('/login', { replace: true, state: { errorCuentas3g: error.message } });

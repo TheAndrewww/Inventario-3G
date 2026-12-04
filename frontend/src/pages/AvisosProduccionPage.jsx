@@ -10,7 +10,7 @@ import api from '../services/api';
 import VistaAvisos from '../rediseno2/produccion/VistaAvisos';
 
 const ORIGENES = [
-  { id: 'planta', nombre: 'Planta' },
+  { id: 'planta', nombre: 'Taller' },
   { id: 'carla', nombre: 'Carla' },
   { id: 'julia', nombre: 'Julia' },
 ];
