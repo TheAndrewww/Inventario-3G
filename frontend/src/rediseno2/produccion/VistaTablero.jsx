@@ -165,7 +165,9 @@ export default function VistaTablero({
         personalizado={personalizado} alOrdenOriginal={ordenOriginal} />
 
       {/* Carpeta de producción de la obra (planos y tickets): la misma pieza y la misma petición de hoy al abrirla */}
-      <ProyectoCarpetaModal isOpen={!!proyectoCarpeta} onClose={() => setProyectoCarpeta(null)} proyecto={proyectoCarpeta} />
+      {/* 3-dic · con TALLER_SUBIR_PRODUCCION, al subir producción ahí se vuelve a leer el tablero (marcas de manufactura y herrería) */}
+      <ProyectoCarpetaModal isOpen={!!proyectoCarpeta} onClose={() => setProyectoCarpeta(null)} proyecto={proyectoCarpeta}
+        onSubido={cargarDatos} />
     </Pagina>
   );
 }

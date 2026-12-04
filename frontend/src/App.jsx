@@ -51,12 +51,18 @@ import { rolPuedeVerG3 } from './diseno-3g/menuPlanta';
 import { AvisosFlotantes } from './rediseno2/fundacion/armazon/AvisosFlotantes';
 import VistaTabletasCalidad from './rediseno2/calidad/VistaTabletasCalidad';
 import { usePanelCalidad } from './rediseno2/calidad/usePanelCalidad';
+// 28-nov · Vista única (Inicio por perfil): solo existe con PLANTA_VISTA_UNICA encendida en el servidor para el rol
+import VistaInicio from './rediseno2/inicio/VistaInicio';
+import { useVistaUnica } from './rediseno2/inicio/useVistaUnica';
+import { rutaDeEntrada, almacenDelNavegador } from './rediseno2/inicio/vistaUnica';
 // Sofía (7-nov-2026): su ventana flotante, solo en pantallas internas y solo con VITE_SOFIA_FLOTANTE_URL (ver src/sofia)
 import SofiaFlotante from './sofia/SofiaFlotante.jsx';
 
+// La entrada de siempre; Inicio solo si el servidor ya dijo que es la entrada de esta persona (PLANTA_VISTA_UNICA_ARRANQUE).
+// Apagada, rutaDeEntrada da lo mismo que rutaInicialPorRol (no hay nada guardado en el navegador).
 const IndexRedirect = () => {
   const { user } = useAuth();
-  return <Navigate to={rutaInicialPorRol(user?.rol)} replace />;
+  return <Navigate to={rutaDeEntrada({ rol: user?.rol, userId: user?.id, almacen: almacenDelNavegador(), rutaDeSiempre: rutaInicialPorRol })} replace />;
 };
 
 // Quien no tiene esa vista en su menú no entra aunque teclee la URL
@@ -84,6 +90,15 @@ const SoloConCalidad = ({ children }) => {
   if (user?.rol !== 'administrador') return <Navigate to={rutaInicialPorRol(user?.rol)} replace />;
   if (panel.cargando) return null;
   if (!panel.activo) return <Navigate to={rutaInicialPorRol(user?.rol)} replace />;
+  return children;
+};
+
+// 28-nov · Inicio por perfil: solo con PLANTA_VISTA_UNICA encendida para el rol; si no, a la pantalla de siempre
+const SoloConVistaUnica = ({ children }) => {
+  const { user } = useAuth();
+  const vista = useVistaUnica();
+  if (vista.cargando) return null;
+  if (!vista.activo) return <Navigate to={rutaInicialPorRol(user?.rol)} replace />;
   return children;
 };
 
@@ -143,6 +158,7 @@ function App() {
                       }
                     >
                       <Route index element={<IndexRedirect />} />
+                      <Route path="inicio" element={<SoloConVistaUnica><VistaInicio /></SoloConVistaUnica>} />
                       <Route path="inventario" element={<SoloConVista path="/inventario"><InventarioPage /></SoloConVista>} />
                       <Route path="recepcion-mercancia" element={<RecepcionMercanciaPage />} />
                       <Route path="pedido" element={<PedidoPage />} />
