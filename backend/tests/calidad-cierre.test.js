@@ -78,7 +78,7 @@ test('tablero (toggleEtapa) con las banderas apagadas: la respuesta es la de hoy
 test('tablero con CALIDAD_AVAL_CIERRA: terminar herrería deja la obra en producción esperando el aval; «Preparado» manual sigue y se anota', async () => {
     banderas({ PANEL_CALIDAD: '1', CALIDAD_AVAL_CIERRA: '1' });
     const p = obra(2);
-    let r = await llamar(C.toggleEtapa, { params: { id: '2' }, body: { etapa: 'herreria', completado: true }, usuario: { id: 9, rol: 'almacen', nombre: 'Charly' } });
+    let r = await llamar(C.toggleEtapa, { params: { id: '2' }, body: { etapa: 'herreria', completado: true }, usuario: { id: 9, rol: 'almacen', nombre: 'Encargado A' } });
     assert.equal(r.codigo, 200);
     assert.equal(r.cuerpo.data.esperaCalidad, true);
     assert.equal(p.etapa_actual, 'produccion');

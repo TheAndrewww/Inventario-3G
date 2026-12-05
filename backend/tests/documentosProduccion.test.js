@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { palabrasDeNombre, archivoParaOperacion } from '../src/routes/sistemas/documentosProduccion.js';
 
 test('documentos de producción: palabras para buscar la obra por nombre', () => {
-    assert.deepEqual(palabrasDeNombre('Aracely Gómez Romero / MTO'), ['ARACELY', 'GOMEZ', 'ROMERO']);
+    assert.deepEqual(palabrasDeNombre('Clienta Gómez Pérez / MTO'), ['CLIENTA', 'GOMEZ', 'PEREZ']);
     assert.deepEqual(palabrasDeNombre('3G'), []);
 });
 

@@ -114,7 +114,7 @@ const llenarHoja = async () => {
     const v = await S.vistaObra(1, { repo });
     for (const p of v.hojas[0].puntos) await S.marcarPunto(1, p.id, { estado: 'ok' }, ctx);
     await S.marcarPunto(1, 'M2', { estado: 'defecto', nota: 'Más corta 5 cm; avisar al 462 555 0104; costo $3,500', saleAsi: true }, ctx);
-    await S.avalar(1, { nombre: 'Charly', observacionesInstalacion: 'Llevar tensor extra. Contacto obra@colegio.example' }, { ...ctx, ahora: new Date('2026-10-28T17:00:00Z') });
+    await S.avalar(1, { nombre: 'Encargado A', observacionesInstalacion: 'Llevar tensor extra. Contacto obra@colegio.example' }, { ...ctx, ahora: new Date('2026-10-28T17:00:00Z') });
 };
 
 test('apagada: /cerradas, /estado y /en-curso salen como hoy (sin `calidad`) y las sugerencias son 404', async () => {
@@ -140,7 +140,7 @@ test('encendida: cada obra trae `calidad` (avalada, sin hoja o en taller) sin te
     const cerradas = await s.pedir('GET', RUTAS[0], conLlave());
     const c1 = cerradas.json.obras.find((o) => o.obraId === '3G-26-0101').calidad;
     assert.equal(c1.estado, 'avalada');
-    assert.equal(c1.avaladaPor, 'Charly');
+    assert.equal(c1.avaladaPor, 'Encargado A');
     assert.match(c1.avaladaEn, /^2026-10-28T11:00:00-06:00$/, 'ISO de México como el resto de la puerta');
     assert.equal(c1.faltanAtributos, false);
     assert.deepEqual(c1.pendientes, []);

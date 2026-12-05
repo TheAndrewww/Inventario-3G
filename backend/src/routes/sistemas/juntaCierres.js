@@ -16,7 +16,7 @@ import { ProduccionProyecto, CampanaControl } from '../../models/index.js';
  *     Una «✗» en la semana ISO de esa fecha, con la nota (si la celda ya tenía nota, se suma). La misma nota dos veces: `ya`.
  *
  * Alcances: produccion.cerrar / campana.marcar, o las de los tickets de la junta (almacen.tickets o almacen.solicitar), las que
- * Operación ya tiene para cerrar lo que Charly confirma en la llamada.
+ * Operación ya tiene para cerrar lo que ENCARGADO A confirma en la llamada.
  */
 
 export const ALCANCE_CIERRE = 'produccion.cerrar';

@@ -40,7 +40,7 @@ beforeEach(() => {
     S.usarRepoCalidad(repo);
     reportes = [];
     avisos = [];
-    ctx = { repo, quien: 'Tableta de Charly', origen: 'tableta', encolarReporte: (id) => reportes.push(id), avisar: async (d) => { avisos.push(d); } };
+    ctx = { repo, quien: 'Tableta de Encargado A', origen: 'tableta', encolarReporte: (id) => reportes.push(id), avisar: async (d) => { avisos.push(d); } };
 });
 afterEach(() => {
     S.usarRepoCalidad(null);
@@ -102,7 +102,7 @@ test('estado de la hoja: sin atributos, sin revisar, en revisión, con defectos,
     assert.deepEqual(r.hoja.conteos, { total: 8, ok: 7, na: 0, defectos: 1, salenAsi: 1, pendientes: 0 });
     r = await S.avalar(1, { observacionesInstalacion: 'Llevar escalera larga' }, ctx);
     assert.equal(r.hoja.estado, 'avalada');
-    assert.equal(r.hoja.avaladaPor, 'Charly', 'Charly por omisión');
+    assert.equal(r.hoja.avaladaPor, S.NOMBRE_POR_OMISION, 'sin nombre firma el de por omisión');
 });
 
 test('cambiar atributos recalcula qué aplica; los puntos que dejan de aplicar se conservan pero no cuentan', async () => {
@@ -141,8 +141,8 @@ test('punto: defecto sin nota, «No aplica» sin permiso, punto o estado que no 
     assert.equal(r.punto.estado, 'pendiente');
     assert.equal(r.punto.nota, null);
     // Saber quién y desde dónde
-    r = await S.marcarPunto(3, 'M1', { estado: 'ok' }, { ...ctx, quien: 'Charly (web)', origen: 'web' });
-    assert.equal(r.punto.actualizadoPor, 'Charly (web)');
+    r = await S.marcarPunto(3, 'M1', { estado: 'ok' }, { ...ctx, quien: 'Encargado A (web)', origen: 'web' });
+    assert.equal(r.punto.actualizadoPor, 'Encargado A (web)');
     assert.equal(r.punto.origen, 'web');
 });
 
@@ -182,7 +182,7 @@ test('idempotencia: el mismo cambioId dos veces responde igual sin repetir; uno 
     await espera(() => S.marcarPunto(4, 'M3', { estado: 'ok', cambioId: 'tab1-0001' }, ctx), 409, /otro cambio/);
     await espera(() => S.marcarPunto(4, 'M3', { estado: 'ok', cambioId: 'tab1-attr-1' }, ctx), 409, /otro cambio/);
     await espera(() => S.cambiarAtributos(4, { atributos: { lleva_costura: true }, cambioId: 'tab1-0001' }, ctx), 409, /otro cambio/);
-    await espera(() => S.avalar(4, { nombre: 'Charly', cambioId: 'tab1-0001' }, ctx), 409, /otro cambio/);
+    await espera(() => S.avalar(4, { nombre: 'Encargado A', cambioId: 'tab1-0001' }, ctx), 409, /otro cambio/);
     assert.equal(repo._puntos.find((p) => p.punto_id === 'M3'), undefined, 'M3 no se marcó');
 
     // Dos cambios a la vez con el mismo cambioId (la tableta reintenta mientras el primero se guarda): uno solo se aplica
@@ -195,8 +195,8 @@ test('idempotencia: el mismo cambioId dos veces responde igual sin repetir; uno 
     // Avalar dos veces con el mismo cambioId
     const lista = await llenar(4, SOLO_MEMBRANA);
     assert.equal(lista.hoja.estado, 'lista');
-    const av1 = await S.avalar(4, { nombre: 'Charly', cambioId: 'tab1-aval' }, ctx);
-    const av2 = await S.avalar(4, { nombre: 'Charly', cambioId: 'tab1-aval' }, ctx);
+    const av1 = await S.avalar(4, { nombre: 'Encargado A', cambioId: 'tab1-aval' }, ctx);
+    const av2 = await S.avalar(4, { nombre: 'Encargado A', cambioId: 'tab1-aval' }, ctx);
     assert.equal(av1.hoja.estado, 'avalada');
     assert.equal(av2.repetido, true);
     assert.equal(reportes.length, 1, 'el reporte se encoló una vez');
@@ -212,7 +212,7 @@ test('aval: solo con la hoja lista; bloquea los puntos; encola el reporte; con l
     try { await S.avalar(5, {}, ctx); } catch (e) { assert.deepEqual(e.extra.porQueNo, ['27 puntos sin revisar']); }
     await llenar(5, VELARIA, { H9: { estado: 'defecto', nota: 'Lijado disparejo en una columna', saleAsi: true } });
     const guardadosAntes = repo._guardados.length;
-    const r = await S.avalar(5, { nombre: 'Charly', observacionesInstalacion: 'La columna 3 lleva retoque en sitio' }, ctx);
+    const r = await S.avalar(5, { nombre: 'Encargado A', observacionesInstalacion: 'La columna 3 lleva retoque en sitio' }, ctx);
     assert.equal(r.hoja.estado, 'avalada');
     assert.equal(r.cierre, null, 'sin CALIDAD_AVAL_CIERRA no cierra nada');
     assert.equal(repo._guardados.length, guardadosAntes, 'el proyecto no se guardó');
@@ -230,7 +230,7 @@ test('aval con CALIDAD_AVAL_CIERRA: pasa la obra a Preparado con la lógica del 
     banderas({ PANEL_CALIDAD: '1', CALIDAD_AVAL_CIERRA: '1' });
     const p = repo.agregarProyecto({ id: 6, nombre: 'ESTRUCTURA BODEGA', tiene_manufactura: false, herreria_completado: true, herreria_armado_completado: true, herreria_pintado_completado: true, etapa_actual: 'produccion' });
     await llenar(6, { lleva_membrana: false, lleva_estructura: true, acabado_estructura: 'galvanizado' });
-    const r = await S.avalar(6, { nombre: 'Charly' }, { ...ctx, usuarioId: null });
+    const r = await S.avalar(6, { nombre: 'Encargado A' }, { ...ctx, usuarioId: null });
     assert.deepEqual(r.cierre, { cerro: true, etapaAntes: 'produccion', etapa: 'instalacion' });
     assert.equal(p.etapa_actual, 'instalacion');
     assert.ok(p.instalacion_completado_en instanceof Date);
@@ -262,7 +262,7 @@ test('aval con CALIDAD_AVAL_CIERRA: si el paso a Preparado falla no queda nada a
     const p = repo.agregarProyecto({ id: 8, nombre: 'ESTRUCTURA ATORADA', tiene_manufactura: false, herreria_completado: true, herreria_armado_completado: true, herreria_pintado_completado: true, etapa_actual: 'produccion' });
     await llenar(8, { lleva_membrana: false, lleva_estructura: true, acabado_estructura: 'galvanizado' });
     fallaUnaVez(p, 'save');
-    await assert.rejects(() => S.avalar(8, { nombre: 'Charly', cambioId: 'tab1-aval-8' }, ctx), /se cayó la base/);
+    await assert.rejects(() => S.avalar(8, { nombre: 'Encargado A', cambioId: 'tab1-aval-8' }, ctx), /se cayó la base/);
     const hoja = repo._hojas.find((h) => h.proyecto_id === 8);
     assert.equal(hoja.avalada_en ?? null, null, 'la hoja no quedó avalada');
     assert.equal(hoja.estado, 'lista');
@@ -272,12 +272,12 @@ test('aval con CALIDAD_AVAL_CIERRA: si el paso a Preparado falla no queda nada a
     assert.equal(p.manufactura_completado, false, 'lo que marcarPreparado alcanzó a cambiar también se deshizo');
     assert.deepEqual([avisos, reportes], [[], []], 'sin aviso ni reporte de algo que no se guardó');
     // Antes, este reintento contestaba «repetido» y la obra se quedaba esperando para siempre
-    const r = await S.avalar(8, { nombre: 'Charly', cambioId: 'tab1-aval-8' }, ctx);
+    const r = await S.avalar(8, { nombre: 'Encargado A', cambioId: 'tab1-aval-8' }, ctx);
     assert.equal(r.repetido, false);
     assert.deepEqual(r.cierre, { cerro: true, etapaAntes: 'produccion', etapa: 'instalacion' });
     assert.equal(r.hoja.estado, 'avalada');
     assert.equal(p.etapa_actual, 'instalacion');
-    const r2 = await S.avalar(8, { nombre: 'Charly', cambioId: 'tab1-aval-8' }, ctx);
+    const r2 = await S.avalar(8, { nombre: 'Encargado A', cambioId: 'tab1-aval-8' }, ctx);
     assert.equal(r2.repetido, true);
     assert.deepEqual(avisos, [{ proyecto: 'ESTRUCTURA ATORADA' }], 'un solo aviso');
     assert.equal(reportes.length, 1);
@@ -286,7 +286,7 @@ test('aval con CALIDAD_AVAL_CIERRA: si el paso a Preparado falla no queda nada a
     await llenar(18, { lleva_membrana: false, lleva_estructura: true, acabado_estructura: 'galvanizado' });
     const anotarReal = repo.anotarEvento;
     repo.anotarEvento = async (d) => { if (d.tipo === 'cerro_produccion') throw new Error('se cayó la base'); return anotarReal(d); };
-    await assert.rejects(() => S.avalar(18, { nombre: 'Charly', cambioId: 'tab1-aval-18' }, ctx), /se cayó la base/);
+    await assert.rejects(() => S.avalar(18, { nombre: 'Encargado A', cambioId: 'tab1-aval-18' }, ctx), /se cayó la base/);
     repo.anotarEvento = anotarReal;
     assert.equal(q.etapa_actual, 'produccion');
     assert.equal(repo._hojas.find((h) => h.proyecto_id === 18).avalada_en ?? null, null);
@@ -304,7 +304,7 @@ test('aval: si otra cosa ya pasó la obra a Preparado mientras tanto, el aval no
         fresco.save = async () => { throw new Error('no debía guardarse'); };
         return fresco;
     };
-    const r = await S.avalar(9, { nombre: 'Charly' }, ctx);
+    const r = await S.avalar(9, { nombre: 'Encargado A' }, ctx);
     assert.deepEqual(r.cierre, { cerro: false, etapa: 'instalacion' });
     assert.equal(r.hoja.estado, 'avalada');
     assert.equal(r.obra.etapa, 'instalacion', 'la respuesta dice cómo está ahora');
@@ -515,7 +515,7 @@ test('religar tras borrar un renglón: la obra que sube no hereda la hoja avalad
     // ahora es «TOLDO B», que no tenía hoja. B no puede cerrar con la firma de A.
     const a = repo.agregarProyecto({ id: 90, nombre: 'TOLDO A', tiene_herreria: false });
     await llenar(90, SOLO_MEMBRANA);
-    await S.avalar(90, { nombre: 'Charly' }, ctx);
+    await S.avalar(90, { nombre: 'Encargado A' }, ctx);
     assert.equal(a.etapa_actual, 'instalacion');
     const hojaA = repo._hojas.find((h) => h.proyecto_id === 90);
     a.nombre = 'TOLDO B';
@@ -594,7 +594,7 @@ test('cierre automático con CALIDAD_AVAL_CIERRA: la obra espera el aval en prod
     assert.equal(repo._eventos.filter((e) => e.tipo === 'espera_calidad').length, 1);
     // El aval la pasa a Preparado con el aviso de siempre
     await llenar(91, VELARIA);
-    const av = await S.avalar(91, { nombre: 'Charly' }, ctx);
+    const av = await S.avalar(91, { nombre: 'Encargado A' }, ctx);
     assert.equal(av.cierre.cerro, true);
     assert.equal(p.etapa_actual, 'instalacion');
     assert.deepEqual(avisos, [{ proyecto: 'OBRA QUE ESPERA' }]);
@@ -663,10 +663,10 @@ test('sugerencias: se guardan por ID 3G o nombre exacto, sin obra quedan «sin_o
     assert.equal(v.hoja.sugerenciasPendientes, 2);
     assert.equal(v.hojas[0].puntos.find((p) => p.id === 'M2').sugerencias[0].nota, 'Dice que le falta una relinga');
     // Aplicar: se marca como lo dijo la llamada (origen carla)
-    const a = await S.aplicarSugerencia(s1.id, { ...ctx, quien: 'Charly' });
+    const a = await S.aplicarSugerencia(s1.id, { ...ctx, quien: 'Encargado A' });
     assert.equal(a.punto.estado, 'defecto');
     assert.equal(a.punto.origen, 'carla');
-    assert.equal(a.punto.actualizadoPor, 'Carla (lo aplicó Charly)');
+    assert.equal(a.punto.actualizadoPor, 'Carla (lo aplicó Encargado A)');
     assert.equal(s1.estado_sugerencia, 'aplicada');
     await espera(() => S.aplicarSugerencia(s1.id, ctx), 409, /aplicada/);
     await espera(() => S.aplicarSugerencia(s3.id, ctx), 409, /no se puede aplicar sola/);
@@ -688,7 +688,7 @@ test('sugerencias: si el punto ya traía un cambio más nuevo, «Aplicar» conte
     // La tableta marcó M1 con su reloj 4 minutos adelantado (se acepta hasta 5): ese cambio es «más nuevo» que el de ahora
     const ahora = new Date('2026-10-28T20:00:00Z');
     await S.marcarPunto(102, 'M1', { estado: 'ok', cuando: new Date(ahora.getTime() + 4 * 60000).toISOString() }, { ...ctx, ahora });
-    await espera(() => S.aplicarSugerencia(s.id, { ...ctx, ahora, quien: 'Charly' }), 409, /No se aplicó: ya había un cambio más nuevo/);
+    await espera(() => S.aplicarSugerencia(s.id, { ...ctx, ahora, quien: 'Encargado A' }), 409, /No se aplicó: ya había un cambio más nuevo/);
     assert.equal(s.estado_sugerencia, 'pendiente', 'antes quedaba «aplicada» sin haberse aplicado');
     assert.equal(repo._puntos.find((x) => x.punto_id === 'M1').estado, 'ok');
     assert.ok(repo._eventos.some((e) => e.tipo === 'marco_tarde' && e.punto_id === 'M1'), 'el intento queda en la bitácora');
@@ -783,5 +783,5 @@ test('lista de la tableta: en taller, listas para avalar y avaladas', async () =
     assert.deepEqual((await S.listarObras('listas', op)).obras.map((o) => o.proyectoId), [121]);
     const av = await S.listarObras('avaladas', op);
     assert.deepEqual(av.obras.map((o) => o.proyectoId), [122]);
-    assert.equal(av.obras[0].hoja.avaladaPor, 'Charly');
+    assert.equal(av.obras[0].hoja.avaladaPor, S.NOMBRE_POR_OMISION);
 });

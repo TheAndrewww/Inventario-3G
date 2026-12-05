@@ -5,13 +5,13 @@
  * calendario de instalaciones es donde se mueve el día a día. El dashboard ya cruzaba las dos
  * (frontend/src/utils/produccion.js · aplicarFechasCalendario), pero el backend —de donde el
  * bot saca los recordatorios del grupo de PRODUCCIÓN— solo veía la col D. Caso 21-sep-2026:
- * COLEGIO ATENAS se adelantó en el calendario al lunes 21 con la col D en 02-oct y el grupo
+ * CLIENTE A se adelantó en el calendario al lunes 21 con la col D en 02-oct y el grupo
  * nunca se enteró.
  *
  * Aquí vive la MISMA regla que el dashboard, para que los dos digan lo mismo:
  *  · Cita del calendario en el MES EN CURSO → manda el calendario, siempre (regla del
  *    usuario del 23-sep-2026, la misma del dashboard). Antes una cita posterior a la col D
- *    se ignoraba: JOSE LUIS GUERECA (col D 21-sep, cita 2-oct) se quedó con el 21-sep y el
+ *    se ignoraba: CLIENTE B (col D 21-sep, cita 2-oct) se quedó con el 21-sep y el
  *    aviso de las 16:00 del 1-oct no lo vio.
  *  · Cita de un mes posterior → solo si la col D va después o está vacía (o es MTO, que se
  *    rige solo por el calendario).
@@ -70,7 +70,7 @@ const PALABRAS_DE_CITA = new Set(['mto', 'gtia', 'retiro', 'reinst', 'reinstalac
 /**
  * Lo que el calendario le agrega a una cita para decir DÓNDE o DE QUÉ es el trabajo. No es
  * parte del nombre del cliente, así que no tiene por qué aparecer en el nombre del proyecto:
- * "LA TOSCANA / COCINA" sigue siendo el proyecto de LA TOSCANA.
+ * "CLIENTE F / COCINA" sigue siendo el proyecto de CLIENTE F.
  */
 const PALABRAS_DE_OBRA = new Set([
     'garantia', 'almacen', 'bodega', 'cocina', 'jardin', 'terraza', 'patio', 'alberca',
@@ -109,13 +109,13 @@ const citasPorNombre = (citas, unico = vocabularioUnico()) => {
     for (const cp of citas || []) {
         const key = normalizarNombre(cp.nombre);
         // CIMENTACIÓN = trabajo de producción en la obra; la instalación va DESPUÉS, cuando
-        // termina (CONDOMINIOS MAYORCA: cimentación mar-mié, instalación jueves). Casi siempre
+        // termina (CLIENTE C: cimentación mar-mié, instalación jueves). Casi siempre
         // va en el 2o renglón (`cliente`): mirando solo el nombre, el martes salía como instalación.
         if (!key || esCimentacion(cp, unico) || !cp.fecha) continue;
         const lista = (mapa[key] = mapa[key] || []);
-        // El RETIRO casi siempre va en el segundo renglón de la celda ("LUIS RÍOS" + "MTO RETIRO"),
+        // El RETIRO casi siempre va en el segundo renglón de la celda ("CLIENTE D" + "MTO RETIRO"),
         // que llega como `cliente`. Mirando solo el nombre, el retiro contaba como instalación y
-        // a Charly se le preguntaba por una producción que ni ha llegado al taller (19-oct-2026).
+        // a ENCARGADO A se le preguntaba por una producción que ni ha llegado al taller (19-oct-2026).
         const retiro = esRetiro(cp, unico);
         // Tipo de la cita con el vocabulario único (solo se informa: tipo_cita de la agenda y tipoCita de la puerta).
         // Dos: sin y con producto EXTENSIVO, porque aquí todavía no se sabe de qué obra es (contrato «tipo de cita v1»).
@@ -134,7 +134,7 @@ const citasPorNombre = (citas, unico = vocabularioUnico()) => {
  * Las citas de CIMENTACIÓN, aparte: no son la instalación, pero dicen que la instalación todavía
  * no llega. Si el proyecto tiene cimentación el mismo día o después de su fecha del Índice, esa
  * fecha ya no sirve: la instalación va cuando termine la cimentación y se pregunta cuando aparezca
- * en el calendario (regla del usuario, 5-nov-2026: CRIT ECATEPEC / GTIA / CIMENTACIÓN).
+ * en el calendario (regla del usuario, 5-nov-2026: CLIENTE E / GTIA / CIMENTACIÓN).
  */
 const citasDeCimentacion = (citas, unico = vocabularioUnico()) => {
     const mapa = {};
@@ -177,8 +177,8 @@ const fechasDe = (nombres, mapa) => {
 /**
  * Pedazos del nombre de una cita con los que se puede reconocer a un cliente. En el
  * calendario la celda es chica y el nombre completo no cabe, así que escriben un trozo:
- * "FELIX MALPICA" por "JUAN FELIX MALPICA LAGUNES", "LA TOSCANA" por
- * "LA TOSCANA | RICARDO HERBERT - ALE MOTULL / ALMACÉN". Se ignoran las palabras de la cita
+ * "NOMBRE2 APELLIDO1" por "NOMBRE1 NOMBRE2 APELLIDO1 APELLIDO2", "CLIENTE F" por
+ * "CLIENTE F | PERSONA A - PERSONA B / ALMACÉN". Se ignoran las palabras de la cita
  * y las cortas, que no distinguen a nadie ("LA", "DE", "MTO").
  */
 const trozosDistintivos = (nombreCita) => normalizarNombre(nombreCita)
@@ -190,7 +190,7 @@ const trozosDistintivos = (nombreCita) => normalizarNombre(nombreCita)
 /**
  * Citas del calendario del mes anterior, el en curso y el siguiente. La semana que cruza de
  * mes puede vivir en cualquiera de las dos pestañas: 27-sep → 3-oct está en SEPTIEMBRE, así
- * que el 1-oct, leyendo solo OCTUBRE y NOVIEMBRE, la cita del 2-oct de JOSE LUIS GUERECA no
+ * que el 1-oct, leyendo solo OCTUBRE y NOVIEMBRE, la cita del 2-oct de CLIENTE B no
  * existía. Cada cita ya trae su fecha real resuelta por leerCalendarioMes.
  */
 /**
@@ -228,7 +228,7 @@ export const leerCitasMesAnterior = async (hoy = hoyMexico()) => {
 /**
  * Sheets falla de vez en cuando por cuota, y ahí el calendario se cae entero: la agenda
  * contesta con la fecha del Índice y un proyecto que hoy se instala parece haberse recorrido.
- * El 29-sep-2026 eso cerró sola la pregunta de ELENA RIVERA ("cambió su fecha en el
+ * El 29-sep-2026 eso cerró sola la pregunta de CLIENTE G ("cambió su fecha en el
  * calendario"). Un tropiezo no puede costar eso: se reintenta antes de rendirse.
  */
 const conReintento = async (fn, etiqueta, intentos = 3) => {
@@ -279,8 +279,8 @@ export const resolverFechasInstalacion = (proyectos, citas, hoy = hoyMexico(), {
     }
 
     // 2) Respaldo por número. El cruce normal nunca liga "X / SECCIÓN 3" con "X" (el número
-    //    separa AURELIO AMEZOLA de AURELIO AMEZOLA II), pero el calendario escribe corto:
-    //    COLEGIO ATENAS / MADRE LILA / SECCIÓN 3 aparece solo como "COLEGIO ATENAS". Se liga
+    //    separa CLIENTE H de CLIENTE H II), pero el calendario escribe corto:
+    //    CLIENTE A / CONTACTO / SECCIÓN 3 aparece solo como "CLIENTE A". Se liga
     //    únicamente si la cita no trae número, ningún otro proyecto la reclamó y UN SOLO
     //    proyecto abierto cuadra con ella; con dos candidatos no se adivina.
     const libres = Object.keys(mapa).filter(n => !reclamados.has(n) && !numeralesDe(n));
@@ -304,8 +304,8 @@ export const resolverFechasInstalacion = (proyectos, citas, hoy = hoyMexico(), {
     }
 
     // 3) Respaldo por TROZO DEL NOMBRE, de la cita hacia los proyectos. En el calendario solo
-    //    cabe un pedazo del nombre ("LA TOSCANA / MTO" por "LA TOSCANA | RICARDO HERBERT -
-    //    ALE MOTULL / ALMACÉN / MTO"), y ese pedazo corto no se parece al nombre largo: la
+    //    cabe un pedazo del nombre ("CLIENTE F / MTO" por "CLIENTE F | PERSONA A -
+    //    PERSONA B / ALMACÉN / MTO"), y ese pedazo corto no se parece al nombre largo: la
     //    cita del 1-oct quedaba huérfana y el proyecto se quedaba con una cita de septiembre.
     //    Como en el calendario solo hay proyectos ABIERTOS, se busca al revés: si todos los
     //    trozos distintivos de la cita están en UN SOLO proyecto abierto, es de ese. Con dos
@@ -315,7 +315,7 @@ export const resolverFechasInstalacion = (proyectos, citas, hoy = hoyMexico(), {
         if (reclamados.has(n)) continue;
         const trozos = trozosDistintivos(n);
         // TODOS los trozos tienen que estar en el proyecto, y alguno tiene que ser largo: con
-        // uno solo y corto, "SAÚL GARCÍA" se pegaba al proyecto de "EMILIA ALEJO GARCÍA" por
+        // uno solo y corto, "NOMBRE1 GARCÍA" se pegaba al proyecto de "NOMBRE2 APELLIDO GARCÍA" por
         // el apellido. Si la cita trae un nombre que el proyecto no tiene, no es ese proyecto.
         if (!trozos.length || !trozos.some(t => t.length >= 5)) continue;
         const dueños = nombresProyecto.filter(({ norm }) => trozos.every(t => norm.includes(t)));
@@ -337,7 +337,7 @@ export const resolverFechasInstalacion = (proyectos, citas, hoy = hoyMexico(), {
 
     // ¿Ya hubo un RETIRO antes de la cita? Un MTO primero se retira de la obra, llega al taller y
     // luego se reinstala: solo esa reinstalación le toca a producción (regla del usuario,
-    // 19-oct-2026). Una cita MTO sin retiro antes ES el retiro, aunque no lo diga (LUIS RÍOS).
+    // 19-oct-2026). Una cita MTO sin retiro antes ES el retiro, aunque no lo diga (CLIENTE D).
     // Se mira también el mes anterior completo, porque el retiro suele ir semanas antes.
     const retiros = Object.entries(citasPorNombre([...citasAnteriores, ...(citas || [])], unico))
         .flatMap(([n, l]) => l.filter(c => c.retiro).map(c => ({ base: nombreBase(n), fecha: c.fecha })));
@@ -454,7 +454,7 @@ export const resumenProduccion = (p) => {
         listas,
         sin_planos: sinPlanos,
         // 13-nov-2026: un área que sigue pendiente manda sobre la etapa. Una obra ya en «Preparado» a la que se le sube
-        // producción nueva (PODER JUDICIAL SALVATIERRA: manufactura subida el 13, etapa 'instalacion') salía en el grupo
+        // producción nueva (CLIENTE I: manufactura subida el 13, etapa 'instalacion') salía en el grupo
         // como «producción lista» y se quedaba fuera del aviso de entrega.
         produccion_cerrada: pendientes.length === 0 && (etapaPasoProduccion || !sinPlanos)
     };
@@ -484,8 +484,8 @@ const fechaEnPalabras = (iso) => {
  * ¿Este cambio de fecha hay que avisarlo, y de qué tipo es?
  *  · 'adelanto': se vino encima, a hoy o mañana.
  *  · 'cambio': se movió (o se quedó sin fecha) una instalación de la semana que viene, que es
- *    de lo que el grupo ya está pendiente. PATRICIA RODRIGUEZ ANDA pasó del 23 al 29 y el
- *    grupo se quedó con la fecha vieja; EMMANUEL GARCIA pasó del viernes 25 al jueves 24
+ *    de lo que el grupo ya está pendiente. CLIENTE J pasó del 23 al 29 y el
+ *    grupo se quedó con la fecha vieja; CLIENTE K pasó del viernes 25 al jueves 24
  *    horas después de avisarlo y tampoco se dijo.
  *
  * Un movimiento entre fechas lejanas no se avisa: el calendario se acomoda todo el tiempo y
@@ -715,7 +715,7 @@ const guardarSeguimientoCalendario = async ({ proyectos, fechas, citas, hoy, uni
  *  · Se ADELANTÓ a hoy o a mañana. Los recordatorios de siempre (7:00, 14:00, 16:00) ya
  *    pasaron o miran otro día: sin esto, un adelanto a media tarde nadie lo sabía hasta que
  *    el camión se iba sin la pieza.
- *  · SE RECORRIÓ una fecha que ya se había avisado (PATRICIA RODRIGUEZ ANDA pasó del 23 al 29
+ *  · SE RECORRIÓ una fecha que ya se había avisado (CLIENTE J pasó del 23 al 29
  *    y el grupo se quedó con la fecha vieja), o se quedó sin fecha en el calendario.
  *
  * Los proyectos sin planos (MTO) no se avisan, igual que en los recordatorios del bot.
@@ -782,7 +782,7 @@ const revisarCambiosUnaVez = async () => {
         let cambio = clasificarCambio({ anterior, nueva, hoy });
         if (!cambio) continue;
         // (17-nov-2026) Sin cita en el calendario la fecha es la col D del Índice (fecha máxima), no una instalación.
-        // RAUL GONZALEZ ARAUJO - TERRAZA perdió su cita del 24 y cayó a la col D (hoy): salió «se instala HOY». Eso no
+        // CLIENTE L - TERRAZA perdió su cita del 24 y cayó a la col D (hoy): salió «se instala HOY». Eso no
         // es un adelanto: es una obra que se quedó sin cita.
         const sinCita = fechas.get(p.id)?.fuente === 'indice';
         // EL CALENDARIO MANDA: la col D nunca se anuncia como fecha de instalación, ni adelantada ni cambiada.

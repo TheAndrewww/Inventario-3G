@@ -598,7 +598,7 @@ router.get('/produccion/agenda', async (req, res) => {
 
         // La fecha que manda es la del CALENDARIO de instalaciones cuando va antes que la col D
         // (la misma regla del dashboard). Antes solo se miraba la col D y un proyecto adelantado
-        // en el calendario (COLEGIO ATENAS, 21-sep) nunca entraba a los recordatorios.
+        // en el calendario (CLIENTE A, 21-sep) nunca entraba a los recordatorios.
         const proyectos = await proyectosAbiertos();
         let fechas = null;
         let calendarioLeido = false;
@@ -623,11 +623,11 @@ router.get('/produccion/agenda', async (req, res) => {
                 fecha_instalacion: fecha,
                 fecha_indice: p.fecha_limite,
                 // (17-nov-2026) De dónde salió la fecha: 'calendario' = hay cita; 'indice' = no hay cita y quedó la col D
-                // (fecha máxima, NO una instalación). null = no se pudo leer el calendario. RAUL GONZALEZ ARAUJO - TERRAZA
-                // perdió su cita (el calendario dice ESTACIONAMIENTO) y cayó a la col D = hoy: Carla le preguntó a Charly.
+                // (fecha máxima, NO una instalación). null = no se pudo leer el calendario. CLIENTE L - TERRAZA
+                // perdió su cita (el calendario dice ESTACIONAMIENTO) y cayó a la col D = hoy: Carla le preguntó a ENCARGADO A.
                 fuente_fecha: fechas ? (fechas.get(p.id)?.fuente || null) : null,
                 etapa_actual: p.etapa_actual,
-                // MTO: a Charly solo se le pregunta si ya hubo un retiro antes (ver huboRetiro).
+                // MTO: a ENCARGADO A solo se le pregunta si ya hubo un retiro antes (ver huboRetiro).
                 es_mto: String(p.tipo_proyecto || '').toUpperCase() === 'MTO' || /\bMTO\b/i.test(p.nombre || ''),
                 retiro_previo: fechas?.get(p.id)?.retiroPrevio === true,
                 // Campos nuevos (6-nov-2026): el tipo de la cita de ese día con el vocabulario único (RETIRO, CIMENTACION,
@@ -654,7 +654,7 @@ router.get('/produccion/agenda', async (req, res) => {
  * GET /api/avisos-whatsapp/produccion/citas?fecha=YYYY-MM-DD
  * Las citas del calendario de ese día, tal como están escritas, con su horario.
  *
- * El bot contable lo usa para la confirmación del calendario: a Susana se le pregunta por
+ * El bot contable lo usa para la confirmación del calendario: a PERSONA B se le pregunta por
  * TODAS las citas del día siguiente (instalaciones, MTO, garantías, retiros), no solo por lo
  * que pasa por producción, porque el calendario se confirma completo.
  *
@@ -666,7 +666,7 @@ router.get('/produccion/citas', async (req, res) => {
         if (!fecha) return res.status(400).json({ success: false, message: 'Falta la fecha' });
 
         // Quién encabeza cada equipo, del apartado de DISTRIBUCIÓN DE EQUIPOS de la pestaña
-        // del mes (GERAS, MIGUEL, MANE…). El color de la celda de la hora dice de qué equipo
+        // del mes (ENCARGADO B, ENCARGADO C, ENCARGADO D…). El color de la celda de la hora dice de qué equipo
         // es la cita; aquí se le pone nombre y apellido a ese color.
         const MESES_TAB = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
             'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
@@ -700,13 +700,13 @@ router.get('/produccion/citas', async (req, res) => {
         const unico = vocabularioUnico();
         const citas = cercanas
             // Sin horario no es una cita: son las notas del calendario (ASUETO, "27 CUMPLE
-            // VICENTE", "CONTROL - C1"). Confirmar eso con el cliente no tiene sentido.
+            // PERSONA C", "CONTROL - C1"). Confirmar eso con el cliente no tiene sentido.
             .filter(c => c.fecha === fecha && c.nombre && c.hora)
             .map(c => {
                 const nombre = String(c.nombre).trim();
                 const cliente = (c.cliente || '').trim();
                 // La celda del calendario trae el cliente en el segundo renglón, y ahí es donde
-                // suele decir de qué es la cita: "MARCO ANTONIO ZAVALA" + "MTO".
+                // suele decir de qué es la cita: "CLIENTE N" + "MTO".
                 const completo = cliente ? `${nombre} / ${cliente}` : nombre;
                 const equipo = c.equipoHora || porColor.get(claveColor(c.colorHora)) || null;
                 return {
@@ -745,7 +745,7 @@ router.get('/produccion/citas', async (req, res) => {
 /**
  * GET /api/avisos-whatsapp/produccion/tickets-abiertos?proyectos=A|B
  *
- * Los tickets que almacén (Charly) no ha cerrado (pendiente/aprobado, de proyectos
+ * Los tickets que almacén (ENCARGADO A) no ha cerrado (pendiente/aprobado, de proyectos
  * abiertos). Con `proyectos` (separados por |) solo los de esos proyectos: el bot
  * contable pregunta a las 16:00 por los que se instalan mañana.
  *

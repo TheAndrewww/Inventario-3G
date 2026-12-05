@@ -130,8 +130,8 @@ export const getEquipoFromColor = (backgroundColor) => {
 
   // Gris - EQUIPO III. El calendario usa dos tonos de gris según el mes: 204,204,204 (0.80)
   // y 217,217,217 (0.851). El apartado de DISTRIBUCIÓN DE EQUIPOS manda: ahí EQUIPO III está
-  // pintado de 204 y así están pintadas sus citas. Con el rango corto, las de MIGUEL salían
-  // sin equipo (caso EMMANUEL GARCIA, 25-sep-2026). El gris del ALMACÉN (183 = 0.718) queda
+  // pintado de 204 y así están pintadas sus citas. Con el rango corto, las de ENCARGADO C salían
+  // sin equipo (caso CLIENTE K, 25-sep-2026). El gris del ALMACÉN (183 = 0.718) queda
   // fuera del rango a propósito.
   if (red > 0.78 && red < 0.87 && green > 0.78 && green < 0.87 && blue > 0.78 && blue < 0.87) {
     const diff = Math.abs(red - green) + Math.abs(green - blue) + Math.abs(red - blue);
@@ -184,9 +184,9 @@ export const getEquipoFromColor = (backgroundColor) => {
  */
 // Leer una pestaña del calendario cuesta caro (todo el formato de las celdas) y se pide
 // desde muchos lados a la vez: el panel de cada navegador cada 2 min, la sincronización cada
-// 5, la agenda del bot, las citas de Susana. El 29-sep-2026 eso agotó la cuota de lecturas
+// 5, la agenda del bot, las citas de PERSONA B. El 29-sep-2026 eso agotó la cuota de lecturas
 // por minuto de Sheets, el calendario se cayó y la agenda contestó con las fechas del Índice
-// (una pregunta a Charly se cerró sola). Una caché de un minuto no envejece nada —el
+// (una pregunta a ENCARGADO A se cerró sola). Una caché de un minuto no envejece nada —el
 // calendario no cambia tan rápido— y corta las lecturas repetidas.
 const CACHE_CAL_MS = Number(process.env.CALENDARIO_CACHE_MS || 60 * 1000);
 const cacheCalendario = new Map();
@@ -407,9 +407,9 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) =
 
             // Parsear el proyecto (formato: "NOMBRE / CLIENTE" o "NOMBRE"). Todo lo que va después
             // de la primera diagonal se queda en `cliente`: con solo la segunda parte se perdía la
-            // tercera, que es donde dice de qué es la cita. "TERESA MURILLO/MTO/ RETIRO" quedaba
-            // como MTO y el retiro contaba como instalación; "CRIT ECATEPEC / GTIA / CIMENTACIÓN"
-            // quedaba como GTIA y a Charly se le preguntó por una cimentación (5-nov-2026).
+            // tercera, que es donde dice de qué es la cita. "CLIENTE M/MTO/ RETIRO" quedaba
+            // como MTO y el retiro contaba como instalación; "CLIENTE E / GTIA / CIMENTACIÓN"
+            // quedaba como GTIA y a ENCARGADO A se le preguntó por una cimentación (5-nov-2026).
             const partes = nombreProyecto.split('/').map(p => p.trim());
             const nombre = partes[0];
             const cliente = partes.length > 1 ? partes.slice(1).filter(Boolean).join(' / ') || null : null;

@@ -126,13 +126,13 @@ test('Postgres: el aval con CALIDAD_AVAL_CIERRA y la espera del cierre se guarda
     const { recuperarPorSubetapas } = await import('../src/services/produccionSheets.service.js');
     assert.deepEqual(await recuperarPorSubetapas(p, 'produccion'), {});
     await llenar(p.id);
-    const av = await S.avalar(p.id, { nombre: 'Charly', observacionesInstalacion: 'Sin pendientes' }, ctx);
+    const av = await S.avalar(p.id, { nombre: 'Encargado A', observacionesInstalacion: 'Sin pendientes' }, ctx);
     assert.equal(av.cierre.cerro, true);
     const recargado = await ProduccionProyecto.findByPk(p.id);
     assert.equal(recargado.etapa_actual, 'instalacion');
     assert.ok(recargado.instalacion_completado_en);
     const [[h]] = await sequelize.query('SELECT estado, avalada_por, reporte_estado FROM calidad_hojas WHERE proyecto_id = :id', { replacements: { id: p.id } });
-    assert.deepEqual(h, { estado: 'avalada', avalada_por: 'Charly', reporte_estado: 'pendiente' });
+    assert.deepEqual(h, { estado: 'avalada', avalada_por: 'Encargado A', reporte_estado: 'pendiente' });
 
     banderas({});
     const q = await nuevo({ nombre: 'COMO HOY' });
@@ -157,7 +157,7 @@ test('Postgres: si el aval falla después de guardar la obra en Preparado, la ba
     };
     const cambioId = `${MARCA}-aval-medias`;
     try {
-        await assert.rejects(() => S.avalar(p.id, { nombre: 'Charly', cambioId }, ctx), /después del UPDATE/);
+        await assert.rejects(() => S.avalar(p.id, { nombre: 'Encargado A', cambioId }, ctx), /después del UPDATE/);
     } finally {
         ProduccionProyecto.prototype.marcarPreparado = real;
     }
@@ -168,10 +168,10 @@ test('Postgres: si el aval falla después de guardar la obra en Preparado, la ba
     assert.deepEqual(h, { estado: 'lista', avalada_en: null });
     const [[{ n }]] = await sequelize.query('SELECT COUNT(*)::int AS n FROM calidad_eventos WHERE cambio_id = :c', { replacements: { c: cambioId } });
     assert.equal(n, 0, 'el evento del aval tampoco quedó');
-    const r = await S.avalar(p.id, { nombre: 'Charly', cambioId }, ctx);
+    const r = await S.avalar(p.id, { nombre: 'Encargado A', cambioId }, ctx);
     assert.deepEqual([r.repetido, r.cierre.cerro], [false, true]);
     assert.equal((await ProduccionProyecto.findByPk(p.id)).etapa_actual, 'instalacion');
-    const otra = await S.avalar(p.id, { nombre: 'Charly', cambioId }, ctx);
+    const otra = await S.avalar(p.id, { nombre: 'Encargado A', cambioId }, ctx);
     assert.equal(otra.repetido, true);
     // Lo mismo con un punto: el repetido del mismo cambioId en otra transacción se contesta «repetido», sin 500
     const q = await nuevo({ nombre: 'PUNTO A MEDIAS', tiene_herreria: false });
@@ -203,7 +203,7 @@ test('Postgres: el aval y la terminal cierran la misma obra al mismo tiempo: se 
         // La terminal de Herrería la tiene leída de antes (como la petición que llega con su propia copia)
         const deLaTerminal = await ProduccionProyecto.findByPk(p.id);
         const [aval, terminal] = await Promise.all([
-            S.avalar(p.id, { nombre: 'Charly' }, ctxAviso),
+            S.avalar(p.id, { nombre: 'Encargado A' }, ctxAviso),
             deLaTerminal.completarSubEtapaProduccion('herreria', null)
         ]);
         // La terminal cerró solo si ganó el candado con la hoja ya avalada… y entonces el aval no; o al revés. Nunca los dos.
@@ -236,16 +236,16 @@ test('Postgres: volver a ligar por ID 3G y por nombre con acentos (translate en 
     const [[h]] = await sequelize.query('SELECT proyecto_id FROM calidad_hojas WHERE obra_id = :o', { replacements: { o: obraId } });
     assert.equal(h.proyecto_id, nuevoRenglon.id);
 
-    // Por nombre: «Pérgola  Ñandú» y «PERGOLA NANDU» son la misma obra; el renglón viejo ahora es otra
-    const a = await nuevo({ nombre: 'Pérgola  Ñandú' });
+    // Por nombre: «Pérgola  Montaña» y «PERGOLA MONTANA» son la misma obra; el renglón viejo ahora es otra
+    const a = await nuevo({ nombre: 'Pérgola  Montaña' });
     await S.cambiarAtributos(a.id, { atributos: SOLO_MEMBRANA }, ctx);
     await a.update({ nombre: `${MARCA}-TOLDO CAFETERÍA` });
-    const b = await nuevo({ nombre: 'PERGOLA NANDU' });
+    const b = await nuevo({ nombre: 'PERGOLA MONTANA' });
     const vb = await S.vistaObra(b.id);
     assert.equal(vb.hoja.faltanAtributos, false, 'se volvió a ligar por nombre');
     const [[hb]] = await sequelize.query('SELECT proyecto_id FROM calidad_hojas WHERE id = :id', { replacements: { id: vb.hoja.id } });
     assert.equal(hb.proyecto_id, b.id);
-    const otros = await S.repoSequelize.proyectosActivosPorClave(S.claveNombre(`${MARCA}-pérgola ñandú`));
+    const otros = await S.repoSequelize.proyectosActivosPorClave(S.claveNombre(`${MARCA}-pérgola montaña`));
     assert.deepEqual(otros.map((o) => o.id), [b.id]);
 });
 
@@ -281,7 +281,7 @@ test('Postgres: un renglón borrado no le pasa la hoja avalada a la obra que sub
     banderas({ PANEL_CALIDAD: '1', CALIDAD_AVAL_CIERRA: '1' });
     const a = await nuevo({ nombre: 'RENGLON BORRADO A', tiene_herreria: false });
     await llenar(a.id);
-    await S.avalar(a.id, { nombre: 'Charly' }, ctx);
+    await S.avalar(a.id, { nombre: 'Encargado A' }, ctx);
     // El sync liga por renglón: se borró A y su renglón ahora es B, en producción
     await a.update({ nombre: `${MARCA}-RENGLON BORRADO B`, etapa_actual: 'produccion', instalacion_completado_en: null });
     const b = await ProduccionProyecto.findByPk(a.id);

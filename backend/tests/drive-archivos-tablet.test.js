@@ -11,8 +11,8 @@ const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 
 test('los checks y avances de la tablet no son producción', () => {
     for (const n of [
-        'CHECK DE INSTALACION - VELARIA DEPORTIVA PURISIMA DEL RINCON | ING. ROGELIO AYALA 28-10-2026.pdf',
-        'CHECK DE SERVICIO - MAURICIO ALANIZ.pdf',
+        'CHECK DE INSTALACION - VELARIA DEPORTIVA CLIENTE V | ING. PERSONA A 28-10-2026.pdf',
+        'CHECK DE SERVICIO - CLIENTE W.pdf',
         'CHECK DE GARANTÍA - X.pdf',
         'AVANCE DIA 3 - OBRA 27-10-2026.pdf',
         'AVANCE - OBRA 27-10-2026.pdf',

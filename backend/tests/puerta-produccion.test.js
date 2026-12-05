@@ -88,8 +88,8 @@ const EN_CURSO = [
     base({ id: 25, nombre: 'CANCELADA EN TALLER', tipo_proyecto: 'CANCELADO', etapa_actual: 'produccion' }),
     base({ id: 26, nombre: 'INACTIVA EN TALLER', activo: false, etapa_actual: 'produccion' }),
     base({ id: 27, nombre: 'HERRERÍA LISTA EN DISEÑO', etapa_actual: 'diseno', tiene_herreria: true, herreria_completado: true }),
-    base({ id: 28, nombre: 'THELMA PADILLA', cliente: 'THELMA 462.123.9999 thelma@correo.example', etapa_actual: 'produccion' }),
-    base({ id: 29, nombre: 'THELMA PADILLA / MTO', etapa_actual: 'produccion', tipo_proyecto: 'MTO', es_extensivo: true })
+    base({ id: 28, nombre: 'CLIENTA EJEMPLO', cliente: 'CLIENTA 462.123.9999 clienta@correo.example', etapa_actual: 'produccion' }),
+    base({ id: 29, nombre: 'CLIENTA EJEMPLO / MTO', etapa_actual: 'produccion', tipo_proyecto: 'MTO', es_extensivo: true })
 ];
 
 const FOTO = { 1: '2026-11-03', 2: null, 21: '2026-11-10', 22: null };
@@ -99,8 +99,8 @@ const PROVEEDOR = { id: 7, nombre: 'ACEROS DEL BAJÍO SA DE CV', nombre_corto: '
 const llegadaAyer = new Date(`${AYER}T00:00:00Z`);
 const TICKETS = [
     { id: 101, ticket_id: 'T-0101', proyecto: 'Toldo Restaurante / MTO', estado: 'pendiente', fecha_hora: horasAtras(30), detalles: [{ dispersado: true }, { dispersado: false }] },
-    { id: 102, ticket_id: 'T-0102', proyecto: 'THELMA PADILLA / MTO', estado: 'aprobado', fecha_hora: horasAtras(20), detalles: [] },
-    { id: 103, ticket_id: 'T-0103', proyecto: 'thelma padilla', estado: 'pendiente', fecha_hora: horasAtras(10), detalles: [{ dispersado: true }] },
+    { id: 102, ticket_id: 'T-0102', proyecto: 'CLIENTA EJEMPLO / MTO', estado: 'aprobado', fecha_hora: horasAtras(20), detalles: [] },
+    { id: 103, ticket_id: 'T-0103', proyecto: 'clienta ejemplo', estado: 'pendiente', fecha_hora: horasAtras(10), detalles: [{ dispersado: true }] },
     { id: 104, ticket_id: 'T-0104', proyecto: 'OTRA OBRA', estado: 'pendiente', fecha_hora: horasAtras(5), detalles: [] },
     { id: 105, ticket_id: 'T-0105', proyecto: null, estado: 'pendiente', fecha_hora: horasAtras(4), detalles: [] }
 ];
@@ -570,7 +570,7 @@ test('en-curso: el taller (producción o planos sin terminar) con sus áreas, ob
     // El motivo y la fecha los escribe la persona: llegan con teléfono, correo, dirección y montos y salen tapados.
     pronosticos = [{ id: 21, p: {
         respuesta: 'no', motivo: 'falta tela; llamar al (462) 555 0101 o a ana@empresa.mx, anticipo 8500',
-        fechaPropuesta: 'cuando paguen el saldo 12,500 en Av. Siempre Viva 742', autor: 'Charly',
+        fechaPropuesta: 'cuando paguen el saldo 12,500 en Av. Siempre Viva 742', autor: 'Encargado A',
         preguntadoEn: new Date(AHORA).toISOString(), contestadoEn: new Date(AHORA).toISOString()
     } }];
     fallarTickets = false;
@@ -610,14 +610,14 @@ test('en-curso: el taller (producción o planos sin terminar) con sus áreas, ob
         }]);
         assert.deepEqual(toldo.material.sinOrden, [{ nombre: 'Tensor 3/8', cantidad: 4, unidad: 'piezas' }]);
 
-        const [, pergola, thelma, thelmaMto] = r.json.obras;
+        const [, pergola, clienta, clientaMto] = r.json.obras;
         assert.equal(pergola.etapa, 'diseno');
         assert.equal(pergola.observaciones.compras, 'Saldo ••• + iva; anticipo •••; ••• y •••; proveedor •••');
         assert.deepEqual(pergola.material, { tickets: [], ordenes: [], sinOrden: [] });
-        assert.deepEqual(thelma.material.tickets.map((t) => t.folio), ['T-0103'], 'el de nombre idéntico gana');
-        assert.equal(thelma.cliente, 'THELMA ••• •••');
-        assert.deepEqual(thelmaMto.material.tickets.map((t) => t.folio), ['T-0102']);
-        assert.deepEqual(thelmaMto.material.ordenes.map((o) => [o.folio, o.llegadaEstimada, o.vencida, o.proveedor]), [['OC-0503', null, false, null]]);
+        assert.deepEqual(clienta.material.tickets.map((t) => t.folio), ['T-0103'], 'el de nombre idéntico gana');
+        assert.equal(clienta.cliente, 'CLIENTA ••• •••');
+        assert.deepEqual(clientaMto.material.tickets.map((t) => t.folio), ['T-0102']);
+        assert.deepEqual(clientaMto.material.ordenes.map((o) => [o.folio, o.llegadaEstimada, o.vencida, o.proveedor]), [['OC-0503', null, false, null]]);
 
         assert.equal(r.json.material.hoy, HOY);
         assert.deepEqual(r.json.material.ordenes, [ // las de hoy primero
@@ -670,8 +670,8 @@ test('en-curso: cada ticket sale en una sola obra, la suya, aunque la parecida c
     // Página 1: 400 a 449; página 2: 450 a 499. Las obras parecidas quedan en páginas distintas.
     const taller = Array.from({ length: 100 }, (_, i) => base({ id: 400 + i, nombre: `TALLER ${i}`, etapa_actual: 'produccion' }));
     const nombrar = (id, datos) => { taller[id - 400] = base({ id, etapa_actual: 'produccion', ...datos }); };
-    nombrar(428, { nombre: 'THELMA PADILLA' });
-    nombrar(490, { nombre: 'THELMA PADILLA / MTO', tipo_proyecto: 'MTO', es_extensivo: true });
+    nombrar(428, { nombre: 'CLIENTA EJEMPLO' });
+    nombrar(490, { nombre: 'CLIENTA EJEMPLO / MTO', tipo_proyecto: 'MTO', es_extensivo: true });
     nombrar(460, { nombre: 'LUIS GÓMEZ / MTO', tipo_proyecto: 'MTO', es_extensivo: true });
     nombrar(431, { nombre: 'TOLDO ESCUELA', obra: '3G-26-0431' });
     nombrar(440, { nombre: 'VELARIA JARDÍN' });
@@ -682,8 +682,8 @@ test('en-curso: cada ticket sale en una sola obra, la suya, aunque la parecida c
         base({ id: 700, nombre: 'TOLDO ESCUELA', etapa_actual: 'completado', obra: '3G-26-0700' }) // entregada
     ];
     tickets = [
-        { id: 902, ticket_id: 'T-0902', proyecto: 'THELMA PADILLA / MTO', estado: 'pendiente', fecha_hora: horasAtras(9), detalles: [] },
-        { id: 903, ticket_id: 'T-0903', proyecto: 'thelma padilla', estado: 'aprobado', fecha_hora: horasAtras(8), detalles: [] },
+        { id: 902, ticket_id: 'T-0902', proyecto: 'CLIENTA EJEMPLO / MTO', estado: 'pendiente', fecha_hora: horasAtras(9), detalles: [] },
+        { id: 903, ticket_id: 'T-0903', proyecto: 'clienta ejemplo', estado: 'aprobado', fecha_hora: horasAtras(8), detalles: [] },
         { id: 904, ticket_id: 'T-0904', proyecto: 'Luis Gomez', estado: 'pendiente', fecha_hora: horasAtras(7), detalles: [] },
         { id: 905, ticket_id: 'T-0905', proyecto: 'LUIS GÓMEZ / MTO', estado: 'pendiente', fecha_hora: horasAtras(6), detalles: [] },
         // Con ID 3G (EMPATE_POR_OBRA) el ID manda: aunque el nombre no empate, y aunque empate con otra obra
@@ -704,7 +704,7 @@ test('en-curso: cada ticket sale en una sola obra, la suya, aunque la parecida c
             const obras = new Map([...a.json.obras, ...b.json.obras].map((o) => [o.proyectoId, o]));
             const folios = (id) => obras.get(id).material.tickets.map((t) => t.folio);
 
-            assert.deepEqual(folios(428), ['T-0903'], 'en la página 1 no se cuela el de «THELMA PADILLA / MTO»');
+            assert.deepEqual(folios(428), ['T-0903'], 'en la página 1 no se cuela el de «CLIENTA EJEMPLO / MTO»');
             assert.deepEqual(obras.get(428).material.sinOrden, []);
             assert.deepEqual(folios(490), ['T-0902'], 'el de «/ MTO» va a su obra de la página 2');
             assert.deepEqual(obras.get(490).material.sinOrden, [{ nombre: 'Lona PVC 650', cantidad: 6, unidad: 'metros' }]);
@@ -725,24 +725,24 @@ test('en-curso: cada ticket sale en una sola obra, la suya, aunque la parecida c
 
 test('duenoDelTicket: con todas las obras abiertas, la regla de mismosProyectos y el ID 3G primero', () => {
     const obras = [
-        { id: 1, nombre: 'THELMA PADILLA', obra_id: null },
-        { id: 2, nombre: 'THELMA PADILLA / MTO', obra_id: '3G-26-0002' },
+        { id: 1, nombre: 'CLIENTA EJEMPLO', obra_id: null },
+        { id: 2, nombre: 'CLIENTA EJEMPLO / MTO', obra_id: '3G-26-0002' },
         { id: 3, nombre: 'Casa Club - Gtia', obra_id: null },
         { id: 4, nombre: 'CASA CLUB', obra_id: null }
     ];
     const indice = P.indiceDeObras(obras);
     const de = (t) => P.duenoDelTicket(t, indice).obra?.id ?? null;
-    assert.equal(de({ proyecto: 'Thelma Padilla' }), 1);
-    assert.equal(de({ proyecto: 'THELMA PADILLA / MTO' }), 2);
-    assert.equal(de({ proyecto: 'THELMA PADILLA-MTO' }), 1, 'como mismosProyectos: «PADILLA-MTO» no empata con «PADILLA / MTO»');
-    assert.equal(de({ proyecto: 'THELMA PADILLA / MTO / 2' }), null, 'empata con 1 y 2 y no es idéntico a ninguna');
+    assert.equal(de({ proyecto: 'Clienta Ejemplo' }), 1);
+    assert.equal(de({ proyecto: 'CLIENTA EJEMPLO / MTO' }), 2);
+    assert.equal(de({ proyecto: 'CLIENTA EJEMPLO-MTO' }), 1, 'como mismosProyectos: «EJEMPLO-MTO» no empata con «EJEMPLO / MTO»');
+    assert.equal(de({ proyecto: 'CLIENTA EJEMPLO / MTO / 2' }), null, 'empata con 1 y 2 y no es idéntico a ninguna');
     assert.equal(de({ proyecto: 'casa club' }), 4);
     assert.equal(de({ proyecto: 'Casa Club - Gtia' }), 3);
     assert.equal(de({ proyecto: 'CASA CLUB / LONA' }), 4, 'la obra es prefijo del ticket');
-    assert.equal(de({ proyecto: 'THELMA' }), null);
+    assert.equal(de({ proyecto: 'CLIENTA' }), null);
     assert.equal(de({ proyecto: null }), null);
     assert.equal(de({ proyecto: 'otro nombre', obra_id: '3G-26-0002' }), 2, 'el ID manda');
-    assert.equal(de({ proyecto: 'THELMA PADILLA', obra_id: '3G-26-0999' }), null, 'con un ID que no está abierto, ninguna');
+    assert.equal(de({ proyecto: 'CLIENTA EJEMPLO', obra_id: '3G-26-0999' }), null, 'con un ID que no está abierto, ninguna');
     // Debe dar lo mismo que comparar contra todas con mismosProyectos (la búsqueda por índice no pierde candidatas)
     const nombres = ['A', 'A / B', 'A/B', 'A - B', 'A-B', 'A B', 'A /B', 'A- B', 'AB', 'A / B / C', 'B', 'Á', ' a ', 'A -B'];
     const todas = nombres.map((nombre, i) => ({ id: i + 1, nombre, obra_id: null }));
@@ -824,14 +824,14 @@ test('en-curso con VENCIDAS_USA_JULIA: la llegada de Julia manda si es más nuev
             const r = await pedir('/api/sistemas/v1/produccion/en-curso');
             assert.equal(r.status, 200);
             assert.deepEqual(r.json.avisos, []);
-            const [toldo, , , thelmaMto] = r.json.obras;
+            const [toldo, , , clientaMto] = r.json.obras;
             // La 501 venció ayer con su fecha, pero Julia la espera pasado mañana: ya no está vencida.
             assert.deepEqual(toldo.material.ordenes, [{
                 folio: 'OC-0501', estado: 'enviada', proveedor: 'Aceros Bajío', llegadaEstimada: sumarDias(HOY, 2), vencida: false,
                 llegadaDeJulia: true, llegadaOrden: AYER, articulos: [{ nombre: 'Cable acero 1/4', cantidad: 12, unidad: 'metros' }]
             }]);
             // La 503 (por aprobar) no tenía fecha: sale la de Julia
-            assert.deepEqual(resumen(thelmaMto.material.ordenes), [['OC-0503', HOY, false, true, null, null]]);
+            assert.deepEqual(resumen(clientaMto.material.ordenes), [['OC-0503', HOY, false, true, null, null]]);
 
             // Material del día: hoy (504 y 508, por id), luego ayer (505) y hace 5 días (506). Fuera: 501 (Julia la
             // recorrió), 507 (su fecha es mañana y Julia no la adelanta), 509 (recibida) y 510 (borrador).
@@ -1001,7 +1001,7 @@ test('nunca salen teléfonos, correos, direcciones, importes ni llaves (en ningu
     assert.ok(!todo.includes('@'), 'salió un correo');
     assert.ok(!/Siempre Viva|Col\. Centro/.test(todo), 'salió una dirección');
     // Los datos sembrados sí pasaron por las respuestas (si no, esta prueba no probaría nada)
-    for (const sembrado of ['Dueña: ••• tel •••; instalar en •••', 'THELMA ••• •••', 'ANA LÓPEZ ••• •••', 'anticipo •••']) {
+    for (const sembrado of ['Dueña: ••• tel •••; instalar en •••', 'CLIENTA ••• •••', 'ANA LÓPEZ ••• •••', 'anticipo •••']) {
         assert.ok(todo.includes(sembrado), `no salió «${sembrado}»`);
     }
     assert.ok(!todo.includes(LLAVE) && !todo.includes(ENV_BUENO.LLAVE_ENTRANTE_OPERACION_SHA256), 'salió la llave o su huella');
@@ -1051,7 +1051,7 @@ test('sinDatos: teléfonos y montos fuera; fechas, medidas y folios se quedan', 
     };
     for (const [antes, despues] of Object.entries(tapados)) assert.equal(P.sinDatos(antes), despues, antes);
     // Fechas, folios, cantidades chicas y nombres se quedan
-    for (const igual of ['pago el 2026-11-03', 'pago OC-0501', 'total 3 piezas', '1500 metros en total', 'THELMA PADILLA / MTO', 'Cable acero 1/4', 'Lona PVC 650']) {
+    for (const igual of ['pago el 2026-11-03', 'pago OC-0501', 'total 3 piezas', '1500 metros en total', 'CLIENTA EJEMPLO / MTO', 'Cable acero 1/4', 'Lona PVC 650']) {
         assert.equal(P.sinDatos(igual), igual, igual);
     }
     assert.equal(P.sinDatos('   '), null);

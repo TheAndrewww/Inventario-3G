@@ -5,8 +5,8 @@ import { sequelize } from '../config/database.js';
  * B1 paso 1 · PLA-14 — Bitácora de los avisos que Carla y Julia mandan a Producción por la línea del contable.
  *
  * Finanzas la llena con POST /api/sistemas/v1/bitacora-avisos (FIN-09, bandera BITACORA_A_PLANTA) después de cada
- * envío que SÍ salió: recordatorios del grupo Producción, Producción en privado (Charly), la confirmación del
- * calendario (Susana) y la cita confirmada al asesor. Planta › Producción › Avisos la junta con la cola propia.
+ * envío que SÍ salió: recordatorios del grupo Producción, Producción en privado (ENCARGADO A), la confirmación del
+ * calendario (PERSONA B) y la cita confirmada al asesor. Planta › Producción › Avisos la junta con la cola propia.
  *
  * Solo se agregan renglones (nadie los edita). Una entrega repetida no se anota dos veces: además de la
  * Idempotency-Key de la puerta, `huella` (origen, destino, hora de envío y texto) es única.

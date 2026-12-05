@@ -26,7 +26,7 @@ export const normRfc = (v) => String(v ?? '').toUpperCase().replace(/[\s.-]/g, '
 export const rfcValido = (v) => RE_RFC.test(normRfc(v));
 
 const RELLENO = new Set(['SA', 'DE', 'CV', 'RL', 'SC', 'SAS', 'SRL', 'SAPI', 'S', 'A', 'C', 'V', 'DEL', 'LA', 'LAS', 'LOS', 'EL', 'Y']);
-/** «Pinturas Berel, S.A. de C.V. (Efrén)» → «PINTURAS BEREL». Igual que Finanzas arma el nombre de cada pestaña. */
+/** «Pinturas Ejemplo, S.A. de C.V. (Persona)» → «PINTURAS EJEMPLO». Igual que Finanzas arma el nombre de cada pestaña. */
 export const nombreClave = (s) => String(s ?? '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toUpperCase()

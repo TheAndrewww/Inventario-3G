@@ -191,7 +191,7 @@ test('aviso al encargado que no sale: queda anotado, campana al administrador (u
     assert.equal(campanas[0].titulo, 'No salió el aviso al encargado');
     assert.match(campanas[0].mensaje, /Almacén contestó a Prueba \(«tornillos de prueba»: No se puede\), pero el WhatsApp al grupo Requisiciones no salió/);
     // La cola tira error: también se anota, pero la campana no se repite antes de una hora
-    assert.equal(await S.avisarRespuestaAlEncargado({ ...fila, id: 12 }, { ...piezas, enviar: async () => { throw new Error('cola caída'); }, ahora: reloj('2026-11-06T16:20:00Z') }), false, 'nunca tumba la respuesta de Charly');
+    assert.equal(await S.avisarRespuestaAlEncargado({ ...fila, id: 12 }, { ...piezas, enviar: async () => { throw new Error('cola caída'); }, ahora: reloj('2026-11-06T16:20:00Z') }), false, 'nunca tumba la respuesta de Encargado A');
     assert.equal(campanas.length, 1, 'una campana por hora como máximo');
     const guardado = JSON.parse(cfg.datos.get('avisos_encargado_no_salieron'));
     assert.deepEqual(guardado.lista.map((a) => [a.id, a.respuesta, a.motivo]), [['almacen-12', 'No se puede', 'cola caída'], ['almacen-11', 'No se puede', 'WhatsApp apagado o no se pudo encolar']]);
@@ -247,10 +247,10 @@ test('«borrar» un pedido lo deja cancelado: la tableta lo recibe como «No se 
         // Borrar otra vez: ya no existe
         await borrarPedidoEncargado({ params: { id: '9' }, usuario: { nombre: 'Admin' } }, res);
         assert.equal(res.codigo, 404);
-        // Vuelta 1: Charly contesta con la lista de antes abierta. Ya no lo revive (antes daba 200 y pasaba a «surtida»).
+        // Vuelta 1: Encargado A contesta con la lista de antes abierta. Ya no lo revive (antes daba 200 y pasaba a «surtida»).
         process.env.PLANTA_SEGUIMIENTO = 'encargado';
         const resPatch = { status(c) { this.codigo = c; return this; }, json(b) { this.cuerpo = b; return this; } };
-        await responderPedidoEncargado({ params: { id: '9' }, body: { estado: 'surtida' }, usuario: { nombre: 'Charly' } }, resPatch);
+        await responderPedidoEncargado({ params: { id: '9' }, body: { estado: 'surtida' }, usuario: { nombre: 'Encargado A' } }, resPatch);
         assert.equal(resPatch.codigo, 404);
         assert.equal(resPatch.cuerpo.message, 'Ese pedido lo quitó el administrador');
         assert.equal(fila.estado, 'cancelada', 'sigue cancelado');

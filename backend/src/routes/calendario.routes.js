@@ -89,7 +89,7 @@ router.get('/mes/:mes/equipos', obtenerDistribucionEquiposMes);
  * pedido, los documentos con importes ni los formatos de cierre.
  * Acceso: los mismos roles que ven el calendario.
  *
- * Ejemplo: /api/calendario/proyecto/ventas?nombre=ARQ.%20VIRIDIANA%20NU%C3%91EZ%20RAMIREZ&mes=AGOSTO
+ * Ejemplo: /api/calendario/proyecto/ventas?nombre=ARQ.%20CLIENTE%20O&mes=AGOSTO
  */
 router.get(
   '/proyecto/ventas',

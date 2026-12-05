@@ -643,7 +643,7 @@ export const cambiarAtributos = async (ref, datos = {}, ctx = {}) => {
 };
 
 /**
- * Avalar (POST /obras/:id/avalar): la hoja debe estar lista. Firma (Charly por omisión), observaciones para instalación,
+ * Avalar (POST /obras/:id/avalar): la hoja debe estar lista. Firma (NOMBRE_POR_OMISION si no viene), observaciones para instalación,
  * encola el reporte PDF y, con CALIDAD_AVAL_CIERRA, pasa la obra a «Preparado» con la lógica de siempre y el mismo aviso.
  */
 export const avalar = async (ref, datos = {}, ctx = {}) => {
@@ -792,7 +792,7 @@ export const calidadDetieneCierre = async (proyecto, { repo = repoActivo } = {})
 
 /**
  * ¿El aval ya pasó esta obra a «Preparado» mientras quien llama la tenía leída de antes? (29-oct, revisión). Va justo
- * después de calidadDetieneCierre === false: si la terminal terminó la última área mientras Charly avalaba, esperó el
+ * después de calidadDetieneCierre === false: si la terminal terminó la última área mientras ENCARGADO A avalaba, esperó el
  * candado de la obra, encontró la hoja avalada y, con su copia vieja («produccion»), la habría cerrado y avisado otra
  * vez. → el proyecto como está en la base si ya está en Preparado (o cerrado), o null. Solo con CALIDAD_AVAL_CIERRA
  * (apagada: null sin tocar la base, como hoy). Si la lectura falla, null: cierra como siempre.

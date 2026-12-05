@@ -125,10 +125,10 @@ test('celdas que Planta no entiende: palabra mal escrita, color que contradice y
     assert.match(motivosNoEntendida(cita('ROSA PÉREZ', 'RETIRO Y REINSTALACIÓN')).join(), /RETIRO y REINSTALACIÓN/);
     // Lo que sí se entiende no sale (nombres, lugares, abreviaturas de siempre)
     for (const [nombre, cliente] of [['JUAN GARCÍA', 'COCINA'], ['LA ARBOLEDA', 'MTO'], ['ROSA PÉREZ', 'MANTTO'], ['COLEGIO NORTE', 'GTIA / CIMENTACIÓN'],
-        ['ROSA PÉREZ', 'MTO / RETIRO'], ['MARTÍN RETANA', null], ['ROSA PÉREZ', 'INSTALACIÓN'], ['ROSA PÉREZ', 'EXTENSIVO'], ['GTIA MOTO CLUB', null],
+        ['ROSA PÉREZ', 'MTO / RETIRO'], ['PERSONA RETANA', null], ['ROSA PÉREZ', 'INSTALACIÓN'], ['ROSA PÉREZ', 'EXTENSIVO'], ['GTIA MOTO CLUB', null],
         // Verificación del 6-nov-2026: nombres antes de la diagonal, o que también llegan después, ya no dan falsos avisos
-        ['RAMIRO GONZALEZ', 'MTO'], ['JUAN MTZ', 'MTO'], ['RAMIRO GONZALEZ / MTO', null], ['JUAN MTZ / MTO', null],
-        ['PARQUE SUR', 'JUAN MTZ / MTO'], ['PARQUE SUR', 'RAMIRO GONZALEZ / MTO'], ['RETRIO ROSA', 'MTO']]) {
+        ['RAMIRO PÉREZ', 'MTO'], ['JUAN MTZ', 'MTO'], ['RAMIRO PÉREZ / MTO', null], ['JUAN MTZ / MTO', null],
+        ['PARQUE SUR', 'JUAN MTZ / MTO'], ['PARQUE SUR', 'RAMIRO PÉREZ / MTO'], ['RETRIO ROSA', 'MTO']]) {
         assert.deepEqual(motivosNoEntendida(cita(nombre, cliente)), [], `${nombre} / ${cliente}`);
     }
     // Lo mal escrito después de la diagonal se sigue viendo, venga la celda partida o entera
@@ -308,7 +308,7 @@ test('contrato «tipo de cita v1»: las 20 celdas de la prueba entre sistemas da
         for (const t of [off.tipo, on.tipo]) assert.ok(['RETIRO', 'GTIA', 'MTO', 'INSTALACION'].includes(t), `${caso} ${t}`);
         if (['MTO', 'GTIA', 'RETIRO'].includes(off.tipo)) assert.ok(['MTO', 'GTIA', 'RETIRO'].includes(on.tipo), `${caso} sigue con Carla`);
     }
-    // El aviso a Susana («Los N mantenimientos y garantías…») cuenta solo lo que sí va a Carla: 11 de las 20
+    // El aviso a PERSONA B («Los N mantenimientos y garantías…») cuenta solo lo que sí va a Carla: 11 de las 20
     assert.equal(VEINTE.filter((f) => f[8]).length, 11);
     // La celda mal escrita de la tabla (C14) sale en la lista de celdas que Planta no entiende
     assert.match(motivosNoEntendida(cita('CLIENTE CATORCE', 'MTO / RETRIO', { tipoProyecto: M })).join(), /RETRIO/);

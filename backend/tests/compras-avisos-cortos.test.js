@@ -1,5 +1,5 @@
 /**
- * Compras sin ruido (13-nov-2026, pedido de Isa): los avisos del grupo de Compras en corto y UNO al día el de
+ * Compras sin ruido (13-nov-2026, pedido de PERSONA A): los avisos del grupo de Compras en corto y UNO al día el de
  * solicitudes. Sin base de datos: solo los textos y la regla del día.
  * Correr:  cd backend && npm test
  */
@@ -60,7 +60,7 @@ test('orden por autorizar: un mensaje compacto que conserva lo que lee Julia (en
     const orden = {
         ticket_id: 'OC-111126-2219-01',
         proveedor: { nombre: 'EL TORNILLO' },
-        creador: { nombre: 'SUSANA GASCA' },
+        creador: { nombre: 'PERSONA PRUEBA' },
         detalles: [
             { cantidad_solicitada: '150.00', articulo: { nombre: 'TUERCA SEGURIDAD 3/8"', unidad: 'PIEZAS' } },
             { cantidad_solicitada: 50, articulo: { nombre: 'TORNILLO MAQUINA 3/16"', unidad: 'PIEZAS' } },
@@ -69,7 +69,7 @@ test('orden por autorizar: un mensaje compacto que conserva lo que lee Julia (en
     };
     const texto = construirMensajeAutorizacion(orden);
     assert.equal(texto,
-        '🛒 *EL TORNILLO* (pidió Susana): tuerca seguridad 3/8" ×150, tornillo maquina 3/16" ×50, tuerca 3/16" ×50.\n' +
+        '🛒 *EL TORNILLO* (pidió Persona): tuerca seguridad 3/8" ×150, tornillo maquina 3/16" ×50, tuerca 3/16" ×50.\n' +
         'Orden de compra por autorizar ✅ / ❌ · Folio: OC-111126-2219-01');
     // Lo mismo que hace auxiliar-contable-3g (server.js y inventario/aprobaciones.js)
     assert.equal((texto.match(/Folio:\s*([\w-]+)/i) || [])[1], 'OC-111126-2219-01');

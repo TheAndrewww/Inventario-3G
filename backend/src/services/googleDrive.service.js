@@ -174,7 +174,7 @@ const listarSubcarpetas = async (parentId) => {
  * a las carpetas de mes cuyo nombre empieza con ese prefijo ("MARZO 01-28").
  * Si no se encuentra match dentro del mes hinted, cae a búsqueda global
  * como salvaguarda. Esto evita que proyectos con nombres parecidos pero
- * en distintos meses (p.ej. ANGELICA CORMAR) se crucen.
+ * en distintos meses (p.ej. CLIENTE Q) se crucen.
  *
  * @param {string} nombreProyecto - Nombre del proyecto a buscar
  * @param {string|null} mesHint - Mes del Sheet (opcional, e.g. "MARZO")
@@ -274,8 +274,8 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { an
                 }
             }
 
-            // Pasada 1b: el mismo nombre con otros signos. Un ajuste pequeño en el índice ("MOISES BUSTOS - TUBO" →
-            // "MOISES BUSTOS / TUBO", "LA TRATORIA |ERIKA" → "| ERIKA") dejaba al proyecto sin carpeta y fuera de
+            // Pasada 1b: el mismo nombre con otros signos. Un ajuste pequeño en el índice ("CLIENTE R - TUBO" →
+            // "CLIENTE R / TUBO", "CLIENTE S |PERSONA" → "| PERSONA") dejaba al proyecto sin carpeta y fuera de
             // los tableros mientras la carpeta se renombraba (21-oct).
             const sinSignos = (x) => x.replace(/[^A-Z0-9Ñ]+/g, ' ').trim();
             const exactasSinSignos = items.filter(item => variantes.some(v => sinSignos(normalizarNombre(item.carpeta.name)) === sinSignos(v)));
@@ -314,7 +314,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { an
         //      MTO/GTIA). Si no hay match, retornar null — el proyecto simplemente
         //      no tiene carpeta todavía. NO se hace fallback a otros meses para
         //      evitar que clientes del mismo nombre de meses anteriores contaminen
-        //      el match (p.ej. ANGELICA CORMAR de ABRIL cayendo en FEBRERO).
+        //      el match (p.ej. CLIENTE Q de ABRIL cayendo en FEBRERO).
         //   2) Si no hay mesHint (caso raro), buscar globalmente como antes.
         if (mesHint) {
             const mesHintNorm = normalizarNombre(mesHint);

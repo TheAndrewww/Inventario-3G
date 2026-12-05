@@ -1,6 +1,6 @@
 /**
  * Reporte de calidad de salida (28-oct-2026, «3G Calidad»): el PDF interno que dice cómo sale la obra a instalación.
- * Es solo para Charly, el supervisor (GERAS, MIGUE o MANE) y el instalador; el cliente no lo recibe.
+ * Es solo para ENCARGADO A, el supervisor (ENCARGADO B, C o D) y el instalador; el cliente no lo recibe.
  *
  * - Lo arma el servidor con jsPDF (como utils/ticketPDF.js): logo, obra, ID 3G, cliente, fecha de instalación si se
  *   sabe, qué lleva, cada hoja con sus puntos y estado, los defectos que salen así con su nota, las observaciones para

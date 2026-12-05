@@ -1,5 +1,5 @@
 /**
- * API del panel de calidad (28-oct-2026, «3G Calidad»): la tableta de Charly y la pantalla web de Planta.
+ * API del panel de calidad (28-oct-2026, «3G Calidad»): la tableta de ENCARGADO A y la pantalla web de Planta.
  *
  * Con PANEL_CALIDAD apagada TODO /api/calidad responde 404 (como si no existiera) y no lee ni escribe nada.
  *
