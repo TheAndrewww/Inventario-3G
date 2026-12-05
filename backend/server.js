@@ -18,6 +18,7 @@ import { verificarToken, esAdministrador, verificarTokenOpcional } from './src/m
 import { avisarConfigAlArrancar, cerrarSiFalta, cerrarTerminalSiFalta, cuerpoSalud } from './src/utils/revisarConfig.js';
 import crearPuertas from './src/routes/sistemas/index.js';
 import { crearRutasCalidad, PREFIJO_CALIDAD } from './src/routes/calidad.routes.js';
+import { crearRutasVistaUnica, PREFIJO_VISTA_UNICA } from './src/routes/vistaUnica.routes.js';
 
 // Cargar variables de entorno solo en desarrollo
 // En producción (Railway, Heroku), las variables están en process.env directamente
@@ -127,6 +128,10 @@ app.use(crearPuertas());
 // 28-oct · Panel de calidad (3G Calidad): la tableta de Charly (token propio) y la web (sesión de administración o
 // almacén). Con PANEL_CALIDAD apagada todo /api/calidad responde 404. Va antes de las rutas montadas en /api con sesión.
 app.use(PREFIJO_CALIDAD, crearRutasCalidad());
+
+// 28-nov · Vista única (Inicio por perfil): solo lectura. Con PLANTA_VISTA_UNICA apagada todo /api/vista-unica responde
+// 404 sin pedir sesión. Va antes de las rutas montadas en /api con sesión (ver src/routes/vistaUnica.routes.js).
+app.use(PREFIJO_VISTA_UNICA, crearRutasVistaUnica());
 
 // Importar rutas
 import authRoutes from './src/routes/auth.routes.js';

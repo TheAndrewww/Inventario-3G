@@ -266,3 +266,33 @@
   position: absolute; top: 0; right: 0; z-index: 1; padding: 3px 12px; border-bottom-left-radius: 10px;
   background: var(--g3-mal); color: var(--g3-sobre-mal); font: 700 0.6875rem/1rem var(--g3-f-texto); text-transform: uppercase; letter-spacing: 0.06em;
 }
+
+/* ───────── Ventana de la obra › «Subir producción» (TALLER_SUBIR_PRODUCCION; apagada no se pinta) ───────── */
+:root[data-diseno="3g"] .r2-prod-subir-zona {
+  position: relative; display: grid; justify-items: center; gap: 4px; padding: 20px 16px; text-align: center; cursor: pointer;
+  border: 2px dashed var(--g3-linea-fuerte); border-radius: 12px; background: var(--g3-contenedor); color: var(--g3-tinta-2);
+  transition: border-color var(--g3-rapido, 120ms), background var(--g3-rapido, 120ms);
+}
+:root[data-diseno="3g"] .r2-prod-subir-zona:hover,
+:root[data-diseno="3g"] .r2-prod-subir-zona:focus-within { border-color: var(--g3-primario); }
+:root[data-diseno="3g"] .r2-prod-subir-zona--encima { border-color: var(--g3-primario); background: var(--g3-primario-suave); }
+:root[data-diseno="3g"] .r2-prod-subir-zona--apagada { cursor: progress; opacity: 0.6; }
+/* El selector de archivos va invisible sobre toda la zona: tocarla en el celular abre el selector */
+:root[data-diseno="3g"] .r2-prod-subir-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+:root[data-diseno="3g"] .r2-prod-subir-zona-texto { font: var(--r2-t-principal); color: var(--g3-tinta); }
+:root[data-diseno="3g"] .r2-prod-subir-zona-ayuda { font: var(--r2-t-ayuda); }
+:root[data-diseno="3g"] .r2-prod-subir-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+:root[data-diseno="3g"] .r2-prod-subir-fila {
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; min-width: 0;
+  border: 1px solid var(--g3-linea); border-radius: 10px; background: var(--g3-superficie); color: var(--g3-tinta-2);
+}
+:root[data-diseno="3g"] .r2-prod-subir-fila > svg { flex: none; }
+:root[data-diseno="3g"] .r2-prod-subir-fila--mal { border-color: var(--g3-mal); background: var(--g3-mal-suave); }
+:root[data-diseno="3g"] .r2-prod-subir-fila-textos { flex: 1; min-width: 0; display: grid; gap: 2px; }
+:root[data-diseno="3g"] .r2-prod-subir-fila-nombre { font: var(--r2-t-principal); color: var(--g3-tinta); overflow-wrap: anywhere; }
+:root[data-diseno="3g"] .r2-prod-subir-fila-ayuda { font: var(--r2-t-ayuda); overflow-wrap: anywhere; }
+:root[data-diseno="3g"] .r2-prod-subir-fila--mal .r2-prod-subir-fila-ayuda { color: var(--g3-mal); }
+:root[data-diseno="3g"] .r2-prod-subir-reemplaza { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+:root[data-diseno="3g"] .r2-prod-subir-reemplaza > legend { padding: 0; margin-bottom: 4px; }
+:root[data-diseno="3g"] .r2-prod-subir-resultado { display: grid; gap: 6px; }
+:root[data-diseno="3g"] .r2-prod-subir-detalles { margin: 0; padding-left: 20px; font: var(--r2-t-secundario); color: var(--g3-tinta-2); }
