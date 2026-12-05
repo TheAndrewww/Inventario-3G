@@ -1,0 +1,177 @@
+{
+  "generado": "código del #28 (931becb), antes del frente 09; TALLER_LIBRO_OBRAS no existía",
+  "obras": [
+    {
+      "id": 1,
+      "nombre": "CLIENTE 1 | CONTACTO / CIUDAD - OBRA 1 / B",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0001",
+      "tipo_proyecto": null,
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-1",
+      "fecha_completado": null,
+      "obra_id": null
+    },
+    {
+      "id": 2,
+      "nombre": "CLIENTE 2 | CONTACTO / CIUDAD - OBRA 2 / B",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0002",
+      "tipo_proyecto": "MTO",
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-2",
+      "fecha_completado": null,
+      "obra_id": null
+    },
+    {
+      "id": 3,
+      "nombre": "CLIENTE 3 | CONTACTO / CIUDAD - OBRA 3 / B",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0003",
+      "tipo_proyecto": "GTIA",
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-3",
+      "fecha_completado": null,
+      "obra_id": null
+    },
+    {
+      "id": 4,
+      "nombre": "CLIENTE 4 | CONTACTO / CIUDAD - OBRA 4 / B",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0004",
+      "tipo_proyecto": null,
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-4",
+      "fecha_completado": null,
+      "obra_id": null
+    },
+    {
+      "id": 5,
+      "nombre": "CLIENTE 5 | CONTACTO / CIUDAD - OBRA 5 / B",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0005",
+      "tipo_proyecto": null,
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-5",
+      "fecha_completado": null,
+      "obra_id": null
+    },
+    {
+      "id": 6,
+      "nombre": "CLIENTE 6 | CONTACTO / CIUDAD - OBRA 6 / B",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0006",
+      "tipo_proyecto": "MTO",
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-6",
+      "fecha_completado": null,
+      "obra_id": null
+    },
+    {
+      "id": 7,
+      "nombre": "CLIENTE 7 | CONTACTO / CIUDAD - OBRA 7 / B",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0007",
+      "tipo_proyecto": "MTO",
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-7",
+      "fecha_completado": null,
+      "obra_id": null
+    },
+    {
+      "id": 8,
+      "nombre": "CLIENTE 8 | CONTACTO / CIUDAD - OBRA 8 / MTO",
+      "fecha_entrada": "2027-01-05",
+      "fecha_limite": "2027-01-21",
+      "etapa_actual": "diseno",
+      "spreadsheet_row_id": "OPE_ckobra0008",
+      "tipo_proyecto": "MTO",
+      "es_extensivo": false,
+      "es_premium": false,
+      "prioridad": 3,
+      "activo": true,
+      "drive_folder_id": "carpeta-produccion-8",
+      "fecha_completado": null,
+      "obra_id": null
+    }
+  ],
+  "resultados": [
+    {
+      "paginas": 1,
+      "leidos": 8,
+      "nuevas": 8,
+      "actualizadas": 0,
+      "iguales": 0,
+      "yaExiste": 0,
+      "esperan": 0,
+      "antes": 0,
+      "mismoProyecto": 0,
+      "delIndice": 0,
+      "sinNombre": 0,
+      "sinId": 0
+    },
+    {
+      "paginas": 1,
+      "leidos": 4,
+      "nuevas": 0,
+      "actualizadas": 1,
+      "iguales": 3,
+      "yaExiste": 0,
+      "esperan": 0,
+      "antes": 0,
+      "mismoProyecto": 0,
+      "delIndice": 0,
+      "sinNombre": 0,
+      "sinId": 0
+    }
+  ],
+  "llamadas": [
+    "https://operacion.prueba/api/sistemas/v1/pedidos/cambios?desde=2026-12-01&limite=50",
+    "https://operacion.prueba/api/sistemas/v1/pedidos/cambios?desde=2027-01-06T10%3A00%3A00.000Z&limite=50"
+  ],
+  "marcas": [
+    {
+      "desde": "2027-01-06T10:00:00.000Z",
+      "despues": null
+    },
+    {
+      "desde": "2027-01-07T10:00:00.000Z",
+      "despues": null
+    }
+  ]
+}

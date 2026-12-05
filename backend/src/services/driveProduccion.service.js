@@ -9,7 +9,8 @@
  * La carpeta ya la resuelve googleDrive.service (drive_folder_id del proyecto);
  * aquí solo se lista y se sirve su contenido.
  */
-import { authenticate, PRODUCCION_FOLDER_ID } from './googleDrive.service.js';
+import { authenticate } from './googleDrive.service.js';
+import { todosLosIds } from '../utils/aniosTaller.js';
 import {
     PATRONES_DINERO,
     PATRONES_CIERRE,
@@ -75,7 +76,9 @@ export const obtenerArchivoProduccion = async (archivoId) => {
     return obtenerArchivo({
         drive,
         archivoId,
-        raizId: PRODUCCION_FOLDER_ID,
+        // Cualquier PRODUCCION configurada (frente 03: TALLER_PRODUCCION_POR_ANIO). Con solo 2026, la de siempre; sin esto,
+        // la ventana de la obra y Carla no abrirían los PDF de 2027/PRODUCCION.
+        raizId: todosLosIds('produccion'),
         esExcluido,
         maxSaltos: MAX_SALTOS,
         etiqueta: 'PRODUCCION'

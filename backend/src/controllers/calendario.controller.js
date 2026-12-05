@@ -11,6 +11,14 @@ import {
 import { ProduccionProyecto } from '../models/index.js';
 // 6-nov-2026: cada cita lleva su tipo y la regla de retiro/cimentación que usa la agenda, para que el tablero diga lo mismo
 import { conVocabulario } from '../utils/vocabularioCalendario.js';
+import { anioProbableDelMes, anioValido } from '../utils/aniosTaller.js';
+
+/**
+ * El año del libro CALENDARIO que se lee (frente 03, 3-dic-2026): el de `?anio=` si viene; si no, el probable de ese mes
+ * (las pantallas solo mandan «ENERO»: en diciembre ENERO y FEBRERO ya son del año que viene, en enero DICIEMBRE todavía es
+ * del año pasado). Antes siempre era el año actual y el 1-ene la pestaña ENERO de 2026 salía como si fuera de 2027.
+ */
+export const anioDeLaConsulta = (req, mes, ahora = new Date()) => anioValido(req?.query?.anio) ?? anioProbableDelMes(mes, ahora);
 
 /**
  * Obtener calendario completo del mes
@@ -21,9 +29,10 @@ export const obtenerCalendarioMes = async (req, res) => {
     const { mes } = req.params;
     const mesNormalizado = mes.toUpperCase();
 
-    console.log(`📅 Leyendo calendario del mes: ${mesNormalizado}`);
+    const anio = anioDeLaConsulta(req, mesNormalizado);
+    console.log(`📅 Leyendo calendario del mes: ${mesNormalizado} ${anio}`);
 
-    const resultado = await leerCalendarioMes(mesNormalizado);
+    const resultado = await leerCalendarioMes(mesNormalizado, anio);
 
     res.json(conVocabulario(resultado));
   } catch (error) {
@@ -47,7 +56,7 @@ export const obtenerProyectosDelDia = async (req, res) => {
 
     console.log(`📋 Leyendo proyectos del día ${dia} de ${mesNormalizado}`);
 
-    const resultado = await obtenerProyectosDia(mesNormalizado, dia);
+    const resultado = await obtenerProyectosDia(mesNormalizado, dia, anioDeLaConsulta(req, mesNormalizado));
 
     res.json(resultado);
   } catch (error) {
@@ -71,7 +80,7 @@ export const obtenerDistribucionEquiposMes = async (req, res) => {
 
     console.log(`👥 Obteniendo distribución de equipos para ${mesNormalizado}`);
 
-    const resultado = await obtenerDistribucionEquipos(mesNormalizado);
+    const resultado = await obtenerDistribucionEquipos(mesNormalizado, anioDeLaConsulta(req, mesNormalizado));
 
     res.json(resultado);
   } catch (error) {
@@ -95,11 +104,13 @@ export const obtenerCalendarioActual = async (req, res) => {
       'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
     ];
 
-    const mesActual = meses[new Date().getMonth()];
+    const ahora = new Date();
+    const mesActual = meses[ahora.getMonth()];
 
     console.log(`📅 Leyendo calendario del mes actual: ${mesActual}`);
 
-    const resultado = await leerCalendarioMes(mesActual);
+    // El año de la misma fecha que el mes (antes, el mismo valor por omisión dentro de leerCalendarioMes)
+    const resultado = await leerCalendarioMes(mesActual, ahora.getFullYear());
 
     res.json(conVocabulario(resultado));
   } catch (error) {
@@ -181,7 +192,9 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
     // Se piden en paralelo y ninguno tumba al otro si falla.
     const [resProyecto, resCarpeta] = await Promise.allSettled([
       buscarProyectoProduccion(nombre),
-      buscarCarpetaVentas(nombre, mesHint)
+      // El año del mes del calendario (frente 03): primero la VENTAS de ese año y luego la del anterior. En 2026 da la
+      // misma búsqueda de siempre (2025 no está configurado).
+      buscarCarpetaVentas(nombre, mesHint, mesHint ? { anio: anioDeLaConsulta(req, mesHint) } : {})
     ]);
 
     if (resProyecto.status === 'rejected') {

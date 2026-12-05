@@ -131,11 +131,14 @@ export const obraIdsDeProyectos = async (ids = []) => {
     return mapa;
 };
 
-/** Los ID ya guardados de una pestaña: spreadsheet_row_id («MES_fila») → ID 3G (para no reescribir cada 5 minutos). */
-export const obraIdsDeMes = async (mes) => {
+/**
+ * Los ID ya guardados de una pestaña: spreadsheet_row_id («MES_fila») → ID 3G (para no reescribir cada 5 minutos).
+ * `prefijo` = el de las llaves de la pestaña: «MES» en 2026 y «AAAA-MES» en otro año (frente 03, aniosTaller.prefijoDePestana).
+ */
+export const obraIdsDeMes = async (prefijo) => {
     const filas = await consulta(
         "SELECT spreadsheet_row_id AS fila, obra_id FROM produccion_proyectos WHERE spreadsheet_row_id LIKE :patron AND obra_id IS NOT NULL",
-        { patron: `${mes}\\_%` }
+        { patron: `${prefijo}\\_%` }
     );
     return new Map(filas.map((f) => [f.fila, f.obra_id]));
 };
