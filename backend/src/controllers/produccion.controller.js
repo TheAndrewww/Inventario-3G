@@ -8,6 +8,7 @@ import { clasificarCodigo, contarTerminal, revisarAreaDeEtapa } from '../middlew
 import { calidadDetieneCierre, proyectoCerradoPorElAval, anotarPreparadoManual, correccionesParaArea } from '../services/calidad.service.js';
 import { panelCalidad } from '../utils/banderasCalidad.js';
 import { reabrirManufacturaPorFalla, ErrorReapertura } from '../services/reaperturaManufactura.service.js';
+import { anioValido } from '../utils/aniosTaller.js';
 import {
     avisarArchivosNuevos,
     avisarTicketSubido,
@@ -936,7 +937,8 @@ export const sincronizarConSheets = async (req, res) => {
 
         console.log(`🔄 Iniciando sincronización con Google Sheets ${mes ? `(mes: ${mes})` : '(todos los meses hasta el actual)'}...`);
 
-        const resultado = await produccionSheetsService.sincronizarConDB(mes);
+        // Frente 03: `anio` (opcional) dice de qué libro es el mes; sin él, el del año actual, como siempre
+        const resultado = await produccionSheetsService.sincronizarConDB(mes, { anio: anioValido(req.body?.anio) });
 
         res.json({
             success: true,
@@ -964,7 +966,7 @@ export const sincronizarConSheets = async (req, res) => {
  */
 export const obtenerMesesDisponibles = async (req, res) => {
     try {
-        const resultado = await produccionSheetsService.obtenerMesesDisponibles();
+        const resultado = await produccionSheetsService.obtenerMesesDisponibles(anioValido(req.query?.anio) ?? undefined);
 
         res.json({
             success: true,
@@ -989,7 +991,8 @@ export const previewProyectosSheets = async (req, res) => {
     try {
         const { mes } = req.params;
 
-        const resultado = await produccionSheetsService.leerProyectosProduccion(mes);
+        const anio = anioValido(req.query?.anio);
+        const resultado = await produccionSheetsService.leerProyectosProduccion(mes, anio ? { anio } : {});
 
         res.json({
             success: true,

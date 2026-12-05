@@ -2,17 +2,26 @@ import { google } from 'googleapis';
 import path from 'path';
 import { obtenerComentariosPorHoja, letraColumna } from './calendarioComentarios.service.js';
 import { fileURLToPath } from 'url';
+import { idDelAnio, avisarSinConfigurar } from '../utils/aniosTaller.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Configuración del Google Sheet
-const SPREADSHEET_ID = '1UhcwJ81cJ9yzteuK329HH3QnuZ3uPjCQ5ncdzn6urwY';
+// El libro CALENDARIO de cada año (frente 03, 3-dic-2026): TALLER_CALENDARIO_POR_ANIO; 2026 es el de siempre. Un año sin
+// configurar no lee el libro de otro año: se enseña vacío y se avisa (utils/aniosTaller.js).
+const libroDelAnio = (anio) => idDelAnio('calendario', anio);
+/** El año que se lee cuando nadie dice cuál: el actual del servidor, el mismo con que se pide el mes. */
+const anioDeHoy = () => new Date().getFullYear();
+
+// Solo para pruebas: un cliente de Sheets de mentira (sin red ni llaves).
+let sheetsDePrueba = null;
+export const _ponerSheetsParaPrueba = (cliente) => { sheetsDePrueba = cliente; cacheCalendario.clear(); };
 
 /**
  * Autenticar con Google Sheets API usando Service Account
  */
 const authenticate = async () => {
+  if (sheetsDePrueba) return sheetsDePrueba;
   try {
     let authConfig;
 
@@ -151,10 +160,27 @@ const getEquipoFromColor = (backgroundColor) => {
 const CACHE_CAL_MS = Number(process.env.CALENDARIO_CACHE_MS || 60 * 1000);
 const cacheCalendario = new Map();
 
-export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
-  const claveCache = String(mes).toUpperCase();
+/**
+ * Un año sin libro CALENDARIO configurado: el mes vacío (sin semanas ni citas) y un aviso. Nunca se lee el libro de otro
+ * año: el 1-ene-2027, sin libro de 2027, la pestaña ENERO de 2026 ya no sale como si fuera de 2027.
+ */
+const calendarioSinLibro = (mes, anio) => {
+  avisarSinConfigurar('calendario', anio);
+  return {
+    success: true,
+    data: { mes, semanas: [], proyectos: [], anio, sinLibro: true },
+    aviso: `El CALENDARIO de ${anio} no está configurado (TALLER_CALENDARIO_POR_ANIO)`,
+    ultimaActualizacion: new Date().toISOString()
+  };
+};
+
+export const leerCalendarioMes = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) => {
+  const anioLibro = Number(anio) || anioDeHoy();
+  const claveCache = `${anioLibro}|${String(mes).toUpperCase()}`;
   const guardado = cacheCalendario.get(claveCache);
   if (guardado && Date.now() - guardado.t < CACHE_CAL_MS) return guardado.valor;
+  const spreadsheetId = libroDelAnio(anioLibro);
+  if (!spreadsheetId) return calendarioSinLibro(mes, anioLibro);
   try {
     const sheets = await authenticate();
 
@@ -170,7 +196,7 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
     // Necesario para manejar semanas cruzadas entre meses (ej. la 1ª semana de
     // JULIO arrastra 28/29/30 de JUNIO antes de 1/2/3 de julio).
     const tabMonthIndex = mesesValidos.indexOf(mes.toUpperCase());
-    const baseYear = new Date().getFullYear();
+    const baseYear = anioLibro;
 
     // Definir el rango a leer (todo el calendario visible)
     // Aumentamos hasta fila 100 para capturar todos los meses (algunos tienen 5-6 semanas)
@@ -178,7 +204,7 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
 
     // Obtener datos y formato de las celdas
     const response = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       ranges: [range],
       includeGridData: true,
     });
@@ -190,7 +216,7 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
     // Si falla la lectura, el calendario se sirve igual, solo sin los motivos.
     let comentariosHoja = {};
     try {
-      const todos = await obtenerComentariosPorHoja();
+      const todos = await obtenerComentariosPorHoja(spreadsheetId);
       comentariosHoja = todos[mes.toUpperCase()] || {};
     } catch (e) {
       console.warn('⚠️ No se pudieron leer los comentarios del calendario:', e.message);
@@ -419,9 +445,9 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
 /**
  * Obtener proyectos de un día específico
  */
-export const obtenerProyectosDia = async (mes, dia) => {
+export const obtenerProyectosDia = async (mes, dia, anio = anioDeHoy()) => {
   try {
-    const calendario = await leerCalendarioMes(mes);
+    const calendario = await leerCalendarioMes(mes, anio);
 
     const proyectosDia = calendario.data.proyectos.filter(p => p.dia === parseInt(dia));
 
@@ -445,7 +471,12 @@ export const obtenerProyectosDia = async (mes, dia) => {
  * Busca dinámicamente la tabla de distribución en las columnas P-Z
  * La tabla puede estar desde la fila 7 hacia abajo y siempre ocupa 10 filas
  */
-export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE') => {
+export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) => {
+  const spreadsheetId = libroDelAnio(Number(anio) || anioDeHoy());
+  if (!spreadsheetId) {
+    avisarSinConfigurar('calendario', Number(anio) || anioDeHoy());
+    return { success: true, data: { equipos: [], total: 0 }, sinLibro: true, warning: `El CALENDARIO de ${Number(anio) || anioDeHoy()} no está configurado` };
+  }
   try {
     const sheets = await authenticate();
 
@@ -454,7 +485,7 @@ export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE') => {
     const rangeCompleto = `${mes}!P7:Z100`;
 
     const response = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       ranges: [rangeCompleto],
       includeGridData: true,
     });
@@ -616,7 +647,14 @@ export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE') => {
  * @param {string} mes - Nombre del mes (ENERO, FEBRERO, etc.)
  * @returns {Promise<Object>} - Lista de anuncios del calendario
  */
-export const leerAnunciosCalendario = async (mes) => {
+export const leerAnunciosCalendario = async (mes, anio = anioDeHoy()) => {
+  // Sin libro de ese año no hay de dónde leer: se lanza (quien llama ya lo trata como un error de lectura y no apaga los
+  // anuncios de hoy, que es lo que haría con una lista vacía).
+  const spreadsheetId = libroDelAnio(Number(anio) || anioDeHoy());
+  if (!spreadsheetId) {
+    avisarSinConfigurar('calendario', Number(anio) || anioDeHoy());
+    throw new Error(`El CALENDARIO de ${Number(anio) || anioDeHoy()} no está configurado (TALLER_CALENDARIO_POR_ANIO)`);
+  }
   try {
     console.log(`📢 Buscando anuncios del mes: ${mes}`);
 
@@ -626,7 +664,7 @@ export const leerAnunciosCalendario = async (mes) => {
     const range = `${mes}!W1:Z100`;
 
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: range,
     });
 
