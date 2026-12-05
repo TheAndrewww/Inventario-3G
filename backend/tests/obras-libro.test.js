@@ -325,6 +325,18 @@ test('/salud con el libro: dice lo que hizo, avisa si Operación no manda el blo
     assert.match(pieza.mensaje, /LIBRO_OBRAS_PUERTA/);
 });
 
+test('/salud: TALLER_LIBRO_OBRAS sale en la lista de banderas, apagada por omisión; las de antes siguen igual', async () => {
+    const { banderasPlanta } = await import('../src/utils/revisarConfig.js');
+    const lista = await banderasPlanta();
+    assert.deepEqual(lista.find((b) => b.nombre === 'TALLER_LIBRO_OBRAS'), { nombre: 'TALLER_LIBRO_OBRAS', encendida: false });
+    assert.deepEqual(lista.slice(-3).map((b) => b.nombre), ['TALLER_OBRAS_DESDE_OPERACION', 'TALLER_CARPETA_ESTABLE', 'TALLER_LIBRO_OBRAS']);
+    assert.equal(new Set(lista.map((b) => b.nombre)).size, lista.length, 'sin nombres repetidos');
+    process.env.TALLER_LIBRO_OBRAS = '1';
+    assert.equal((await banderasPlanta()).find((b) => b.nombre === 'TALLER_LIBRO_OBRAS').encendida, true);
+    // Solo el nombre y si está encendida: nunca el valor
+    assert.ok((await banderasPlanta()).every((b) => Object.keys(b).join() === 'nombre,encendida'));
+});
+
 /* ───────────── 3. muestras genéricas (repo público) ───────────── */
 
 test('las pruebas del frente solo usan muestras genéricas: sin nombres, teléfonos ni IDs reales', () => {
@@ -334,7 +346,8 @@ test('las pruebas del frente solo usan muestras genéricas: sin nombres, teléfo
         for (const id of t.match(/3G-\d{2}-\d{4,5}/g) || []) assert.match(id, /^3G-27-000\d$/, `${archivo}: ID 3G ${id}`);
         assert.equal((t.match(/\b[0-9A-Za-z_-]{28,}\b/g) || []).filter((x) => /\d/.test(x) && /[A-Z]/.test(x) && /[a-z]/.test(x)).length, 0, `${archivo}: algo con forma de ID de Google`);
         for (const [, nombre] of t.matchAll(/["']?nombre["']?\s*:\s*["'`]([^"'`]+)["'`]/g)) {
-            if (nombre === 'Obras nuevas desde los pedidos de Operación') continue; // el nombre de la pieza de /salud
+            // el nombre de la pieza de /salud y los de las banderas no son de nadie
+            if (nombre === 'Obras nuevas desde los pedidos de Operación' || /^[A-Z]+(_[A-Z]+)+$/.test(nombre)) continue;
             assert.match(nombre, /^(CLIENTE|OBRA) (\d|\$\{n\})/, `${archivo}: nombre «${nombre}»`);
         }
     }

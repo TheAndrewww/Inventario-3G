@@ -247,7 +247,8 @@ const piezasConBase = async () => {
                 ? { id: 'festivos', nombre: 'Días festivos', estado: 'ok', mensaje: `Oficiales y ${cal.festivosNegocio} del negocio (Operación)` }
                 : { id: 'festivos', nombre: 'Días festivos', estado: 'aviso', mensaje: 'No se ha podido leer el calendario de Operación: solo los oficiales' });
     } catch { /* sin pieza */ }
-    // Frente 03: las obras de 2027 desde los pedidos de Operación (solo con TALLER_OBRAS_DESDE_OPERACION)
+    // Frente 03: las obras de 2027 desde los pedidos de Operación (solo con TALLER_OBRAS_DESDE_OPERACION). Frente 09: con
+    // TALLER_LIBRO_OBRAS dice también lo que hizo el libro, o avisa si Operación no manda el bloque «libro».
     try {
         const { piezaObrasOperacion } = await import('../../services/obrasOperacion.service.js');
         const pieza = piezaObrasOperacion();
