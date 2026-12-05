@@ -143,7 +143,7 @@ export const banderasPlanta = async () => {
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
     const { subirProduccionEncendida } = await import('../services/subirProduccion.service.js');
     const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
-    const { obrasDesdeOperacion } = await import('../services/obrasOperacion.service.js');
+    const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
     const { modoAgendaOperacion } = await import('./aniosTaller.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
@@ -187,7 +187,9 @@ export const banderasPlanta = async () => {
         { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },
         // Etapa T (4-dic): el calendario lee la agenda de instalaciones de Operación. «encendida» = 1 (el ensayo no cambia
         // ninguna respuesta)
-        { nombre: 'TALLER_AGENDA_OPERACION', encendida: modoAgendaOperacion() === 'encendida' }
+        { nombre: 'TALLER_AGENDA_OPERACION', encendida: modoAgendaOperacion() === 'encendida' },
+        // Frente 09 (5-dic): letra, EXTENSIVO, entregado y cancelado de las obras de 2027 desde el libro de obras
+        { nombre: 'TALLER_LIBRO_OBRAS', encendida: libroObras() }
     ];
 };
 
