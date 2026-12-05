@@ -3,12 +3,38 @@ import { Readable } from 'stream';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { idDelAnio, avisarSinConfigurar, leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// ID de la carpeta raíz PRODUCCION en Google Drive
-export const PRODUCCION_FOLDER_ID = '1CsvTpQCIYpgnYn9dJoj9HqGYO-nInsok';
+// ID de la carpeta raíz PRODUCCION 2026 en Google Drive. Frente 03 (3-dic-2026): la de cada año sale de
+// TALLER_PRODUCCION_POR_ANIO (utils/aniosTaller.js); 2026 es la de siempre.
+export const PRODUCCION_FOLDER_ID = idDelAnio('produccion', ANIO_BASE);
+
+/**
+ * Año y mes de una obra por su llave (frente 03): «MES_fila» es de 2026 (la de siempre), «AAAA-MES_fila» del año que
+ * dice. Para una llave que no se entiende, lo de antes: lo que va antes del primer «_» como mes, en 2026. Pura.
+ */
+export const anioYMesDeLaObra = (proyecto) => {
+    const llave = leerLlave(proyecto?.spreadsheet_row_id);
+    if (llave?.origen === 'indice') return { anio: llave.anio, mes: llave.mes };
+    return { anio: ANIO_BASE, mes: proyecto?.spreadsheet_row_id?.split('_')[0] || null };
+};
+
+/**
+ * Frente 03 · TALLER_CARPETA_ESTABLE (apagada por omisión = como hoy). Encendida, una obra que ya tiene su carpeta guardada
+ * y viva se queda con ella aunque cambie su nombre (Operación renombra, no recrea), mientras la carpeta se siga pareciendo
+ * a la obra («MES_fila» es el renglón y un renglón movido cambia de cliente: carpetaQueSeQueda); solo la cambia por otra
+ * que se llame EXACTAMENTE como la obra. Y los tickets de salida van a la carpeta de su obra por su llave (ticketDrive.service).
+ */
+export const BANDERA_CARPETA_ESTABLE = 'TALLER_CARPETA_ESTABLE';
+export const carpetaEstable = (env = process.env) =>
+    ['1', 'true', 'si', 'sí', 'on', 'encendida'].includes(String(env[BANDERA_CARPETA_ESTABLE] ?? '').trim().toLowerCase());
+
+// Solo para pruebas: un cliente de Drive de mentira (sin red ni llaves).
+let driveDePrueba = null;
+export const _ponerDriveParaPrueba = (cliente) => { driveDePrueba = cliente; };
 
 // Token OAuth para ESCRITURA (subir tickets).
 // Ver más abajo (authenticateEscritura) por qué la cuenta de servicio no sirve.
@@ -18,6 +44,7 @@ const OAUTH_TOKEN_PATH = path.join(__dirname, '../../google-oauth-token.json');
  * Autenticar con Google Drive API usando Service Account
  */
 export const authenticate = async () => {
+    if (driveDePrueba) return driveDePrueba;
     try {
         let authConfig;
 
@@ -151,14 +178,21 @@ const listarSubcarpetas = async (parentId) => {
  *
  * @param {string} nombreProyecto - Nombre del proyecto a buscar
  * @param {string|null} mesHint - Mes del Sheet (opcional, e.g. "MARZO")
+ * @param {{ anio?: number }} [opciones] - Año de la obra (frente 03): se busca SOLO en la PRODUCCION de ese año. Sin
+ *   decirlo, 2026 (la de siempre). Un año sin configurar no busca en otro: null y un aviso.
  * @returns {Promise<Object|null>} - Carpeta encontrada o null
  */
-export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null) => {
+export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { anio = ANIO_BASE } = {}) => {
     try {
+        const raiz = idDelAnio('produccion', anio);
+        if (!raiz) {
+            avisarSinConfigurar('produccion', anio);
+            return null;
+        }
         const drive = await authenticate();
 
         // Primero obtener las carpetas de meses
-        const carpetasMeses = await listarSubcarpetas(PRODUCCION_FOLDER_ID);
+        const carpetasMeses = await listarSubcarpetas(raiz);
 
         // Generar variantes del nombre para búsqueda más flexible
         const normalizarNombre = (nombre) =>
@@ -236,7 +270,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null) => {
                 const norm = normalizarNombre(item.carpeta.name);
                 if (variantes.some(v => norm === v)) {
                     console.log(`✅ Carpeta encontrada (exacto): "${item.carpeta.name}" en ${ubicacionDe(item)}`);
-                    return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name };
+                    return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name, tipo: 'exacto' };
                 }
             }
 
@@ -248,7 +282,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null) => {
             if (exactasSinSignos.length === 1) {
                 const item = exactasSinSignos[0];
                 console.log(`✅ Carpeta encontrada (mismo nombre, otros signos): "${item.carpeta.name}" en ${ubicacionDe(item)}`);
-                return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name };
+                return { id: item.carpeta.id, name: item.carpeta.name, mes: item.carpetaMes.name, tipo: 'signos' };
             }
 
             // Pasada 2: mejor substring
@@ -270,7 +304,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null) => {
 
             if (mejor) {
                 console.log(`✅ Carpeta encontrada (substring, score=${mejor.score}): "${mejor.carpeta.name}" en ${ubicacionDe(mejor)} (variante: "${mejor.variante}")`);
-                return { id: mejor.carpeta.id, name: mejor.carpeta.name, mes: mejor.carpetaMes.name };
+                return { id: mejor.carpeta.id, name: mejor.carpeta.name, mes: mejor.carpetaMes.name, tipo: 'substring' };
             }
             return null;
         };
@@ -488,6 +522,149 @@ export const obtenerLinksArchivo = async (archivoId) => {
 };
 
 /**
+ * Lee la carpeta de la obra, compara con lo guardado y guarda lo nuevo (lo de siempre de sincronizarProyecto, aparte para
+ * que lo usen también las obras de Operación, frente 03).
+ */
+const guardarArchivosDeLaCarpeta = async (proyecto, carpeta) => {
+    // Clasificar archivos PDF
+    const clasificacion = await clasificarArchivosPDF(carpeta.id);
+
+    // Qué apareció desde la última pasada. Normalmente es lo que no estaba
+    // en la lista guardada.
+    //
+    // El caso especial es la PRIMERA vez que se mira un proyecto —recién dado
+    // de alta, o su carpeta apareció apenas—: ahí no hay lista contra qué
+    // comparar y "nuevo" sería la carpeta entera, que puede traer meses de
+    // archivos. Pero tampoco puede callarse todo: cuando se da de alta un
+    // proyecto, el diseñador acaba de subir sus planos minutos antes, y ese es
+    // justamente el aviso que el grupo necesita. Así que en la primera pasada
+    // se avisa solo lo subido hace poco y el resto solo se anota.
+    const esPrimerSync = !proyecto.drive_sync_at || !proyecto.drive_folder_id;
+    // Los tickets llevan su propia lista, más nueva que las otras dos: null
+    // significa que este proyecto todavía no la tiene registrada.
+    const esPrimerRegistroDeTickets = proyecto.archivos_ticket == null;
+
+    const VENTANA_PRIMER_AVISO_MS = 48 * 60 * 60 * 1000;
+    const esReciente = (a) => a.creado &&
+        (Date.now() - new Date(a.creado).getTime()) < VENTANA_PRIMER_AVISO_MS;
+    const idsPrevios = (lista) => new Set((lista || []).map(a => a.id));
+    const nuevosDe = (archivos, previos, primeraVez) => archivos
+        .filter(a => primeraVez ? esReciente(a) : !idsPrevios(previos).has(a.id))
+        .map(a => a.nombre);
+
+    const nuevos = {
+        manufactura: nuevosDe(clasificacion.archivos.manufactura, proyecto.archivos_manufactura, esPrimerSync),
+        herreria: nuevosDe(clasificacion.archivos.herreria, proyecto.archivos_herreria, esPrimerSync),
+        tickets: nuevosDe(clasificacion.archivos.tickets, proyecto.archivos_ticket, esPrimerRegistroDeTickets)
+    };
+
+    // Preparar datos para actualizar
+    const datosActualizacion = {
+        drive_folder_id: carpeta.id,
+        tiene_manufactura: clasificacion.tieneManufactura,
+        tiene_herreria: clasificacion.tieneHerreria,
+        archivos_manufactura: clasificacion.archivos.manufactura,
+        archivos_herreria: clasificacion.archivos.herreria,
+        archivos_ticket: clasificacion.archivos.tickets,
+        drive_sync_at: new Date()
+    };
+
+    // Actualizar el proyecto
+    await proyecto.update(datosActualizacion);
+
+
+
+    return {
+        success: true,
+        carpeta: carpeta.name,
+        mes: carpeta.mes,
+        tieneManufactura: clasificacion.tieneManufactura,
+        tieneHerreria: clasificacion.tieneHerreria,
+        totalArchivosManufactura: clasificacion.archivos.manufactura.length,
+        totalArchivosHerreria: clasificacion.archivos.herreria.length,
+        nuevos
+    };
+};
+
+/**
+ * Frente 03 · La obra de un pedido de Operación: su carpeta es la que Operación creó (drive_folder_id). Si todavía no
+ * llega, o la mandaron a la papelera, la obra se queda sin planos (sale de las TV) pero conserva el id: no se busca por
+ * nombre. Si Drive falla, no se toca nada (no hay de dónde volver a sacar la carpeta).
+ */
+const sincronizarObraDeOperacion = async (proyecto) => {
+    const sinCarpeta = async () => {
+        await proyecto.update({
+            tiene_manufactura: false,
+            tiene_herreria: false,
+            archivos_manufactura: [],
+            archivos_herreria: [],
+            drive_sync_at: new Date()
+        });
+        return { success: false, message: 'Carpeta no encontrada', proyecto: proyecto.nombre };
+    };
+    if (!proyecto.drive_folder_id) return sinCarpeta();
+    let data;
+    try {
+        const drive = await authenticate();
+        ({ data } = await drive.files.get({ fileId: proyecto.drive_folder_id, fields: 'id, name, trashed', supportsAllDrives: true }));
+    } catch (e) {
+        console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta de Operación (${e.message}); se deja como estaba`);
+        return { success: false, message: `No se pudo revisar su carpeta (${e.message})`, proyecto: proyecto.nombre };
+    }
+    if (!data || data.trashed) return sinCarpeta();
+    return guardarArchivosDeLaCarpeta(proyecto, { id: data.id, name: data.name, mes: null });
+};
+
+/** Las palabras de 4 letras o más de un nombre, sin acentos (la misma regla que «seParece» en sincronizarProyecto). */
+const palabrasDelNombre = (x) => new Set(String(x ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
+    .split(/[^A-Z0-9Ñ]+/).filter(w => w.length >= 4));
+
+/**
+ * Frente 03 · ¿La carpeta guardada sigue siendo de la obra? Pura.
+ * La llave «MES_fila» es el número de renglón del ÍNDICE: si alguien mete o borra un renglón, la sincronización le pone a
+ * la obra el nombre del cliente que ahora ocupa ese renglón, y su carpeta guardada es la del cliente anterior. Por eso la
+ * llave sola no basta: la guardada se queda solo si comparte con el nombre de la obra alguna palabra (4 letras o más) y,
+ * si la búsqueda encontró otra carpeta parecida, alguna de esas palabras NO está en la encontrada (una palabra de producto
+ * como TOLDO, que también trae la encontrada, no cuenta). Sin carpeta encontrada es la misma regla que «seParece».
+ */
+export const guardadaSigueSiendoDeLaObra = (nombreObra, nombreGuardada, encontrada = null) => {
+    const deLaObra = palabrasDelNombre(nombreObra);
+    const comunes = [...palabrasDelNombre(nombreGuardada)].filter(w => deLaObra.has(w));
+    if (!encontrada) return comunes.length > 0;
+    const deLaEncontrada = palabrasDelNombre(encontrada.name);
+    return comunes.some(w => !deLaEncontrada.has(w));
+};
+
+/**
+ * Frente 03 · TALLER_CARPETA_ESTABLE. Con qué carpeta se queda una obra que ya tenía una guardada (`drive_folder_id`):
+ *  - la que encontró la búsqueda por nombre si es la misma, o si se llama EXACTAMENTE como la obra (corrige un mal match
+ *    viejo por parecido);
+ *  - si no (no encontró nada o solo una parecida), la guardada mientras siga viva Y siga pareciéndose a la obra más que
+ *    la encontrada (guardadaSigueSiendoDeLaObra): un cambio de nombre que conserva al cliente ya no saca la obra de las TV,
+ *    y un renglón que se movió no le deja a la obra la carpeta de otro cliente;
+ *  - si la guardada ya no existe, está en la papelera o ya no se parece, lo que haya encontrado la búsqueda (o nada, como hoy);
+ *  - si Drive falla al revisar la guardada, no se toca nada en esta vuelta ({ noTocar }).
+ * Las obras de Operación («OPE_») no pasan por aquí: su carpeta es la que Operación les liga (sincronizarObraDeOperacion).
+ */
+export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) => {
+    if (encontrada && (encontrada.id === proyecto.drive_folder_id || encontrada.tipo !== 'substring')) return { carpeta: encontrada };
+    let data;
+    try {
+        const drive = await authenticate();
+        ({ data } = await drive.files.get({ fileId: proyecto.drive_folder_id, fields: 'id, name, trashed', supportsAllDrives: true }));
+    } catch (e) {
+        console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta guardada (${e.message}); se deja como estaba`);
+        return { noTocar: true, mensaje: `No se pudo revisar su carpeta (${e.message})` };
+    }
+    if (data && !data.trashed && guardadaSigueSiendoDeLaObra(proyecto.nombre, data.name, encontrada)) {
+        if (data.name !== proyecto.nombre) console.log(`📌 "${proyecto.nombre}": se queda con su carpeta "${data.name}" (TALLER_CARPETA_ESTABLE)`);
+        return { carpeta: { id: data.id, name: data.name, mes: mesHint } };
+    }
+    if (data && !data.trashed) console.log(`↪️ "${proyecto.nombre}": su carpeta guardada "${data.name}" ya no se parece a la obra (¿renglón movido?); no se conserva`);
+    return { carpeta: encontrada || null };
+};
+
+/**
  * Sincronizar información de Drive para un proyecto específico
  * @param {Object} proyecto - Instancia del modelo ProduccionProyecto
  * @returns {Promise<Object>} - Resultado de la sincronización
@@ -525,13 +702,26 @@ export const sincronizarProyecto = async (proyecto) => {
         // Usamos el mes del spreadsheet_row_id como hint para restringir la
         // búsqueda al mes correspondiente del Drive y evitar ambigüedad cuando
         // hay clientes con el mismo nombre en distintos meses del año.
-        const mesHint = proyecto.spreadsheet_row_id?.split('_')[0] || null;
-        let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint);
+        // Frente 03 · Una obra que llegó de un pedido de Operación (llave «OPE_<pedido>», TALLER_OBRAS_DESDE_OPERACION)
+        // trae su carpeta de PRODUCCIÓN por id: nunca se busca por nombre ni se le quita. Las demás, como siempre.
+        if (leerLlave(proyecto.spreadsheet_row_id)?.origen === 'operacion') {
+            return await sincronizarObraDeOperacion(proyecto);
+        }
 
+        // Frente 03: el año sale de la llave («MES_fila» = 2026, como siempre; «AAAA-MES_fila» = ese año).
+        const { anio: anioObra, mes: mesHint } = anioYMesDeLaObra(proyecto);
+        let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint, { anio: anioObra });
+
+        // Frente 03 · TALLER_CARPETA_ESTABLE: la carpeta guardada manda mientras siga viva (ver carpetaQueSeQueda).
+        if (carpetaEstable() && proyecto.drive_folder_id) {
+            const r = await carpetaQueSeQueda(proyecto, carpeta, mesHint);
+            if (r.noTocar) return { success: false, message: r.mensaje, proyecto: proyecto.nombre };
+            carpeta = r.carpeta;
+        }
         // Si ya tenía su carpeta y sigue viva, se queda con ella aunque el nombre ya no cuadre: el renglón es el
         // mismo (spreadsheet_row_id) y solo cambió cómo se escribe. Antes se borraban sus archivos y salía de las
         // TV de Herrería/Manufactura hasta que alguien igualara el nombre de la carpeta (21-oct).
-        if (!carpeta && proyecto.drive_folder_id) {
+        else if (!carpeta && proyecto.drive_folder_id) {
             try {
                 const drive = await authenticate();
                 const { data } = await drive.files.get({ fileId: proyecto.drive_folder_id, fields: 'id, name, trashed', supportsAllDrives: true });
@@ -568,64 +758,7 @@ export const sincronizarProyecto = async (proyecto) => {
             };
         }
 
-        // Clasificar archivos PDF
-        const clasificacion = await clasificarArchivosPDF(carpeta.id);
-
-        // Qué apareció desde la última pasada. Normalmente es lo que no estaba
-        // en la lista guardada.
-        //
-        // El caso especial es la PRIMERA vez que se mira un proyecto —recién dado
-        // de alta, o su carpeta apareció apenas—: ahí no hay lista contra qué
-        // comparar y "nuevo" sería la carpeta entera, que puede traer meses de
-        // archivos. Pero tampoco puede callarse todo: cuando se da de alta un
-        // proyecto, el diseñador acaba de subir sus planos minutos antes, y ese es
-        // justamente el aviso que el grupo necesita. Así que en la primera pasada
-        // se avisa solo lo subido hace poco y el resto solo se anota.
-        const esPrimerSync = !proyecto.drive_sync_at || !proyecto.drive_folder_id;
-        // Los tickets llevan su propia lista, más nueva que las otras dos: null
-        // significa que este proyecto todavía no la tiene registrada.
-        const esPrimerRegistroDeTickets = proyecto.archivos_ticket == null;
-
-        const VENTANA_PRIMER_AVISO_MS = 48 * 60 * 60 * 1000;
-        const esReciente = (a) => a.creado &&
-            (Date.now() - new Date(a.creado).getTime()) < VENTANA_PRIMER_AVISO_MS;
-        const idsPrevios = (lista) => new Set((lista || []).map(a => a.id));
-        const nuevosDe = (archivos, previos, primeraVez) => archivos
-            .filter(a => primeraVez ? esReciente(a) : !idsPrevios(previos).has(a.id))
-            .map(a => a.nombre);
-
-        const nuevos = {
-            manufactura: nuevosDe(clasificacion.archivos.manufactura, proyecto.archivos_manufactura, esPrimerSync),
-            herreria: nuevosDe(clasificacion.archivos.herreria, proyecto.archivos_herreria, esPrimerSync),
-            tickets: nuevosDe(clasificacion.archivos.tickets, proyecto.archivos_ticket, esPrimerRegistroDeTickets)
-        };
-
-        // Preparar datos para actualizar
-        const datosActualizacion = {
-            drive_folder_id: carpeta.id,
-            tiene_manufactura: clasificacion.tieneManufactura,
-            tiene_herreria: clasificacion.tieneHerreria,
-            archivos_manufactura: clasificacion.archivos.manufactura,
-            archivos_herreria: clasificacion.archivos.herreria,
-            archivos_ticket: clasificacion.archivos.tickets,
-            drive_sync_at: new Date()
-        };
-
-        // Actualizar el proyecto
-        await proyecto.update(datosActualizacion);
-
-
-
-        return {
-            success: true,
-            carpeta: carpeta.name,
-            mes: carpeta.mes,
-            tieneManufactura: clasificacion.tieneManufactura,
-            tieneHerreria: clasificacion.tieneHerreria,
-            totalArchivosManufactura: clasificacion.archivos.manufactura.length,
-            totalArchivosHerreria: clasificacion.archivos.herreria.length,
-            nuevos
-        };
+        return await guardarArchivosDeLaCarpeta(proyecto, carpeta);
     } catch (error) {
         console.error(`❌ Error al sincronizar proyecto "${proyecto.nombre}":`, error);
         return {
