@@ -310,6 +310,22 @@ test('encendida: el escenario completo de dos vueltas', async () => {
     assert.ok(foto.llamadas.every((u) => u.endsWith('&con=libro')));
 });
 
+test('2027 nunca toca lo de 2026: la obra del ÍNDICE 2026 («MES_fila») con el mismo ID 3G no se cierra, ni se cancela, ni se repite', async () => {
+    const de2026 = obraEnBase({ id: 40, spreadsheet_row_id: 'ENERO_9', etapa_actual: 'produccion', tipo_proyecto: 'A' });
+    const repo = repoConObra(de2026);
+    repo.ids.set(40, '3G-27-0001');
+    const antes = JSON.stringify(de2026);
+    for (const bloque of [{ entregado: true }, { cancelado: true }, { letra: 'C', producto: 'EXTENSIVO' }, {}]) {
+        const r = await guardar(E.pedidoConLibro(1, {}, E.bloqueLibro(1, bloque)), repo);
+        assert.ok(['yaExiste', 'canceladas'].includes(r), `${JSON.stringify(bloque)} → ${r}`);
+    }
+    assert.equal(JSON.stringify(de2026), antes, 'la obra de 2026 quedó idéntica');
+    assert.deepEqual(repo.marcasLibro.get(40), { completo: false, desactivo: false });
+    assert.equal(repo.obras.size, 1, 'no nació la obra repetida');
+    // Y un pedido de 2026 (antes del 3-ene-2027) con su bloque no es obra de Operación: lo sigue llevando el ÍNDICE
+    assert.equal(O.obraDePedido(E.pedidoConLibro(1, { fechas: { pedido: '2027-01-02' } }, E.bloqueLibro(1, { entregado: true })), { env: CON_LIBRO }).motivo, 'antes');
+});
+
 test('/salud con el libro: dice lo que hizo, avisa si Operación no manda el bloque y si falta la otra bandera', async () => {
     assert.equal(O.piezaObrasOperacion({ TALLER_LIBRO_OBRAS: '1' }).estado, 'aviso', 'sola no hace nada');
     await O.vueltaObrasOperacion({ env: CON_LIBRO, fetchFn: E.fetchDeMentira([E.primeraPasada()]).fn, repo: E.repoEnMemoria() });
