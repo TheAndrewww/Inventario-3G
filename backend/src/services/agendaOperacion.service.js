@@ -26,7 +26,7 @@
 import { getEquipoFromColor } from './googleSheets.service.js';
 import {
     MESES, indiceMes, modoAgendaOperacion, agendaDesdeTaller, respaldoAgendaMs, sinEquipoAgenda, mesEnVentanaAgenda,
-    fechaValida, instanteDe
+    fechaValida, instanteDe, avisoCorteAMedioMes
 } from '../utils/aniosTaller.js';
 
 export const RUTA_AGENDA_MES = '/api/sistemas/v1/agenda/mes';
@@ -527,8 +527,9 @@ const horaMexico = (ms) => new Intl.DateTimeFormat('es-MX', { timeZone: 'America
 /**
  * Pieza `agenda-operacion` de /salud (solo con el modo NO apagado; si no, null). Solo nombres de variables, nunca valores.
  *   mal:   falta OPERACION_URL o LLAVE_HACIA_OPERACION, o la última lectura falló hace menos de 10 min (también un 429);
- *   aviso: en ensayo, el corte de la puerta no es el de TALLER_AGENDA_DESDE, o la puerta respondió con la tabla de
- *          respaldo o sin tabla de equipos;
+ *   aviso: en ensayo, el corte de la puerta no es el de TALLER_AGENDA_DESDE, la puerta respondió con la tabla de
+ *          respaldo o sin tabla de equipos, o TALLER_AGENDA_DESDE no es el domingo de inicio de un mes operativo (ese mes
+ *          no sale de la agenda: revisión 2, §9.5);
  *   ok:    «ENERO 2027 leído a las 09:15 (N visitas)».
  */
 export const piezaAgendaOperacion = ({ env = process.env, ahora = Date.now } = {}) => {
@@ -546,6 +547,8 @@ export const piezaAgendaOperacion = ({ env = process.env, ahora = Date.now } = {
     if (modo === 'ensayo') avisos.push('En ensayo (TALLER_AGENDA_OPERACION=ensayo): las pantallas siguen como antes');
     if (estado.corteDistinto) avisos.push('el corte de la puerta no es el de TALLER_AGENDA_DESDE');
     if (b?.aviso) avisos.push(`${MESES[b.mes - 1]} ${b.anio}: ${b.aviso}`);
+    const aMedioMes = avisoCorteAMedioMes(env);
+    if (aMedioMes) avisos.push(aMedioMes);
     const leido = b ? `${MESES[b.mes - 1]} ${b.anio} leído a las ${horaMexico(b.t)} (${b.visitas} visitas)` : 'Todavía no se ha leído ningún mes';
     return { ...pieza, estado: avisos.length ? 'aviso' : 'ok', mensaje: [leido, ...avisos].join(' · ') };
 };

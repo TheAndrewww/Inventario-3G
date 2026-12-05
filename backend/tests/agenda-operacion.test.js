@@ -1442,3 +1442,61 @@ test('/salud (§7.7): la pieza agenda-operacion solo con la agenda no apagada; e
         await s.cerrar();
     }
 });
+
+/*
+ * Revisión 2 (contrato-1): el Taller decide por MES (fuenteDelMes) y no tiene mes «mixto» (§9.5). Con un corte que no es el
+ * domingo de inicio de un mes operativo, la puerta sirve ese mes desde el corte (cubreDesde, §6.2), pero el Taller lo deja
+ * en la hoja o vacío. No se construye el mes mixto: solo se hace visible, en el registro y en /salud, sin el valor.
+ */
+test('revisión 2 · un corte a medio mes operativo se ve en /salud y en el registro (sin el valor); el corte del plan no avisa', async () => {
+    const hoy = reloj(Date.parse('2027-01-05T18:00:00Z')); // martes 5-ene-2027, 12:00 en México
+    const AVISO = 'TALLER_AGENDA_DESDE no es el domingo de inicio de un mes operativo';
+    for (const desde of ['2027-01-04', '2027-01-10']) {
+        S._olvidarAgendaOperacion();
+        A._olvidarAvisos();
+        avisos.length = 0;
+        const env = { ...ENV, TALLER_AGENDA_DESDE: desde };
+        // Lo que ya hacía: ENERO no se le pide a la puerta (vacío sin libro 2027) y FEBRERO sí
+        assert.equal(A.fuenteDelMes(2027, 1, env, hoy), 'vacio', desde);
+        assert.equal(A.fuenteDelMes(2027, 2, env, hoy), 'operacion', desde);
+        // El registro lo dice UNA vez, con el mes que se pierde y sin el valor
+        A.agendaDesdeTaller(env);
+        const delRegistro = avisos.filter((a) => a.includes(AVISO));
+        assert.equal(delRegistro.length, 1, `${desde}: un aviso en el registro`);
+        assert.match(delRegistro[0], /ENERO 2027 no sale de la agenda sino vacío/);
+        // /salud: aviso aunque FEBRERO se lea bien (antes quedaba «ok»)
+        assert.equal(A.avisoCorteAMedioMes(env).startsWith(AVISO), true);
+        let pieza = S.piezaAgendaOperacion({ env, ahora: hoy });
+        assert.equal(pieza.estado, 'aviso', desde);
+        assert.match(pieza.mensaje, /ENERO 2027 no sale de la agenda sino vacío/);
+        await S.leerMesDeOperacion(2027, 2, { env, fetchFn: puertaDeMentira((url) => respuesta(200, { ...conLaMuestraCuerpo(url), corte: desde })), ahora: hoy });
+        pieza = S.piezaAgendaOperacion({ env, ahora: hoy });
+        assert.equal(pieza.estado, 'aviso', `${desde}: FEBRERO leído y la pieza sigue en aviso`);
+        assert.match(pieza.mensaje, /^FEBRERO 2027 leído a las 12:00 \(14 visitas\) · TALLER_AGENDA_DESDE no es el domingo/);
+        // En ensayo también se ve (antes de encender)
+        assert.match(S.piezaAgendaOperacion({ env: { ...env, TALLER_AGENDA_OPERACION: 'ensayo' }, ahora: hoy }).mensaje, /ENERO 2027 no sale de la agenda/);
+        for (const t of [pieza.mensaje, ...avisos]) assert.ok(!t.includes(desde), `${desde}: sin el valor de la variable`);
+    }
+    // El corte alterno del 27-dic (§9.5): DICIEMBRE sigue saliendo de la hoja 026 y la última semana no se ve
+    const alterno = { ...ENV, TALLER_AGENDA_DESDE: '2026-12-27' };
+    assert.equal(A.fuenteDelMes(2026, 12, alterno, hoy), 'hoja');
+    assert.match(A.avisoCorteAMedioMes(alterno), /DICIEMBRE 2026 no sale de la agenda sino de la hoja CALENDARIO/);
+    assert.equal(S.piezaAgendaOperacion({ env: alterno, ahora: hoy }).estado, 'aviso');
+    // El corte del plan (y cualquier domingo de inicio de mes operativo) no avisa nada nuevo
+    S._olvidarAgendaOperacion();
+    A._olvidarAvisos();
+    avisos.length = 0;
+    for (const desde of [undefined, '2027-01-03', '2027-01-31']) {
+        const env = desde ? { ...ENV, TALLER_AGENDA_DESDE: desde } : ENV;
+        assert.equal(A.avisoCorteAMedioMes(env), null, String(desde));
+        A.agendaDesdeTaller(env);
+        assert.deepEqual(S.piezaAgendaOperacion({ env, ahora: hoy }), { id: 'agenda-operacion', nombre: 'Agenda de instalaciones (Operación)', estado: 'ok', mensaje: 'Todavía no se ha leído ningún mes' });
+    }
+    assert.ok(!avisos.some((a) => a.includes(AVISO)));
+    // Apagada: sin pieza, sin aviso en el registro y fuenteDelMes como en el PR #28
+    const apagada = { TALLER_AGENDA_DESDE: '2027-01-04' };
+    assert.equal(S.piezaAgendaOperacion({ env: apagada, ahora: hoy }), null);
+    assert.equal(A.fuenteDelMes(2027, 1, apagada, hoy), 'vacio');
+    assert.equal(A.fuenteDelMes(2026, 12, apagada, hoy), 'hoja');
+    assert.ok(!avisos.some((a) => a.includes(AVISO)), 'apagada no avisa nada nuevo');
+});

@@ -195,7 +195,8 @@ export const estadoAniosTaller = (env = process.env) => Object.fromEntries(
  * 'vacio') y nadie llama a Operación ni guarda nada nuevo.
  *
  *   TALLER_AGENDA_OPERACION       vacía (apagada) · `ensayo` (lee y registra, no cambia ninguna respuesta) · `1` (encendida)
- *   TALLER_AGENDA_DESDE           AAAA-MM-DD; por omisión 2027-01-03 (el mismo corte de AGENDA_DESDE en Operación)
+ *   TALLER_AGENDA_DESDE           AAAA-MM-DD; por omisión 2027-01-03 (el mismo corte de AGENDA_DESDE en Operación; el domingo
+ *                                 de inicio de un mes operativo, o ese mes no sale de la agenda: avisoCorteAMedioMes)
  *   TALLER_AGENDA_SIN_EQUIPO      `pintura` (por omisión: una hora sin equipo sale como hoy, PINTURA en blanco) · `null`
  *   TALLER_AGENDA_RESPALDO_MS     cuánto sirve la última lectura buena si Operación no responde (600 000 = 10 min)
  *   TALLER_AGENDA_MESES_ADELANTE  1-6 (3): la puerta solo se llama para los meses del corte a hoy + 3 meses operativos
@@ -272,12 +273,19 @@ export const modoAgendaOperacion = (env = process.env) => {
     return 'apagada';
 };
 
-/** El corte del Taller: TALLER_AGENDA_DESDE si es un día real y no es anterior al piso; si no, el 2027-01-03. */
+/**
+ * El corte del Taller: TALLER_AGENDA_DESDE si es un día real y no es anterior al piso; si no, el 2027-01-03. Si no es el
+ * domingo de inicio de un mes operativo, lo avisa una vez (revisión 2): ese mes no sale de la agenda (avisoCorteAMedioMes).
+ */
 export const agendaDesdeTaller = (env = process.env) => {
     const crudo = textoDe(env[VARIABLES_AGENDA.desde]);
     if (!crudo) return AGENDA_DESDE_POR_OMISION;
     const f = fechaValida(crudo);
-    if (f && f >= AGENDA_DESDE_PISO) return f;
+    if (f && f >= AGENDA_DESDE_PISO) {
+        const partido = mesPartidoPorElCorte(f);
+        if (partido) avisarUnaVez('agenda:desde-mes', `⚠️ [Agenda de Operación] ${textoCorteAMedioMes(partido, env)}.`);
+        return f;
+    }
     avisarUnaVez('agenda:desde', `⚠️ [Agenda de Operación] ${VARIABLES_AGENDA.desde} no es un día AAAA-MM-DD desde el ${AGENDA_DESDE_PISO}: se usa el ${AGENDA_DESDE_POR_OMISION}.`);
     return AGENDA_DESDE_POR_OMISION;
 };
@@ -340,6 +348,28 @@ export const mesOperativoDe = (fecha) => {
     const d = new Date(`${f}T00:00:00Z`);
     const miercoles = new Date(d.getTime() + (3 - d.getUTCDay()) * DIA_MS);
     return { anio: miercoles.getUTCFullYear(), mes: miercoles.getUTCMonth() + 1 };
+};
+
+/*
+ * Revisión 2: el Taller decide por MES (fuenteDelMes) y no tiene mes «mixto» (§9.5, fuera del plan). Si el corte no es el
+ * domingo de inicio de un mes operativo (2027-01-04, 2027-01-10 o el alterno 2026-12-27), la puerta sí sirve ese mes desde
+ * el corte (cubreDesde), pero el Taller lo deja en la hoja de su año o vacío. No se arregla aquí: solo se hace visible en
+ * el registro (agendaDesdeTaller) y en /salud (piezaAgendaOperacion). Sin el valor de la variable, solo el mes.
+ */
+const mesPartidoPorElCorte = (desde) => {
+    const m = mesOperativoDe(desde);
+    return m && inicioMesOperativo(m.anio, m.mes) !== desde ? m : null;
+};
+
+const textoCorteAMedioMes = ({ anio, mes }, env) =>
+    `${VARIABLES_AGENDA.desde} no es el domingo de inicio de un mes operativo: ${MESES[mes - 1]} ${anio} no sale de la agenda sino `
+    + `${idDelAnio('calendario', anio, env) ? 'de la hoja CALENDARIO' : 'vacío'} (el mes «mixto» no está construido); `
+    + `el corte del plan es el ${AGENDA_DESDE_POR_OMISION}`;
+
+/** El aviso de un corte a medio mes operativo (para /salud), o null si el corte es el domingo de inicio de su mes. */
+export const avisoCorteAMedioMes = (env = process.env) => {
+    const partido = mesPartidoPorElCorte(agendaDesdeTaller(env));
+    return partido ? textoCorteAMedioMes(partido, env) : null;
 };
 
 /** El primer día del mes operativo que va `n` meses adelante del de hoy (hora de México). */
