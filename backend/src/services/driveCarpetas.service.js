@@ -219,7 +219,8 @@ export const listarArchivos = async ({
  * @param {Object} opciones
  * @param {Object} opciones.drive
  * @param {string} opciones.archivoId
- * @param {string} opciones.raizId - Carpeta de la que debe colgar el archivo
+ * @param {string|string[]} opciones.raizId - Carpeta de la que debe colgar el archivo (o varias: las raíces de cada año,
+ *   frente 03; basta con colgar de una)
  * @param {Function} opciones.esExcluido
  * @param {number} [opciones.maxSaltos=6] - Niveles a subir buscando la raíz
  * @param {string} [opciones.etiqueta='DRIVE'] - Para los logs
@@ -233,7 +234,8 @@ export const obtenerArchivo = async ({
     maxSaltos = 6,
     etiqueta = 'DRIVE'
 }) => {
-    const claveCache = `permitido:${raizId}:${archivoId}`;
+    const raices = Array.isArray(raizId) ? raizId.filter(Boolean) : [raizId];
+    const claveCache = `permitido:${raices.join('+')}:${archivoId}`;
     let permitido = getCache(claveCache);
 
     if (permitido === undefined) {
@@ -260,7 +262,7 @@ export const obtenerArchivo = async ({
         let dentro = false;
         let padre = actual.parents?.[0];
         for (let i = 0; i < maxSaltos && padre; i++) {
-            if (padre === raizId) { dentro = true; break; }
+            if (raices.includes(padre)) { dentro = true; break; }
             try {
                 const meta = (await drive.files.get({
                     fileId: padre,

@@ -2,16 +2,18 @@ import { google } from 'googleapis';
 import zlib from 'zlib';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { idDelAnio, ANIO_BASE } from '../utils/aniosTaller.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const SPREADSHEET_ID = '1UhcwJ81cJ9yzteuK329HH3QnuZ3uPjCQ5ncdzn6urwY';
+// El libro de cada año lo dice quien llama (googleSheets.service › leerCalendarioMes). Sin decirlo, el de 2026, que era el
+// único (frente 03: TALLER_CALENDARIO_POR_ANIO).
 
 // El export del libro pesa ~700 KB; se cachea para no bajarlo en cada refresh
-// del dashboard (que consulta 3 meses cada minuto).
+// del dashboard (que consulta 3 meses cada minuto). Una entrada por libro.
 const TTL_CACHE_MS = 10 * 60 * 1000;
-let cache = { data: null, ts: 0 };
+const cache = new Map();
 
 /**
  * Autenticación con scope de Drive (el de Sheets no alcanza para exportar).
@@ -98,13 +100,14 @@ const decodificarXml = (texto = '') => texto
  * interno opaco ("range":"623470778") que no se puede traducir a una celda.
  * El export a XLSX conserva la referencia real (ref="H30").
  */
-export const obtenerComentariosPorHoja = async () => {
-  if (cache.data && Date.now() - cache.ts < TTL_CACHE_MS) return cache.data;
+export const obtenerComentariosPorHoja = async (spreadsheetId = idDelAnio('calendario', ANIO_BASE)) => {
+  const guardado = cache.get(spreadsheetId);
+  if (guardado && Date.now() - guardado.ts < TTL_CACHE_MS) return guardado.data;
 
   const drive = await authenticateDrive();
   const res = await drive.files.export(
     {
-      fileId: SPREADSHEET_ID,
+      fileId: spreadsheetId,
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     },
     { responseType: 'arraybuffer' }
@@ -173,7 +176,7 @@ export const obtenerComentariosPorHoja = async () => {
     if (Object.keys(comentarios).length) resultado[nombreHoja] = comentarios;
   }
 
-  cache = { data: resultado, ts: Date.now() };
+  cache.set(spreadsheetId, { data: resultado, ts: Date.now() });
   console.log(`💬 Comentarios del calendario cargados (${Object.keys(resultado).length} pestañas)`);
   return resultado;
 };

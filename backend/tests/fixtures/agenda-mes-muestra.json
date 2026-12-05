@@ -1,0 +1,185 @@
+{
+  "sistema": "operacion",
+  "version": 1,
+  "generado": "2027-01-29T09:15:02.123-06:00",
+  "corte": "2027-01-03",
+  "anio": 2027,
+  "mes": 2,
+  "pestana": "FEBRERO",
+  "desde": "2027-01-31",
+  "hasta": "2027-02-27",
+  "cubreDesde": "2027-01-31",
+  "semanas": [
+    { "dias": ["2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03", "2027-02-04", "2027-02-05", "2027-02-06"] },
+    { "dias": ["2027-02-07", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13"] },
+    { "dias": ["2027-02-14", "2027-02-15", "2027-02-16", "2027-02-17", "2027-02-18", "2027-02-19", "2027-02-20"] },
+    { "dias": ["2027-02-21", "2027-02-22", "2027-02-23", "2027-02-24", "2027-02-25", "2027-02-26", "2027-02-27"] }
+  ],
+  "visitas": [
+    {
+      "id": "AGENDA:201", "numero": 201, "estado": "AGENDADA", "fecha": "2027-02-01",
+      "hora": "9.00 - 9.30 AM", "inicioMin": 540, "finMin": 570,
+      "tipo": "MANTENIMIENTO", "etiquetas": ["RETIRO"], "texto": "CLIENTE 1 / MTO / RETIRO",
+      "equipo": "EQUIPO IV", "equipoReal": "EQUIPO IV", "responsable": "ENCARGADO D",
+      "colorProyecto": "#FFF2CC", "colorHora": "#F6B26B", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-1", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 1", "grupo": null, "fechaLimite": "2027-02-03", "actualizado": "2027-01-25T08:02:11.000-06:00"
+    },
+    {
+      "id": "AGENDA:202", "numero": 202, "estado": "AGENDADA", "fecha": "2027-02-01",
+      "hora": "8.00 - 8.30 AM", "inicioMin": 480, "finMin": 510,
+      "tipo": "NUEVO", "etiquetas": [], "texto": "CLIENTE 2",
+      "equipo": "EQUIPO I", "equipoReal": "EQUIPO I", "responsable": "ENCARGADO A",
+      "colorProyecto": "#FFFFFF", "colorHora": "#CFE2F3", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-2", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 2", "grupo": null, "fechaLimite": "2027-02-01", "actualizado": "2027-01-25T08:05:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:203", "numero": 203, "estado": "POR_AGENDAR", "fecha": "2027-02-01",
+      "hora": "", "inicioMin": null, "finMin": null,
+      "tipo": "MANTENIMIENTO", "etiquetas": [], "texto": "CLIENTE 3 / MTO",
+      "equipo": null, "equipoReal": null, "responsable": null,
+      "colorProyecto": "#FFF2CC", "colorHora": null, "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-3", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": null, "grupo": null, "fechaLimite": "2027-02-01", "actualizado": "2027-01-20T10:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:204", "numero": 204, "estado": "FALLA", "fecha": "2027-02-02",
+      "hora": "10.00 - 10.30 AM", "inicioMin": 600, "finMin": 630,
+      "tipo": "GARANTIA", "etiquetas": [], "texto": "CLIENTE 4 / GTIA",
+      "equipo": null, "equipoReal": "EQUIPO II", "responsable": null,
+      "colorProyecto": "#F4CCCC", "colorHora": "#CC0000", "falla": { "motivo": "MOTIVO 1", "resuelta": false },
+      "obra": { "pedidoId": null, "filaClave": "fila-prueba-4", "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 1", "grupo": null, "fechaLimite": "2027-02-02", "actualizado": "2027-02-02T18:40:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:205", "numero": 205, "estado": "AGENDADA", "fecha": "2027-02-03",
+      "hora": "11.30 - 12.00 PM", "inicioMin": 690, "finMin": 720,
+      "tipo": null, "etiquetas": [], "texto": "CLIENTE 5",
+      "equipo": "EQUIPO V", "equipoReal": "EQUIPO V", "responsable": null,
+      "colorProyecto": "#D9D9D9", "colorHora": "#8E7CC3", "falla": null,
+      "obra": { "pedidoId": null, "filaClave": null, "obraId": null, "libre": true },
+      "ciudad": null, "grupo": null, "fechaLimite": null, "actualizado": "2027-01-26T09:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:206", "numero": 206, "estado": "AGENDADA", "fecha": "2027-02-03",
+      "hora": "11.30 - 12.00 PM", "inicioMin": 690, "finMin": 720,
+      "tipo": "MANTENIMIENTO", "etiquetas": [], "texto": "CLIENTE 6 / MTO",
+      "equipo": "MANUFACTURA", "equipoReal": "MANUFACTURA", "responsable": "ENCARGADO E",
+      "colorProyecto": "#FFF2CC", "colorHora": "#FFE599", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-6", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 3", "grupo": null, "fechaLimite": "2027-02-05", "actualizado": "2027-01-26T09:10:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:207", "numero": 207, "estado": "AGENDADA", "fecha": "2027-02-03",
+      "hora": "7.30 - 8.00 AM", "inicioMin": 450, "finMin": 480,
+      "tipo": "GARANTIA", "etiquetas": ["CIMENTACIÓN"], "texto": "CLIENTE 7 / GTIA / CIMENTACIÓN",
+      "equipo": "EQUIPO III", "equipoReal": "EQUIPO III", "responsable": null,
+      "colorProyecto": "#F4CCCC", "colorHora": "#CCCCCC", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-7", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 2", "grupo": null, "fechaLimite": "2027-02-04", "actualizado": "2027-01-27T11:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:208", "numero": 208, "estado": "FALLA", "fecha": "2027-02-09",
+      "hora": "1.00 - 2.00 PM", "inicioMin": 780, "finMin": 840,
+      "tipo": "NUEVO", "etiquetas": [], "texto": "CLIENTE 8",
+      "equipo": null, "equipoReal": "EQUIPO I", "responsable": null,
+      "colorProyecto": "#FFFFFF", "colorHora": "#CC0000", "falla": { "motivo": "MOTIVO 2", "resuelta": true },
+      "obra": { "pedidoId": "pedido-prueba-8", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 1", "grupo": null, "fechaLimite": "2027-02-10", "actualizado": "2027-02-09T17:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:209", "numero": 209, "estado": "AGENDADA", "fecha": "2027-02-10",
+      "hora": "12.30 - 1.00 PM", "inicioMin": 750, "finMin": 780,
+      "tipo": "MANTENIMIENTO", "etiquetas": ["REINSTALACIÓN"], "texto": "CLIENTE 9 / MTO / REINSTALACIÓN",
+      "equipo": "HERRERIA", "equipoReal": "HERRERIA", "responsable": "ENCARGADO F",
+      "colorProyecto": "#FFF2CC", "colorHora": "#EA9999", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-9", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 3", "grupo": null, "fechaLimite": "2027-02-12", "actualizado": "2027-02-01T12:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:210", "numero": 210, "estado": "AGENDADA", "fecha": "2027-02-17",
+      "hora": "4.00 - 4.30 PM", "inicioMin": 960, "finMin": 990,
+      "tipo": "NUEVO", "etiquetas": [], "texto": "CLIENTE 10",
+      "equipo": "ALMACEN", "equipoReal": "ALMACEN", "responsable": "ENCARGADO G",
+      "colorProyecto": "#FFFFFF", "colorHora": "#B7B7B7", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-10", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": null, "grupo": null, "fechaLimite": "2027-02-19", "actualizado": "2027-02-03T08:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:211", "numero": 211, "estado": "AGENDADA", "fecha": "2027-02-18",
+      "hora": "9.30 - 10.00 AM", "inicioMin": 570, "finMin": 600,
+      "tipo": "NUEVO", "etiquetas": [], "texto": "CLIENTE 11",
+      "equipo": null, "equipoReal": null, "responsable": null,
+      "colorProyecto": "#FFFFFF", "colorHora": null, "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-11", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 2", "grupo": null, "fechaLimite": "2027-02-18", "actualizado": "2027-02-03T08:30:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:212", "numero": 212, "estado": "AGENDADA", "fecha": "2027-02-18",
+      "hora": "8.30 - 9.00 AM", "inicioMin": 510, "finMin": 540,
+      "tipo": "NUEVO", "etiquetas": ["RETIRO"], "texto": "CLIENTE 12 / RETIRO",
+      "equipo": "PINTURA", "equipoReal": "PINTURA", "responsable": null,
+      "colorProyecto": "#FFFFFF", "colorHora": "#FFFFFF", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-12", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 3", "grupo": null, "fechaLimite": null, "actualizado": "2027-02-04T09:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:213", "numero": 213, "estado": "AGENDADA", "fecha": "2027-02-23",
+      "hora": "ABIERTO", "inicioMin": 0, "finMin": 1439,
+      "tipo": "NUEVO", "etiquetas": [], "texto": "CLIENTE 13",
+      "equipo": "EQUIPO II", "equipoReal": "EQUIPO II", "responsable": "ENCARGADO B",
+      "colorProyecto": "#FFFFFF", "colorHora": "#D9EAD3", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-13", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 1", "grupo": null, "fechaLimite": "2027-02-24", "actualizado": "2027-02-10T10:00:00.000-06:00"
+    },
+    {
+      "id": "AGENDA:214", "numero": 214, "estado": "AGENDADA", "fecha": "2027-02-23",
+      "hora": "10.00 - 10.30 AM", "inicioMin": 600, "finMin": 630,
+      "tipo": "MANTENIMIENTO", "etiquetas": [], "texto": "CLIENTE 14 / MTO",
+      "equipo": "EQUIPO II", "equipoReal": "EQUIPO II", "responsable": "ENCARGADO B",
+      "colorProyecto": "#FFF2CC", "colorHora": "#D9EAD3", "falla": null,
+      "obra": { "pedidoId": "pedido-prueba-14", "filaClave": null, "obraId": null, "libre": false },
+      "ciudad": "CIUDAD 2", "grupo": null, "fechaLimite": "2027-02-25", "actualizado": "2027-02-10T10:05:00.000-06:00"
+    }
+  ],
+  "dias": [
+    { "id": "d_prueba_1", "tipo": "ASUETO", "desde": "2027-02-01", "hasta": "2027-02-01", "texto": "DÍA DE LA CONSTITUCIÓN", "equipo": null, "bloquea": true },
+    { "id": "d_prueba_2", "tipo": "VACACIONES", "desde": "2027-02-15", "hasta": "2027-02-16", "texto": "VACACIONES", "equipo": null, "bloquea": true },
+    { "id": "d_prueba_3", "tipo": "NOTA", "desde": "2027-01-31", "hasta": "2027-01-31", "texto": "CUMPLEAÑOS PERSONA 3", "equipo": null, "bloquea": false },
+    { "id": "d_prueba_4", "tipo": "ACTIVIDAD", "desde": "2027-02-10", "hasta": "2027-02-10", "texto": "ACTIVIDAD 1", "equipo": "EQUIPO II", "bloquea": true },
+    { "id": "d_prueba_5", "tipo": "ACTIVIDAD", "desde": "2027-02-24", "hasta": "2027-02-24", "texto": "ACTIVIDAD 2", "equipo": null, "bloquea": true },
+    { "id": "d_prueba_6", "tipo": "ASUETO", "desde": "2027-02-26", "hasta": "2027-02-26", "texto": "ASUETO", "equipo": null, "bloquea": true },
+    { "id": "d_prueba_7", "tipo": "NOTA", "desde": "2027-02-27", "hasta": "2027-03-02", "texto": "NOTA 1", "equipo": null, "bloquea": false }
+  ],
+  "anuncios": [
+    { "id": "d_prueba_10", "desde": "2027-01-31", "hasta": "2027-02-27", "texto": "ANUNCIO 1", "proyecto": "", "equipo": "", "categoria": "SABADO" },
+    { "id": "d_prueba_11", "desde": "2027-02-01", "hasta": "2027-02-05", "texto": "ANUNCIO 2", "proyecto": "CLIENTE 2", "equipo": "EQUIPO I", "categoria": "INSTALACION" },
+    { "id": "d_prueba_12", "desde": "2027-02-08", "hasta": "2027-02-08", "texto": "CUMPLEAÑOS PERSONA 4", "proyecto": null, "equipo": null, "categoria": null }
+  ],
+  "equipos": {
+    "mes": "2027-02", "de": "2027-01", "heredada": true,
+    "filas": [
+      { "orden": 0, "equipo": "EQUIPO I", "etiqueta": "EQUIPO 1", "area": "INSTALACION", "responsable": "ENCARGADO A",
+        "integrantes": ["PERSONA 1", "PERSONA 2"], "color": "#9FC5E8", "colorHora": "#CFE2F3" },
+      { "orden": 1, "equipo": "EQUIPO II", "etiqueta": "EQUIPO 2", "area": "INSTALACION", "responsable": "ENCARGADO B",
+        "integrantes": ["PERSONA 3"], "color": "#B6D7A8", "colorHora": "#D9EAD3" },
+      { "orden": 2, "equipo": "EQUIPO III", "etiqueta": "EQUIPO 3", "area": "INSTALACION", "responsable": null,
+        "integrantes": ["PERSONA 4", "PERSONA 5"], "color": "#CCCCCC", "colorHora": "#CCCCCC" },
+      { "orden": 3, "equipo": "EQUIPO IV", "etiqueta": "EQUIPO 4", "area": "INSTALACION", "responsable": "ENCARGADO D",
+        "integrantes": ["PERSONA 6", "ENCARGADO D"], "color": "#F6B26B", "colorHora": "#F6B26B" },
+      { "orden": 4, "equipo": "EQUIPO V", "etiqueta": "EQUIPO 5", "area": "INSTALACION", "responsable": null,
+        "integrantes": [], "color": "#8E7CC3", "colorHora": "#8E7CC3" },
+      { "orden": 5, "equipo": "MANUFACTURA", "etiqueta": "MANUFACTURA", "area": "TALLER", "responsable": "ENCARGADO E",
+        "integrantes": ["PERSONA 7"], "color": "#FFE599", "colorHora": "#FFE599" },
+      { "orden": 6, "equipo": "HERRERIA", "etiqueta": "HERRERÍA", "area": "TALLER", "responsable": "ENCARGADO F",
+        "integrantes": [], "color": "#EA9999", "colorHora": "#EA9999" },
+      { "orden": 7, "equipo": "PINTURA", "etiqueta": "PINTURA", "area": "TALLER", "responsable": null,
+        "integrantes": ["PERSONA 8"], "color": null, "colorHora": "#FFFFFF" },
+      { "orden": 8, "equipo": "ALMACEN", "etiqueta": "ALMACÉN", "area": "TALLER", "responsable": "ENCARGADO G",
+        "integrantes": ["PERSONA 9", ""], "color": "#B7B7B7", "colorHora": "#B7B7B7" },
+      { "orden": 9, "equipo": "FALTAS", "etiqueta": "FALTAS", "area": "FALTAS", "responsable": null,
+        "integrantes": ["PERSONA 10"], "color": null, "colorHora": null }
+    ]
+  }
+}

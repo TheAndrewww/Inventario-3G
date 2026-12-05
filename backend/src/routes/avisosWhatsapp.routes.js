@@ -674,9 +674,11 @@ router.get('/produccion/citas', async (req, res) => {
         const porColor = new Map();
         const claveColor = (c) => (c ? `${c.red},${c.green},${c.blue}` : '');
         const mesIdx = Number(String(fecha).slice(5, 7)) - 1;
-        for (const mes of [MESES_TAB[mesIdx], MESES_TAB[(mesIdx + 1) % 12]]) {
+        // Frente 03: el mes que sigue a DICIEMBRE es ENERO del año que viene (antes, el ENERO del mismo libro)
+        const anioFecha = Number(String(fecha).slice(0, 4)) || new Date().getFullYear();
+        for (const [mes, anioMes] of [[MESES_TAB[mesIdx], anioFecha], [MESES_TAB[(mesIdx + 1) % 12], mesIdx === 11 ? anioFecha + 1 : anioFecha]]) {
             try {
-                const d = await obtenerDistribucionEquipos(mes);
+                const d = await obtenerDistribucionEquipos(mes, anioMes);
                 for (const e of d?.data?.equipos || []) {
                     if (e.nombre && e.responsable && !responsables.has(e.nombre)) responsables.set(e.nombre, e.responsable);
                     // La tabla es la fuente: si un mes cambia el tono de un equipo, el color

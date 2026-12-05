@@ -2,17 +2,55 @@ import { google } from 'googleapis';
 import path from 'path';
 import { obtenerComentariosPorHoja, letraColumna } from './calendarioComentarios.service.js';
 import { fileURLToPath } from 'url';
+import {
+  idDelAnio, avisarSinConfigurar, indiceMes, fuenteDelMes, modoAgendaOperacion, sinEquipoAgenda, agendaDesdeTaller, mesesAdelante
+} from '../utils/aniosTaller.js';
+import { mesDeOperacionOError, mesComoHoja, equiposComoHoja, anunciosComoHoja, ensayarMes } from './agendaOperacion.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Configuración del Google Sheet
-const SPREADSHEET_ID = '1UhcwJ81cJ9yzteuK329HH3QnuZ3uPjCQ5ncdzn6urwY';
+// El libro CALENDARIO de cada año (frente 03, 3-dic-2026): TALLER_CALENDARIO_POR_ANIO; 2026 es el de siempre. Un año sin
+// configurar no lee el libro de otro año: se enseña vacío y se avisa (utils/aniosTaller.js).
+const libroDelAnio = (anio) => idDelAnio('calendario', anio);
+/** El año que se lee cuando nadie dice cuál: el actual del servidor, el mismo con que se pide el mes. */
+const anioDeHoy = () => new Date().getFullYear();
+
+/*
+ * Agenda de instalaciones de Operación (etapa T, 4-dic-2026). Desde el corte (TALLER_AGENDA_DESDE) no habrá hoja
+ * CALENDARIO 027: los meses de la agenda se leen de la puerta de Operación (services/agendaOperacion.service.js) y las
+ * tres funciones de aquí devuelven LA MISMA forma de siempre. Con TALLER_AGENDA_OPERACION vacía esto ni se calcula: el
+ * camino es el de antes, renglón por renglón, y nadie llama a Operación.
+ *   'operacion' → la respuesta de la puerta traducida a la forma de la hoja (si Operación falla: el error de siempre,
+ *                 nunca un mes vacío);
+ *   'fuera'     → un mes de la agenda fuera de la ventana (del corte a hoy + TALLER_AGENDA_MESES_ADELANTE): la forma
+ *                 vacía de un año sin libro, sin llamar a nadie (cuida la cuota de la puerta);
+ *   null        → lo de siempre (la hoja). En ensayo, además, se lee la puerta aparte y solo se registra.
+ */
+const agendaDelMes = (mes, anio) => {
+  const modo = modoAgendaOperacion();
+  if (modo === 'apagada') return null;
+  const numero = indiceMes(mes) + 1;
+  if (!numero) return null;
+  const fuente = fuenteDelMes(anio, numero);
+  if (fuente === 'operacion' || fuente === 'fuera') return fuente;
+  // Ensayo: no espera ni cambia la respuesta (ensayarMes nunca lanza y solo lee una vez cada 10 min por mes).
+  if (modo === 'ensayo') ensayarMes(anio, numero).catch(() => {});
+  return null;
+};
+
+/** El aviso de un mes de la agenda fuera de la ventana (solo nombres de variables y el corte, nunca valores secretos). */
+const avisoFueraDeLaVentana = () => `La agenda de Operación sirve de ${agendaDesdeTaller()} a ${mesesAdelante()} meses adelante`;
+
+// Solo para pruebas: un cliente de Sheets de mentira (sin red ni llaves).
+let sheetsDePrueba = null;
+export const _ponerSheetsParaPrueba = (cliente) => { sheetsDePrueba = cliente; cacheCalendario.clear(); };
 
 /**
  * Autenticar con Google Sheets API usando Service Account
  */
 const authenticate = async () => {
+  if (sheetsDePrueba) return sheetsDePrueba;
   try {
     let authConfig;
 
@@ -67,8 +105,10 @@ const getTipoProyectoFromColor = (backgroundColor) => {
 
 /**
  * Detectar equipo por color de hora (columnas B,D,F,H,J,L,N)
+ * Exportada (4-dic-2026) para que la agenda de Operación (agendaOperacion.service) saque el tipoEquipo con ESTA misma
+ * función y dé lo mismo que la hoja.
  */
-const getEquipoFromColor = (backgroundColor) => {
+export const getEquipoFromColor = (backgroundColor) => {
   if (!backgroundColor) return null;
 
   const { red = 0, green = 0, blue = 0 } = backgroundColor;
@@ -151,10 +191,47 @@ const getEquipoFromColor = (backgroundColor) => {
 const CACHE_CAL_MS = Number(process.env.CALENDARIO_CACHE_MS || 60 * 1000);
 const cacheCalendario = new Map();
 
-export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
-  const claveCache = String(mes).toUpperCase();
+/**
+ * Un año sin libro CALENDARIO configurado: el mes vacío (sin semanas ni citas) y un aviso. Nunca se lee el libro de otro
+ * año: el 1-ene-2027, sin libro de 2027, la pestaña ENERO de 2026 ya no sale como si fuera de 2027.
+ */
+const calendarioSinLibro = (mes, anio) => {
+  avisarSinConfigurar('calendario', anio);
+  return {
+    success: true,
+    data: { mes, semanas: [], proyectos: [], anio, sinLibro: true },
+    aviso: `El CALENDARIO de ${anio} no está configurado (TALLER_CALENDARIO_POR_ANIO)`,
+    ultimaActualizacion: new Date().toISOString()
+  };
+};
+
+/**
+ * Un mes de la agenda fuera de la ventana (etapa T): la misma respuesta de un año sin libro, con el aviso de la agenda y
+ * sin el aviso de libro sin configurar (ese mes no tendrá libro: es de la agenda). Los consumidores no leen `aviso`.
+ */
+const mesFueraDeLaVentana = (mes, anio) => ({
+  success: true,
+  data: { mes, semanas: [], proyectos: [], anio, sinLibro: true },
+  aviso: avisoFueraDeLaVentana(),
+  ultimaActualizacion: new Date().toISOString()
+});
+
+export const leerCalendarioMes = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) => {
+  const anioLibro = Number(anio) || anioDeHoy();
+  const claveCache = `${anioLibro}|${String(mes).toUpperCase()}`;
   const guardado = cacheCalendario.get(claveCache);
   if (guardado && Date.now() - guardado.t < CACHE_CAL_MS) return guardado.valor;
+  // Etapa T: los meses de la agenda de Operación (con TALLER_AGENDA_OPERACION vacía, agendaDelMes da null: lo de siempre).
+  // Sin el export de comentarios de Drive: la falla de la agenda ya trae su motivo.
+  const agenda = agendaDelMes(mes, anioLibro);
+  if (agenda === 'operacion') {
+    const resultado = mesComoHoja(await mesDeOperacionOError(mes, anioLibro), String(mes).toUpperCase(), { sinEquipo: sinEquipoAgenda() });
+    cacheCalendario.set(claveCache, { t: Date.now(), valor: resultado });
+    return resultado;
+  }
+  if (agenda === 'fuera') return mesFueraDeLaVentana(mes, anioLibro);
+  const spreadsheetId = libroDelAnio(anioLibro);
+  if (!spreadsheetId) return calendarioSinLibro(mes, anioLibro);
   try {
     const sheets = await authenticate();
 
@@ -170,7 +247,7 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
     // Necesario para manejar semanas cruzadas entre meses (ej. la 1ª semana de
     // JULIO arrastra 28/29/30 de JUNIO antes de 1/2/3 de julio).
     const tabMonthIndex = mesesValidos.indexOf(mes.toUpperCase());
-    const baseYear = new Date().getFullYear();
+    const baseYear = anioLibro;
 
     // Definir el rango a leer (todo el calendario visible)
     // Aumentamos hasta fila 100 para capturar todos los meses (algunos tienen 5-6 semanas)
@@ -178,7 +255,7 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
 
     // Obtener datos y formato de las celdas
     const response = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       ranges: [range],
       includeGridData: true,
     });
@@ -190,7 +267,7 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
     // Si falla la lectura, el calendario se sirve igual, solo sin los motivos.
     let comentariosHoja = {};
     try {
-      const todos = await obtenerComentariosPorHoja();
+      const todos = await obtenerComentariosPorHoja(spreadsheetId);
       comentariosHoja = todos[mes.toUpperCase()] || {};
     } catch (e) {
       console.warn('⚠️ No se pudieron leer los comentarios del calendario:', e.message);
@@ -419,9 +496,9 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE') => {
 /**
  * Obtener proyectos de un día específico
  */
-export const obtenerProyectosDia = async (mes, dia) => {
+export const obtenerProyectosDia = async (mes, dia, anio = anioDeHoy()) => {
   try {
-    const calendario = await leerCalendarioMes(mes);
+    const calendario = await leerCalendarioMes(mes, anio);
 
     const proyectosDia = calendario.data.proyectos.filter(p => p.dia === parseInt(dia));
 
@@ -445,7 +522,17 @@ export const obtenerProyectosDia = async (mes, dia) => {
  * Busca dinámicamente la tabla de distribución en las columnas P-Z
  * La tabla puede estar desde la fila 7 hacia abajo y siempre ocupa 10 filas
  */
-export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE') => {
+export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) => {
+  // Etapa T: la tabla de equipos del mes de la agenda sale de la MISMA respuesta de la puerta (caché de 60 s por mes).
+  // Sin tabla en la agenda: la respuesta de hoy cuando no se halla la tabla, con su aviso (nunca un error).
+  const agenda = agendaDelMes(mes, Number(anio) || anioDeHoy());
+  if (agenda === 'operacion') return equiposComoHoja(await mesDeOperacionOError(mes, Number(anio) || anioDeHoy()));
+  if (agenda === 'fuera') return { success: true, data: { equipos: [], total: 0 }, sinLibro: true, warning: avisoFueraDeLaVentana() };
+  const spreadsheetId = libroDelAnio(Number(anio) || anioDeHoy());
+  if (!spreadsheetId) {
+    avisarSinConfigurar('calendario', Number(anio) || anioDeHoy());
+    return { success: true, data: { equipos: [], total: 0 }, sinLibro: true, warning: `El CALENDARIO de ${Number(anio) || anioDeHoy()} no está configurado` };
+  }
   try {
     const sheets = await authenticate();
 
@@ -454,7 +541,7 @@ export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE') => {
     const rangeCompleto = `${mes}!P7:Z100`;
 
     const response = await sheets.spreadsheets.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       ranges: [rangeCompleto],
       includeGridData: true,
     });
@@ -616,7 +703,19 @@ export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE') => {
  * @param {string} mes - Nombre del mes (ENERO, FEBRERO, etc.)
  * @returns {Promise<Object>} - Lista de anuncios del calendario
  */
-export const leerAnunciosCalendario = async (mes) => {
+export const leerAnunciosCalendario = async (mes, anio = anioDeHoy()) => {
+  // Etapa T: los anuncios del mes de la agenda salen de la misma respuesta de la puerta. Fuera de la ventana, como un año
+  // sin libro: se lanza (no hay de dónde leer y una lista vacía apagaría los anuncios de hoy).
+  const agenda = agendaDelMes(mes, Number(anio) || anioDeHoy());
+  if (agenda === 'operacion') return anunciosComoHoja(await mesDeOperacionOError(mes, Number(anio) || anioDeHoy()));
+  if (agenda === 'fuera') throw new Error(avisoFueraDeLaVentana());
+  // Sin libro de ese año no hay de dónde leer: se lanza (quien llama ya lo trata como un error de lectura y no apaga los
+  // anuncios de hoy, que es lo que haría con una lista vacía).
+  const spreadsheetId = libroDelAnio(Number(anio) || anioDeHoy());
+  if (!spreadsheetId) {
+    avisarSinConfigurar('calendario', Number(anio) || anioDeHoy());
+    throw new Error(`El CALENDARIO de ${Number(anio) || anioDeHoy()} no está configurado (TALLER_CALENDARIO_POR_ANIO)`);
+  }
   try {
     console.log(`📢 Buscando anuncios del mes: ${mes}`);
 
@@ -626,7 +725,7 @@ export const leerAnunciosCalendario = async (mes) => {
     const range = `${mes}!W1:Z100`;
 
     const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
+      spreadsheetId,
       range: range,
     });
 
