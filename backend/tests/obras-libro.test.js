@@ -257,7 +257,8 @@ test('encendida: `libro: null` (o sin la llave) = la obra del #28; el ID 3G del 
     const { libro, ...sinLlave } = conNull;
     assert.equal(libro, null);
     assert.deepEqual(O.obraDePedido(conNull, { env: CON_LIBRO }), O.obraDePedido(sinLlave, { env: BASE }));
-    assert.deepEqual(O.obraDePedido(sinLlave, { env: CON_LIBRO }), O.obraDePedido(sinLlave, { env: BASE }));
+    // Sin la llave (la puerta de Operación apagada) es la obra del #28, marcada para no borrar la letra que ya tenga
+    assert.deepEqual(O.obraDePedido(sinLlave, { env: CON_LIBRO }), { obra: { ...O.obraDePedido(sinLlave, { env: BASE }).obra, sinLibro: true } });
     const repo = E.repoEnMemoria();
     assert.equal(await guardar(conNull, repo), 'nuevas');
     const obra = repo.obras.get('OPE_ckobra0006');
@@ -353,7 +354,115 @@ test('/salud: TALLER_LIBRO_OBRAS sale en la lista de banderas, apagada por omisi
     assert.ok((await banderasPlanta()).every((b) => Object.keys(b).join() === 'nombre,encendida'));
 });
 
-/* ───────────── 3. muestras genéricas (repo público) ───────────── */
+/* ───────────── 3. la puerta del libro apagada un rato (revisión del 5-dic) ───────────── */
+
+/** Una vuelta cada 10 minutos contra la Operación de mentira; devuelve lo que dijo /salud después. */
+const vueltaCon = async (op, repo) => {
+    op.avanza(10);
+    const r = await O.vueltaObrasOperacion({ env: CON_LIBRO, fetchFn: op.fetchFn, repo });
+    return { r, salud: O.piezaObrasOperacion(CON_LIBRO) };
+};
+
+test('sin la llave `libro` (no es lo mismo que `libro: null`), la letra que ya tiene la obra se queda', () => {
+    const existente = obraEnBase({ tipo_proyecto: 'B' });
+    const sinLlave = (x) => { const { libro, ...p } = E.pedidoConLibro(1, x, null); return p; };
+    assert.deepEqual(O.cambiosDeObra(existente, O.obraDePedido(sinLlave({}), { env: CON_LIBRO }).obra), {});
+    // `libro: null` = el pedido no tiene obra en el libro: como el #28
+    assert.deepEqual(O.cambiosDeObra(existente, O.obraDePedido(E.pedidoConLibro(1, {}, null), { env: CON_LIBRO }).obra), { tipo_proyecto: null });
+    // El tipo del pedido sigue mandando (un CORREGIR PEDIDO a MTO)
+    assert.deepEqual(O.cambiosDeObra(existente, O.obraDePedido(sinLlave({ tipo: 'MANTENIMIENTO' }), { env: CON_LIBRO }).obra), { tipo_proyecto: 'MTO' });
+    // Apagada: el #28 tal cual
+    assert.deepEqual(O.cambiosDeObra(existente, O.obraDePedido(sinLlave({}), { env: BASE }).obra), { tipo_proyecto: null });
+});
+
+test('la puerta del libro se apaga un rato: la letra no se borra, /salud avisa todo el rato y al volver llega lo que el libro marcó', async () => {
+    const op = E.operacionDeMentira();
+    const repo = E.repoEnMemoria();
+    const o = (n) => repo.obras.get(`OPE_ckobra000${n}`);
+    op.puerta = true;
+    op.pon(1, {}, E.bloqueLibro(1, { letra: 'B', actualizado: '2027-01-05T11:00:00.000Z' }), '2027-01-05T11:00:00.000Z');
+    op.pon(3, {}, E.bloqueLibro(3, { letra: 'C', actualizado: '2027-01-05T11:02:00.000Z' }), '2027-01-05T11:02:00.000Z');
+    assert.equal((await vueltaCon(op, repo)).salud.estado, 'ok');
+    assert.deepEqual([o(1).tipo_proyecto, o(3).tipo_proyecto, o(3).etapa_actual], ['B', 'C', 'diseno']);
+
+    // Se apaga LIBRO_OBRAS_PUERTA. En la caída el pedido 1 cambia de carpeta y la tableta marca entregado el 3 en el libro
+    // (eso mueve libro.actualizado, no el cambio del pedido)
+    op.puerta = false;
+    const p1 = op.pedidos.get('ckobra0001');
+    p1.pedidoCambio = new Date(op.ahora.getTime() + 60000);
+    p1.carpetas = { ...p1.carpetas, produccionId: 'carpeta-produccion-1b' };
+    op.pedidos.get('ckobra0003').libro = E.bloqueLibro(3, { letra: 'C', entregado: true, actualizado: new Date(op.ahora.getTime() + 2 * 60000).toISOString() });
+    const caida = await vueltaCon(op, repo);
+    assert.equal(caida.r.leidos, 1);
+    assert.equal(o(1).tipo_proyecto, 'B', 'el pedido llegó sin la llave `libro`: la letra se queda');
+    assert.equal(o(1).drive_folder_id, 'carpeta-produccion-1b', 'lo del pedido sí se toma');
+    assert.equal(caida.salud.estado, 'aviso');
+    // Una vuelta sin pedidos también avisa: la puerta del libro contesta 503
+    const vacia = await vueltaCon(op, repo);
+    assert.equal(vacia.r.leidos, 0);
+    assert.equal(vacia.salud.estado, 'aviso');
+    assert.match(vacia.salud.mensaje, /LIBRO_OBRAS_PUERTA/);
+    assert.equal(o(3).etapa_actual, 'diseno');
+    assert.equal((await repo.leerMarca()).libroFaltaDesde, '2027-01-05T11:02:00.000Z', 'desde dónde falta leer con el libro');
+
+    // Vuelve la puerta: se relee desde donde faltó y llega la entrega
+    op.puerta = true;
+    const vuelve = await vueltaCon(op, repo);
+    assert.equal(vuelve.salud.estado, 'ok');
+    assert.deepEqual([o(3).etapa_actual, o(3).tipo_proyecto, o(1).tipo_proyecto], ['completado', 'C', 'B']);
+    assert.equal((await repo.leerMarca()).libroFaltaDesde, undefined);
+    assert.equal((await repo.leerMarca()).conLibro, true);
+    assert.equal(repo.obras.size, 2, 'releer no duplica nada');
+});
+
+test('TALLER_LIBRO_OBRAS encendida antes que la puerta de Operación: el #28 sigue y, al encender la puerta, relee desde el 1-dic', async () => {
+    const op = E.operacionDeMentira();
+    const repo = E.repoEnMemoria();
+    const o = (n) => repo.obras.get(`OPE_ckobra000${n}`);
+    op.pon(1, {}, E.bloqueLibro(1, { letra: 'B', actualizado: '2027-01-05T11:00:00.000Z' }), '2027-01-05T11:00:00.000Z');
+    op.pon(2, { tipo: 'MANTENIMIENTO' }, E.bloqueLibro(2, { producto: 'EXTENSIVO', actualizado: '2027-01-05T11:01:00.000Z' }), '2027-01-05T11:01:00.000Z');
+    const v1 = await vueltaCon(op, repo);
+    const v2 = await vueltaCon(op, repo);
+    assert.deepEqual([v1.r.leidos, v2.r.leidos], [2, 0]);
+    assert.deepEqual([v1.salud.estado, v2.salud.estado], ['aviso', 'aviso'], 'avisa también en la vuelta vacía');
+    assert.deepEqual([o(1).tipo_proyecto, o(2).es_extensivo], [null, false], 'mientras, las obras nacen como en el #28');
+    assert.equal((await repo.leerMarca()).libroFaltaDesde, O.LEER_DESDE_POR_OMISION);
+
+    op.puerta = true;
+    const antes = op.llamadas.length;
+    const v3 = await vueltaCon(op, repo);
+    assert.ok(op.llamadas.slice(antes).includes('https://operacion.prueba/api/sistemas/v1/pedidos/cambios?desde=2026-12-01&limite=50&con=libro'));
+    assert.deepEqual([o(1).tipo_proyecto, o(2).es_extensivo], ['B', true]);
+    assert.equal(v3.salud.estado, 'ok');
+    assert.equal(repo.obras.size, 2);
+});
+
+test('la pregunta a la puerta del libro: solo con la bandera, una por vuelta; si no contesta, la vuelta sigue y queda pendiente releer', async () => {
+    // Apagada: nunca se pregunta (la llamada es la del #28)
+    const apagada = E.fetchDeMentira([E.primeraPasada()]);
+    await O.sincronizarObrasOperacion({ env: BASE, fetchFn: apagada.fn, repo: E.repoEnMemoria() });
+    assert.equal(apagada.preguntas.length, 0);
+
+    const f = E.fetchDeMentira([[], [], []]);
+    const repo = E.repoEnMemoria();
+    await O.sincronizarObrasOperacion({ env: CON_LIBRO, fetchFn: f.fn, repo });
+    assert.deepEqual(f.preguntas, ['https://operacion.prueba/api/sistemas/v1/obras/libro/cambios?limite=1']);
+    assert.deepEqual(repo.marcas.at(-1), { desde: '2027-01-06T10:00:00.000Z', despues: null, conLibro: true });
+
+    // Sin red hacia la puerta del libro: los pedidos se leen igual y la marca recuerda desde dónde falta el libro
+    const sinRed = async (url) => { if (url.includes('/obras/libro/')) throw new Error('sin red'); return f.fn(url); };
+    const r = await O.sincronizarObrasOperacion({ env: CON_LIBRO, fetchFn: sinRed, repo });
+    assert.equal(r.libroFalta, true);
+    assert.deepEqual(repo.marcas.at(-1), { desde: '2027-01-07T10:00:00.000Z', despues: null, conLibro: true, libroFaltaDesde: '2027-01-06T10:00:00.000Z' });
+
+    // La llave del Taller sin obras.leer (403): /salud lo dice
+    const sinAlcance = async (url) => (url.includes('/obras/libro/') ? { ok: false, status: 403, json: async () => ({}) } : f.fn(url));
+    await O.vueltaObrasOperacion({ env: CON_LIBRO, fetchFn: sinAlcance, repo });
+    assert.match(O.piezaObrasOperacion(CON_LIBRO).mensaje, /obras\.leer/);
+    assert.equal((await repo.leerMarca()).libroFaltaDesde, '2027-01-06T10:00:00.000Z', 'se queda el más temprano');
+});
+
+/* ───────────── 4. muestras genéricas (repo público) ───────────── */
 
 test('las pruebas del frente solo usan muestras genéricas: sin nombres, teléfonos ni IDs reales', () => {
     for (const archivo of ['obras-libro.test.js', '_obrasLibroEscenario.js', 'obras-libro-apagado.json']) {

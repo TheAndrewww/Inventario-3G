@@ -88,15 +88,65 @@ export const repoEnMemoria = () => {
     };
 };
 
-/** Una página de la puerta de mentira por cada lista de pedidos; anota las URL que se pidieron. */
+/** La pregunta del Taller a la puerta del libro (contrato §5.1): 200 si LIBRO_OBRAS_PUERTA está encendida, 503 si no. */
+const esPreguntaAlLibro = (url) => url.includes('/api/sistemas/v1/obras/libro/cambios');
+const respuestaDelLibro = (encendida) => (encendida
+    ? { ok: true, status: 200, json: async () => ({ obras: [], siguiente: { desde: '2027-01-05T10:00:00.000Z', despues: null } }) }
+    : { ok: false, status: 503, json: async () => ({ error: 'apagada' }) });
+
+/**
+ * Una página de la puerta de mentira por cada lista de pedidos; anota las URL que se pidieron (`llamadas`, solo
+ * pedidos/cambios). La pregunta a la puerta del libro va aparte (`preguntas`) y contesta según `control.libro`.
+ */
 export const fetchDeMentira = (paginas) => {
     const llamadas = [];
+    const preguntas = [];
+    const control = { libro: true };
     const fn = async (url) => {
+        if (esPreguntaAlLibro(url)) { preguntas.push(url); return respuestaDelLibro(control.libro); }
         llamadas.push(url);
         const pedidos = paginas[llamadas.length - 1] || [];
         return { ok: true, status: 200, json: async () => ({ hayMas: false, siguiente: { desde: `2027-01-0${5 + llamadas.length}T10:00:00.000Z`, despues: null }, pedidos }) };
     };
-    return { fn, llamadas };
+    return { fn, llamadas, preguntas, control };
+};
+
+/**
+ * Una Operación de mentira que respeta el contrato de la puerta (frentes/01 §5.1 y §5.3): cursor desde/despues, nada de
+ * los últimos 5 s, `siguiente` = hasta cuando no hay pedidos y, SOLO con la puerta encendida y `con=libro`, el bloque
+ * `libro` y un `cambio` que también se mueve con libro.actualizado (el GREATEST). Con la puerta apagada, la respuesta de
+ * hoy (sin la llave) y la puerta del libro contesta 503.
+ * `pedidos`: Map id → { ...pedido, pedidoCambio: Date, libro }. `avanza(min)` mueve el reloj.
+ */
+export const operacionDeMentira = (ahora = '2027-01-05T12:00:00.000Z') => {
+    const op = { puerta: false, ahora: new Date(ahora), pedidos: new Map(), llamadas: [] };
+    op.fetchFn = async (url) => {
+        op.llamadas.push(url);
+        if (esPreguntaAlLibro(url)) return respuestaDelLibro(op.puerta);
+        const q = new URL(url).searchParams;
+        const usarLibro = op.puerta && q.get('con') === 'libro';
+        const d = q.get('desde');
+        const desde = /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T06:00:00.000Z`) : new Date(d);
+        const despues = q.get('despues');
+        const hasta = new Date(op.ahora.getTime() - 5000);
+        const cambio = (p) => (usarLibro && p.libro ? new Date(Math.max(p.pedidoCambio, new Date(p.libro.actualizado))) : p.pedidoCambio);
+        const lista = [...op.pedidos.values()].map((p) => ({ p, c: cambio(p) }))
+            .filter(({ p, c }) => c <= hasta && (c > desde || (c.getTime() === desde.getTime() && (!despues || p.id > despues))))
+            .sort((a, b) => a.c - b.c || (a.p.id < b.p.id ? -1 : 1));
+        const pagina = lista.slice(0, 50);
+        const ultimo = pagina[pagina.length - 1];
+        const siguiente = ultimo ? { desde: ultimo.c.toISOString(), despues: ultimo.p.id }
+            : desde > hasta ? { desde: desde.toISOString(), despues } : { desde: hasta.toISOString(), despues: null };
+        const pedidos = pagina.map(({ p, c }) => {
+            const { pedidoCambio, libro, ...resto } = p;
+            return { ...resto, cambio: c.toISOString(), ...(usarLibro ? { libro } : {}) };
+        });
+        return { ok: true, status: 200, json: async () => ({ hayMas: lista.length > 50, siguiente, pedidos }) };
+    };
+    op.avanza = (min) => { op.ahora = new Date(op.ahora.getTime() + min * 60000); return op.ahora; };
+    /** Un pedido de Operación con su `cambio` (sin el libro) y, si se da, su obra en el libro. */
+    op.pon = (n, x, libro, cambio) => op.pedidos.set(`ckobra000${n}`, { ...pedidoConLibro(n, x, libro), pedidoCambio: new Date(cambio) });
+    return op;
 };
 
 /** Lo que se compara: cada obra sin fechas de reloj, el ID 3G guardado, los contadores, las URL y las marcas. */

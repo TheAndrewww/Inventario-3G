@@ -48,8 +48,11 @@
  * Quién cerró o desactivó cada obra se anota en dos columnas aditivas fuera del modelo (produccion_proyectos.libro_completo
  * y libro_desactivo), que se crean la primera vez que hacen falta y solo con la bandera.
  * En 2027 cada obra del libro tiene un solo pedido: un CORREGIR PEDIDO llega como cambio del mismo pedido (misma llave
- * «OPE_<id>») y actualiza la misma obra. `libro: null` (el pedido no tiene obra) o sin la llave (la puerta de Operación
- * apagada) = como el #28.
+ * «OPE_<id>») y actualiza la misma obra. `libro: null` (el pedido no tiene obra) = como el #28. Sin la llave (la puerta
+ * del libro de Operación apagada) = como el #28, salvo que no se borra la letra que la obra ya tomó del libro.
+ * Si la puerta del libro no contesta (cada vuelta se le pregunta: GET /api/sistemas/v1/obras/libro/cambios?limite=1,
+ * alcance obras.leer), la marca recuerda desde dónde falta leer con el bloque y, cuando vuelve, se relee desde ahí: lo que
+ * el libro marcó en la caída llega igual. Lo mismo si la bandera se enciende antes que la puerta.
  */
 import { ProduccionProyecto, Configuracion } from '../models/index.js';
 import { sequelize } from '../config/database.js';
@@ -143,6 +146,10 @@ export const obraDePedido = (p, { desde = DESDE_POR_OMISION, env = process.env }
         const id3g = texto(p.libro.id3g);
         if (!obra.obraId && id3g && ES_ID3G.test(id3g)) obra.obraId = id3g;
         obra.libro = libro;
+    } else if (libroObras(env) && !Object.prototype.hasOwnProperty.call(p, 'libro')) {
+        // Sin la llave (la puerta del libro de Operación apagada un rato) no se sabe la letra: la que ya tenga la obra
+        // se queda (cambiosDeObra). No es lo mismo que `libro: null` (el pedido no tiene obra en el libro = el #28).
+        obra.sinLibro = true;
     }
     return { obra };
 };
@@ -157,7 +164,9 @@ export const cambiosDeObra = (existente, obra) => {
     if (existente.nombre !== obra.nombre) cambios.nombre = obra.nombre;
     if (obra.fecha_entrada && existente.fecha_entrada !== obra.fecha_entrada) cambios.fecha_entrada = obra.fecha_entrada;
     if (obra.fecha_limite && existente.fecha_limite !== obra.fecha_limite) cambios.fecha_limite = obra.fecha_limite;
-    if ((existente.tipo_proyecto || null) !== obra.tipo_proyecto) cambios.tipo_proyecto = obra.tipo_proyecto;
+    // Frente 09: un pedido que llegó sin la llave `libro` no borra la letra A/B/C que la obra ya tomó del libro
+    const tipo = obra.sinLibro && !obra.tipo_proyecto && LETRAS.has(existente.tipo_proyecto) ? existente.tipo_proyecto : obra.tipo_proyecto;
+    if ((existente.tipo_proyecto || null) !== tipo) cambios.tipo_proyecto = tipo;
     if (obra.carpetaId && existente.drive_folder_id !== obra.carpetaId) {
         cambios.drive_folder_id = obra.carpetaId;
         cambios.drive_sync_at = null;
@@ -346,21 +355,61 @@ export const guardarObraDePedido = async (obra, repo = repoObrasOperacion, cuent
     return resultado;
 };
 
+/** Una marca `desde`: «AAAA-MM-DD» = 00:00 de México (contrato de la puerta) o el instante que dio Operación. */
+const instanteDe = (d) => Date.parse(FECHA.test(String(d)) ? `${d}T00:00:00-06:00` : String(d));
+/** La más temprana de dos marcas `desde` (releer de más no duplica nada; de menos, pierde cambios). */
+const desdeMasTemprano = (a, b) => (!a ? b : !b ? a : instanteDe(b) < instanteDe(a) ? b : a);
+
+/**
+ * Frente 09 · ¿Operación está mandando el bloque `libro`? Una página sin pedidos no lo dice, así que en cada vuelta se le
+ * pregunta a la puerta del libro (contrato §5.1, alcance obras.leer): contesta 503 con LIBRO_OBRAS_PUERTA apagada, la
+ * misma bandera que pone el bloque en los pedidos. → el código HTTP, o 0 si no contestó. Nunca lanza.
+ */
+const preguntarPuertaLibro = async (cfg, fetchFn) => {
+    try {
+        const r = await fetchFn(`${cfg.url}/api/sistemas/v1/obras/libro/cambios?limite=1`, {
+            headers: { Authorization: `Bearer ${cfg.llave}`, 'X-3G-Origen': 'planta', Accept: 'application/json' },
+            signal: AbortSignal.timeout(15000)
+        });
+        if (typeof r?.text === 'function') await r.text().catch(() => {});
+        return Number(r?.status) || 0;
+    } catch {
+        return 0;
+    }
+};
+const contesto = (status) => status >= 200 && status < 300;
+
 /**
  * Lee lo que cambió en Operación desde la marca y lo pasa a obras. La marca se guarda después de cada página: si algo
  * falla a media página, la siguiente vuelta repite esa página (guardar una obra dos veces no duplica nada).
  * `paginas` = tope por vuelta.
+ *
+ * Frente 09, con TALLER_LIBRO_OBRAS: lo que el libro cambia sin cambiar el pedido (entregado, cancelado, letra) solo se ve
+ * leyendo con el bloque, y su `cambio` puede quedar detrás de la marca. Por eso la marca guarda `libroFaltaDesde`: desde
+ * dónde falta leer CON el bloque. Se pone la primera vez que se enciende (desde el 1-dic, para tomar el libro de las obras
+ * que ya existen) y en cada vuelta en que la puerta del libro no contesta o una página llega sin la llave; mientras, la
+ * marca normal sigue (las obras siguen naciendo como en el #28). Cuando la puerta contesta, se relee desde ahí.
  */
 export const sincronizarObrasOperacion = async ({ env = process.env, fetchFn = fetch, repo = repoObrasOperacion, paginas = 20 } = {}) => {
     const cfg = configObrasOperacion(env);
     if (!cfg.url || !cfg.llave) throw new Error('Falta OPERACION_URL o LLAVE_HACIA_OPERACION');
     const conLibro = libroObras(env);
     let marca = (await repo.leerMarca()) || { desde: LEER_DESDE_POR_OMISION, despues: null };
-    // Frente 09: la primera vuelta con el libro relee desde el principio para tomar el libro de las obras que ya existen
-    // (guardar dos veces la misma obra no duplica nada). La marca recuerda que ya se leyó con el libro.
-    if (conLibro && !marca.conLibro) marca = { desde: LEER_DESDE_POR_OMISION, despues: null };
     const res = { paginas: 0, leidos: 0, nuevas: 0, actualizadas: 0, iguales: 0, yaExiste: 0, esperan: 0, antes: 0, mismoProyecto: 0, delIndice: 0, sinNombre: 0, sinId: 0 };
-    if (conLibro) Object.assign(res, { canceladas: 0, completadas: 0, reabiertas: 0, desactivadas: 0, reactivadas: 0, sinBloque: 0 });
+    let faltaDesde = null;
+    let falta = false;
+    if (conLibro) {
+        Object.assign(res, { canceladas: 0, completadas: 0, reabiertas: 0, desactivadas: 0, reactivadas: 0, sinBloque: 0 });
+        faltaDesde = marca.libroFaltaDesde || (marca.conLibro ? null : LEER_DESDE_POR_OMISION);
+        res.puertaLibro = await preguntarPuertaLibro(cfg, fetchFn);
+        if (!contesto(res.puertaLibro)) falta = true;
+        else if (faltaDesde) {
+            // La puerta contesta: se relee desde donde faltó (guardar dos veces la misma obra no duplica nada)
+            marca = { desde: faltaDesde, despues: null };
+            faltaDesde = null;
+        }
+    }
+    const inicio = marca.desde;
     for (let i = 0; i < paginas; i++) {
         const q = new URLSearchParams({ desde: marca.desde, limite: '50' });
         if (marca.despues) q.set('despues', marca.despues);
@@ -373,21 +422,32 @@ export const sincronizarObrasOperacion = async ({ env = process.env, fetchFn = f
             throw new Error(`Operación respondió ${r.status}${r.status === 403 ? ' (¿falta pedidos.leer en los alcances de la llave del Taller?)' : r.status === 503 ? ' (¿PEDIDOS_CAMBIOS apagada en Operación?)' : ''}`);
         }
         const pagina = await r.json();
+        let conLlave = 0;
+        let enPagina = 0;
         for (const p of pagina?.pedidos || []) {
             res.leidos++;
+            enPagina++;
             // Sin la llave `libro`, Operación no la manda (LIBRO_OBRAS_PUERTA apagada): /salud lo dice
-            if (conLibro && !(p && Object.prototype.hasOwnProperty.call(p, 'libro'))) res.sinBloque++;
+            if (conLibro) { if (p && Object.prototype.hasOwnProperty.call(p, 'libro')) conLlave++; else res.sinBloque++; }
             const { obra, motivo } = obraDePedido(p, { desde: cfg.desde, env });
             if (!obra) { res[motivo] = (res[motivo] || 0) + 1; continue; }
             res[await guardarObraDePedido(obra, repo, conLibro ? res : null)]++;
         }
+        // Pedidos y ninguno con la llave: la puerta se apagó entre la pregunta y la lectura
+        if (conLibro && enPagina && !conLlave) falta = true;
         if (pagina?.siguiente?.desde) marca = { desde: pagina.siguiente.desde, despues: pagina.siguiente.despues ?? null };
-        if (conLibro) marca = { ...marca, conLibro: true };
-        else if (marca.conLibro) { const { conLibro: _, ...sinLibro } = marca; marca = sinLibro; }
+        if (conLibro) {
+            if (falta) faltaDesde = desdeMasTemprano(faltaDesde, inicio);
+            marca = { desde: marca.desde, despues: marca.despues ?? null, conLibro: true, ...(faltaDesde ? { libroFaltaDesde: faltaDesde } : {}) };
+        } else if (marca.conLibro || marca.libroFaltaDesde) {
+            const { conLibro: _, libroFaltaDesde: __, ...sinLibro } = marca;
+            marca = sinLibro;
+        }
         await repo.guardarMarca(marca);
         res.paginas++;
         if (!pagina?.hayMas) break;
     }
+    if (conLibro) res.libroFalta = !!faltaDesde;
     return res;
 };
 
@@ -409,9 +469,13 @@ export const piezaObrasOperacion = (env = process.env) => {
     const u = estado.ultimo || {};
     const mensaje = `Última vuelta: ${u.leidos || 0} pedidos leídos, ${u.nuevas || 0} obras nuevas, ${u.actualizadas || 0} actualizadas`;
     if (!libroObras(env) || u.sinBloque === undefined) return { ...pieza, estado: 'ok', mensaje };
-    // Frente 09: con el libro. Si ningún pedido trajo el bloque, Operación no lo está mandando.
-    if (u.leidos && u.sinBloque === u.leidos) {
-        return { ...pieza, estado: 'aviso', mensaje: `${mensaje} · Operación no manda el bloque «libro» (¿LIBRO_OBRAS_PUERTA apagada?): no llegan letra, EXTENSIVO, entregado ni cancelado` };
+    // Frente 09: con el libro. Mientras falte leer con el bloque (la puerta del libro no contesta o los pedidos llegan sin
+    // la llave), se avisa en cada vuelta, también en las vacías; al volver, se relee desde donde faltó.
+    if (u.libroFalta) {
+        const porque = u.puertaLibro === 403 ? '¿falta obras.leer en la llave del Taller?'
+            : u.puertaLibro === 404 ? '¿Operación todavía sin la puerta del libro?'
+                : u.puertaLibro === 0 ? 'la puerta del libro no contestó' : '¿LIBRO_OBRAS_PUERTA apagada?';
+        return { ...pieza, estado: 'aviso', mensaje: `${mensaje} · Operación no manda el bloque «libro» (${porque}): no llegan letra, EXTENSIVO, entregado ni cancelado; cuando vuelva se relee lo que faltó` };
     }
     return { ...pieza, estado: 'ok', mensaje: `${mensaje} · libro: ${u.completadas || 0} entregadas, ${u.reabiertas || 0} reabiertas, ${(u.desactivadas || 0) + (u.canceladas || 0)} canceladas` };
 };
