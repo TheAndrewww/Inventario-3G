@@ -31,9 +31,14 @@ DB_PASSWORD=xxxxxxxxxxxxxxxxx
 ```
 
 ### Variables de Autenticación
-**JWT_SECRET** (IMPORTANTE - Usar este valor seguro generado):
+**JWT_SECRET** (IMPORTANTE): genera un valor propio y guárdalo **solo en Railway**. Nunca lo escribas en este archivo
+ni en ningún otro del repositorio (es público). Para generarlo, en tu terminal:
 ```
-JWT_SECRET=68ae337349e3a73f4d55b14db251b4625e8948cb45eb764cf10ca10cbc0989b2
+openssl rand -hex 32
+```
+Copia lo que salga (64 caracteres) y pégalo como valor de la variable en Railway:
+```
+JWT_SECRET=<el valor que generaste con openssl rand -hex 32; vive solo en Railway>
 ```
 
 ```
@@ -58,7 +63,7 @@ FRONTEND_URL=https://tu-app.vercel.app
 ```env
 PORT=5001
 NODE_ENV=production
-JWT_SECRET=68ae337349e3a73f4d55b14db251b4625e8948cb45eb764cf10ca10cbc0989b2
+JWT_SECRET=<el valor que generaste con openssl rand -hex 32; solo en Railway>
 JWT_EXPIRE=7d
 ```
 
@@ -80,7 +85,7 @@ JWT_EXPIRE=7d
 
 - [ ] PORT configurado
 - [ ] NODE_ENV configurado
-- [ ] JWT_SECRET configurado (usar el generado arriba)
+- [ ] JWT_SECRET configurado (generado con `openssl rand -hex 32` y guardado solo en Railway)
 - [ ] JWT_EXPIRE configurado
 - [ ] PostgreSQL agregado y conectado
 - [ ] Variables de DB configuradas (automático)
