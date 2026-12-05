@@ -346,7 +346,8 @@ test('/salud: TALLER_LIBRO_OBRAS sale en la lista de banderas, apagada por omisi
     const { banderasPlanta } = await import('../src/utils/revisarConfig.js');
     const lista = await banderasPlanta();
     assert.deepEqual(lista.find((b) => b.nombre === 'TALLER_LIBRO_OBRAS'), { nombre: 'TALLER_LIBRO_OBRAS', encendida: false });
-    assert.deepEqual(lista.slice(-3).map((b) => b.nombre), ['TALLER_OBRAS_DESDE_OPERACION', 'TALLER_CARPETA_ESTABLE', 'TALLER_LIBRO_OBRAS']);
+    assert.deepEqual(lista.slice(-4).map((b) => b.nombre),
+        ['TALLER_OBRAS_DESDE_OPERACION', 'TALLER_CARPETA_ESTABLE', 'TALLER_AGENDA_OPERACION', 'TALLER_LIBRO_OBRAS']);
     assert.equal(new Set(lista.map((b) => b.nombre)).size, lista.length, 'sin nombres repetidos');
     process.env.TALLER_LIBRO_OBRAS = '1';
     assert.equal((await banderasPlanta()).find((b) => b.nombre === 'TALLER_LIBRO_OBRAS').encendida, true);

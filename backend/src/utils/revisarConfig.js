@@ -141,8 +141,11 @@ export const banderasPlanta = async () => {
     const { modoCuentas3g, emergenciaCuentas3g } = await import('../services/cuentas3g.service.js');
     const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
+    const { subirProduccionEncendida } = await import('../services/subirProduccion.service.js');
+    const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
+    const { modoAgendaOperacion } = await import('./aniosTaller.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -174,9 +177,17 @@ export const banderasPlanta = async () => {
         { nombre: 'PANEL_CALIDAD', encendida: panelCalidad() },
         { nombre: 'CALIDAD_AVAL_CIERRA', encendida: calidadAvalCierra() },
         { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() },
+        // 3-dic: «Subir producción» desde la ventana de la obra del tablero (apagada: las rutas responden 404)
+        { nombre: 'TALLER_SUBIR_PRODUCCION', encendida: subirProduccionEncendida() },
+        // 28-nov: vista única (Inicio por perfil). La de arranque solo cuenta con PLANTA_VISTA_UNICA encendida para alguien.
+        { nombre: 'PLANTA_VISTA_UNICA', encendida: vistaUnicaEncendida() },
+        { nombre: 'PLANTA_VISTA_UNICA_ARRANQUE', encendida: arranqueEncendido() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
         { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
         { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },
+        // Etapa T (4-dic): el calendario lee la agenda de instalaciones de Operación. «encendida» = 1 (el ensayo no cambia
+        // ninguna respuesta)
+        { nombre: 'TALLER_AGENDA_OPERACION', encendida: modoAgendaOperacion() === 'encendida' },
         // Frente 09 (5-dic): letra, EXTENSIVO, entregado y cancelado de las obras de 2027 desde el libro de obras
         { nombre: 'TALLER_LIBRO_OBRAS', encendida: libroObras() }
     ];
