@@ -19,6 +19,7 @@ import { Op } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { Usuario } from '../models/index.js';
 import c3g from '../cuentas3g-cliente/cuentas3g-cliente.cjs';
+import { buscarUsuarioPorCorreo } from '../utils/buscarUsuarioPorCorreo.js';
 
 // Las dos tablas propias se definen SOLO si Cuentas 3G se enciende (import diferido): con «apagado», ni un sync() general
 // de Sequelize las conocería.
@@ -149,14 +150,7 @@ export async function buscarUsuarioDeFicha(p) {
     if (p.correoEnSistema) candidatos.push(['correo_en_planta', p.correoEnSistema]);
     if (p.correo) candidatos.push(['correo', p.correo]);
     for (const [empate, correo] of candidatos) {
-        const c = String(correo).trim();
-        if (!c || c.length > 100) continue;
-        let usuario = await Usuario.findOne({ where: { email: c } });
-        if (!usuario) {
-            // Planta guarda el correo como se tecleó: se acepta sin importar mayúsculas solo si es uno y nada más.
-            const varios = await Usuario.findAll({ where: sequelize.where(sequelize.fn('lower', sequelize.col('email')), c.toLowerCase()), limit: 2 });
-            if (varios.length === 1) usuario = varios[0];
-        }
+        const usuario = await buscarUsuarioPorCorreo(correo);
         if (usuario) return { usuario, empate };
     }
     return null;

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { Usuario } from '../models/index.js';
+import { buscarUsuarioPorCorreo } from '../utils/buscarUsuarioPorCorreo.js';
 import { piezaCerrada, TEXTO_INCOMPLETA } from '../utils/revisarConfig.js';
 import {
     modoCuentas3g,
@@ -135,7 +136,7 @@ export const login = async (req, res) => {
         }
 
         // Buscar usuario por email
-        const usuario = await Usuario.findOne({ where: { email } });
+        const usuario = await buscarUsuarioPorCorreo(email);
 
         console.log('🔍 Login - Usuario encontrado:', !!usuario);
 
