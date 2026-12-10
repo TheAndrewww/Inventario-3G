@@ -1,6 +1,8 @@
 // Junta con Isa del 5-dic-2026, n.º 3 (parte del Taller) · el calendario del Taller es solo para ver; las fechas se mueven
 // en la agenda de Operación (TALLER_CALENDARIO_SOLO_VER, servidor). Apagada, el encabezado del calendario queda como hoy
-// (sin ayuda y sin botones secundarios). Encendida: dice «Solo para ver…» y a administración le da el botón a la agenda.
+// (sin ayuda y sin botones secundarios). Encendida: en los meses que salen de la agenda de Operación (fuente 'operacion')
+// dice «Solo para ver…» y a administración le da el botón a la agenda; en los de la hoja CALENDARIO (que se siguen moviendo
+// en la hoja, p. ej. diciembre de 2026) no dice nada.
 // El calendario se pinta de verdad (esbuild + react-dom/server) con lo de afuera de mentira.
 // Correr: `npm test` desde frontend/ (sin red ni navegador).
 import { describe, it, before } from 'node:test';
@@ -9,6 +11,7 @@ import { createRequire } from 'node:module';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { leerSoloVer, encabezadoSoloVer, TEXTO_SOLO_VER, TEXTO_BOTON_AGENDA } from '../src/rediseno2/gestion/soloVer.js';
+import { comoAbre, esLigaExterna } from '../src/rediseno2/fundacion/piezas/comoAbre.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LIGA = 'https://operacion.3gvelarias.com/agenda';
@@ -22,13 +25,18 @@ describe('lo que dice el servidor', () => {
     assert.deepEqual(leerSoloVer({ activo: 'si', liga: LIGA }), { activo: false, liga: null });
     assert.deepEqual(leerSoloVer(undefined), { activo: false, liga: null });
   });
-  it('encabezado: apagado = sin ayuda y sin botones (lo de hoy); encendido = el aviso y, con liga, el botón', () => {
-    assert.deepEqual(encabezadoSoloVer({ activo: false, liga: null }), { ayuda: undefined, secundarias: [] });
-    assert.deepEqual(encabezadoSoloVer(null), { ayuda: undefined, secundarias: [] });
-    assert.deepEqual(encabezadoSoloVer({ activo: true, liga: null }), { ayuda: TEXTO_SOLO_VER, secundarias: [] });
+  it('encabezado: apagado = sin ayuda y sin botones (lo de hoy); encendido en un mes de Operación = el aviso y, con liga, el botón', () => {
+    assert.deepEqual(encabezadoSoloVer({ activo: false, liga: null }, null, 'operacion'), { ayuda: undefined, secundarias: [] });
+    assert.deepEqual(encabezadoSoloVer(null, null, 'operacion'), { ayuda: undefined, secundarias: [] });
+    assert.deepEqual(encabezadoSoloVer({ activo: true, liga: null }, null, 'operacion'), { ayuda: TEXTO_SOLO_VER, secundarias: [] });
     const icono = () => null;
-    assert.deepEqual(encabezadoSoloVer({ activo: true, liga: LIGA }, icono),
+    assert.deepEqual(encabezadoSoloVer({ activo: true, liga: LIGA }, icono, 'operacion'),
       { ayuda: TEXTO_SOLO_VER, secundarias: [{ texto: TEXTO_BOTON_AGENDA, icono, href: LIGA }] });
+  });
+  it('encendido en un mes de la hoja (o sin saber de dónde salió): nada, porque ese mes se sigue moviendo en la hoja', () => {
+    for (const fuente of [undefined, null, 'hoja', 'vacio', 'fuera']) {
+      assert.deepEqual(encabezadoSoloVer({ activo: true, liga: LIGA }, null, fuente), { ayuda: undefined, secundarias: [] }, String(fuente));
+    }
   });
 });
 
@@ -93,7 +101,9 @@ const PROPS = {
   mostrarControles: false, proyectoSeleccionado: null, setProyectoSeleccionado() {}, modoPantallaCompleta: false,
   togglePantallaCompleta() {}, cargarCalendario() {}, errorCarga: null,
 };
-const calendario = (soloVer) => { globalThis.__soloVer = soloVer; globalThis.__enc = null; return pintar(PROPS); };
+// Un mes como lo manda el servidor: de la agenda de Operación (fuente 'operacion') o de la hoja (sin fuente)
+const MES = (fuente) => ({ mes: 'ENERO', anio: 2027, semanas: [], proyectos: [], ...(fuente ? { fuente } : {}) });
+const calendario = (soloVer, mes = MES('operacion')) => { globalThis.__soloVer = soloVer; globalThis.__enc = null; return pintar({ ...PROPS, calendario: mes }); };
 
 describe('el calendario del Taller', () => {
   it('APAGADO: el encabezado de hoy (sin ayuda, sin botones secundarios)', () => {
@@ -113,5 +123,27 @@ describe('el calendario del Taller', () => {
     const html = calendario({ activo: true, liga: null });
     assert.match(html, /Solo para ver\. Las fechas se mueven en la agenda de Operación\./);
     assert.deepEqual(globalThis.__enc.secundarias, []);
+  });
+  it('ENCENDIDO en un mes que sale de la hoja CALENDARIO (diciembre de 2026, o la agenda apagada o en ensayo): el encabezado de hoy', () => {
+    for (const mes of [MES(null), null]) {
+      const html = calendario({ activo: true, liga: LIGA }, mes);
+      assert.equal(globalThis.__enc.ayuda, undefined);
+      assert.deepEqual(globalThis.__enc.secundarias, []);
+      assert.ok(!html.includes('Solo para ver'));
+    }
+  });
+});
+
+// En el celular el botón «Mover en la agenda de Operación» se va al menú «⋯» (MenuAcciones): ahí tiene que ser una liga
+// real a Operación, no una ruta de esta app (antes terminaba en el Inicio del Taller).
+describe('«Más acciones» (celular): una liga a otro sitio', () => {
+  it('https sin nuevaPestana es una liga real en la misma pestaña (no una ruta de la app); lo demás como hoy', () => {
+    assert.equal(comoAbre({ texto: 'Mover en la agenda de Operación', href: 'https://operacion.3gvelarias.com/agenda' }), 'liga');
+    assert.equal(comoAbre({ texto: 'TV', href: '/produccion-tv?diseno=3g', nuevaPestana: true }), 'aparte');
+    assert.equal(comoAbre({ texto: 'Ver', href: '/compras' }), 'ruta');
+    assert.equal(comoAbre({ texto: 'Hacer', alHacer() {} }), 'accion');
+    assert.equal(comoAbre({ texto: 'Apagada', href: 'https://operacion.3gvelarias.com/agenda', deshabilitado: true }), 'accion');
+    assert.equal(esLigaExterna('/calendario'), false);
+    assert.equal(esLigaExterna('HTTPS://x.com'), true);
   });
 });

@@ -13,11 +13,13 @@
 // Props: acciones (lista; null/false se ignoran; '-' es un separador; { grupo } es un título de grupo), etiqueta
 // ('Más acciones'), titulo (de qué cosa: «Más acciones: OC-1180» para lectores), tamano ('chico' | 'normal'), icono (por
 // omisión los tres puntos). Cada opción: texto, icono, alHacer | href, nuevaPestana (con href: un <a target="_blank"> real,
-// como las ligas de siempre), titulo (texto al pasar el cursor), deshabilitado + motivo, peligro.
+// como las ligas de siempre), titulo (texto al pasar el cursor), deshabilitado + motivo, peligro. Un href de otro sitio
+// (https://…) sin nuevaPestana es un <a href> real en la misma pestaña, como en Boton (ver comoAbre.js).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink, MoreHorizontal } from 'lucide-react';
 import { clases } from '../formato';
+import { comoAbre } from './comoAbre';
 
 export function MenuAcciones({ acciones, etiqueta = 'Más acciones', titulo, tamano = 'normal', icono = MoreHorizontal, className }) {
   const Icono = icono;
@@ -103,11 +105,21 @@ export function MenuAcciones({ acciones, etiqueta = 'Más acciones', titulo, tam
                 {a.nuevaPestana && <ExternalLink size={14} aria-hidden="true" className="r2-menu-fuera" />}
               </>
             );
+            const abre = comoAbre(a);
             // Liga real que abre aparte (<a target="_blank">, igual que hoy): el navegador la abre, no la app
-            if (a.href && a.nuevaPestana && !a.deshabilitado) {
+            if (abre === 'aparte') {
               return (
                 <a key={`${a.texto}-${i}`} role="menuitem" className="r2-menu-opcion" href={a.href} title={a.titulo}
                   target="_blank" rel="noopener noreferrer" aria-label={`${a.texto} (abre en otra pestaña)`}
+                  onClick={() => setAbierto(false)}>
+                  {cuerpo}
+                </a>
+              );
+            }
+            // Liga a otro sitio en la misma pestaña (<a href> real, como Boton): React Router no sabe abrirla
+            if (abre === 'liga') {
+              return (
+                <a key={`${a.texto}-${i}`} role="menuitem" className="r2-menu-opcion" href={a.href} title={a.titulo}
                   onClick={() => setAbierto(false)}>
                   {cuerpo}
                 </a>

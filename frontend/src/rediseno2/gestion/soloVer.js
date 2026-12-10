@@ -15,9 +15,12 @@ export function leerSoloVer(data) {
 /**
  * Lo que cambia en el encabezado del calendario: { ayuda, secundarias }. Apagado: { ayuda: undefined, secundarias: [] }
  * (lo mismo que hoy: sin ayuda y sin botones secundarios). icono: el ícono del botón (la vista lo pasa).
+ * fuente: de dónde salió el mes que se ve (`calendario.fuente` del servidor). Solo un mes que sale de la agenda de
+ * Operación ('operacion': TALLER_AGENDA_OPERACION=1 y desde su corte, el 3-ene-2027) se mueve allá; un mes de la hoja
+ * CALENDARIO (diciembre de 2026, o con la agenda apagada o en ensayo) se sigue moviendo en la hoja: ahí no se dice nada.
  */
-export function encabezadoSoloVer(estado, icono = null) {
-  if (!estado?.activo) return { ayuda: undefined, secundarias: [] };
+export function encabezadoSoloVer(estado, icono = null, fuente = null) {
+  if (!estado?.activo || fuente !== 'operacion') return { ayuda: undefined, secundarias: [] };
   return {
     ayuda: TEXTO_SOLO_VER,
     secundarias: estado.liga ? [{ texto: TEXTO_BOTON_AGENDA, icono, href: estado.liga }] : [],

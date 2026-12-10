@@ -49,10 +49,11 @@ const STUBS = {
   // Para el tablero: lo de afuera anota sus props
   fundacion: `import { createElement as h } from 'react';
     export const Pagina = ({ children }) => h('main', null, children);
-    export const EncabezadoPagina = (p) => { globalThis.__enc = p; return h('header', null, (p.secundarias || []).map((s) => h('button', { key: s.texto }, s.texto))); };
+    export const EncabezadoPagina = (p) => { globalThis.__enc = p; return h('header', null, (p.secundarias || []).map((s) => h('button', { key: s.texto }, s.texto)), p.extra || null); };
+    export const Boton = (p) => h('button', { 'aria-label': p['aria-label'], 'data-nivel': p.nivel }, p.children);
     export const BarraFiltros = () => null; export const Cargando = () => null; export const Vacio = () => null; export const ErrorCarga = () => null;
     export const plural = (n, a, b) => (n === 1 ? '1 ' + a : n + ' ' + b); export const numero = (n) => String(n);
-    export const clases = (...c) => c.filter(Boolean).join(' '); export const useEsCelular = () => false;`,
+    export const clases = (...c) => c.filter(Boolean).join(' '); export const useEsCelular = () => globalThis.__celular === true;`,
   useSubirProduccion: 'export const useSubirProduccion = () => globalThis.__subida;',
   CajonSubirProduccionMentira: `export const CajonSubirProduccion = (p) => { globalThis.__cajon = p; return null; };`,
   ProyectoCarpetaModal: 'export default () => null;',
@@ -114,7 +115,8 @@ const TABLERO = {
   opciones: [], modalOpen: false, setModalOpen() {}, proyectoCarpeta: null, setProyectoCarpeta() {},
   claveOrdenFiltros: () => 'x', ordenarOpciones: (o) => o,
 };
-const tablero = (subida, extra = {}) => {
+const tablero = (subida, extra = {}, celular = false) => {
+  globalThis.__celular = celular;
   globalThis.__subida = subida;
   globalThis.__enc = null;
   globalThis.__cajon = null;
@@ -134,7 +136,10 @@ describe('el tablero con el botón de arriba APAGADO queda como hoy', () => {
       assert.deepEqual(globalThis.__enc.secundarias, []);
       assert.equal(globalThis.__cajon, null);
       assert.equal(globalThis.__enc.principal.texto, 'Nuevo proyecto');
+      assert.equal(globalThis.__enc.extra, undefined);
     }
+    tablero({ activo: true, puedeSubir: true, arriba: false }, {}, true);
+    assert.deepEqual([globalThis.__enc.secundarias, globalThis.__enc.extra], [[], undefined], 'en celular tampoco');
   });
   it('almacén nunca lo ve', () => {
     tablero({ activo: true, puedeSubir: true, arriba: true }, { esAlmacen: true });
@@ -154,6 +159,12 @@ describe('el tablero con el botón de arriba ENCENDIDO', () => {
     assert.equal(globalThis.__cajon.obras, OBRAS);
     assert.equal(globalThis.__cajon.alSubir, cargarDatos);
     assert.equal(globalThis.__cajon.maxArchivos, 10);
+  });
+  it('en celular va a la vista (corto, «Subir»), no escondido en el menú «⋯» con las secundarias', () => {
+    const html = tablero({ activo: true, puedeSubir: true, arriba: true, maxMB: 25, maxArchivos: 10 }, {}, true);
+    assert.deepEqual(globalThis.__enc.secundarias, [], 'en celular las secundarias se van al menú «⋯»');
+    assert.match(html, /<button aria-label="Subir producción" data-nivel="contorno">Subir<\/button>/);
+    assert.equal(globalThis.__enc.principal.corto, 'Nuevo');
   });
 });
 

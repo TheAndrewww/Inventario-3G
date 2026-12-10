@@ -41,8 +41,9 @@ export default function VistaCalendario(p) {
     errorCarga,
   } = p;
   // Junta del 5-dic, n.º 3: con TALLER_CALENDARIO_SOLO_VER el encabezado dice que aquí solo se ve (y a administración le da
-  // el botón a la agenda de Operación, donde sí se mueve). Apagada: { ayuda: undefined, secundarias: [] }, el de hoy.
-  const soloVer = encabezadoSoloVer(useCalendarioSoloVer(), ExternalLink);
+  // el botón a la agenda de Operación, donde sí se mueve). Solo en los meses que salen de la agenda de Operación
+  // (calendario.fuente === 'operacion'); los de la hoja se siguen moviendo en la hoja. Apagada: el encabezado de hoy.
+  const soloVer = encabezadoSoloVer(useCalendarioSoloVer(), ExternalLink, calendario?.fuente);
   // Celular y tableta vertical (≤ 860 px): agenda; desde 861 px, la semana en 7 columnas
   const ancho = useAnchoR2();
   const celular = ancho === 'celular' || ancho === 'celular-ancho';

@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload } from 'lucide-react';
 import {
-  Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, plural, numero, clases, useEsCelular,
+  Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, Boton, plural, numero, clases, useEsCelular,
 } from '../fundacion';
 import ProyectoCarpetaModal from '../../components/produccion/ProyectoCarpetaModal';
 import ProyectoTimeline from '../../components/produccion/ProyectoTimeline';
@@ -115,7 +115,11 @@ export default function VistaTablero({
       <EncabezadoPagina titulo="Tablero de producción" dato={dato}
         ayuda={esAlmacen ? 'Vista de almacén: solo obras en producción. En el cajón de cada obra puedes marcar manufactura y herrería.' : null}
         masAcciones={masAcciones || []}
-        secundarias={conSubirArriba ? [{ texto: 'Subir producción', icono: Upload, alHacer: () => setSubiendoArriba(true) }] : []}
+        // En celular las secundarias se van al menú «⋯»: ahí el botón va a la vista, corto, junto a «Nuevo»
+        secundarias={conSubirArriba && !celular ? [{ texto: 'Subir producción', icono: Upload, alHacer: () => setSubiendoArriba(true) }] : []}
+        extra={conSubirArriba && celular
+          ? <Boton nivel="contorno" icono={Upload} alHacer={() => setSubiendoArriba(true)} aria-label="Subir producción">Subir</Boton>
+          : undefined}
         principal={esAlmacen ? null : { texto: 'Nuevo proyecto', corto: 'Nuevo', icono: Plus, alHacer: () => setModalOpen(true) }} />
 
       {!esAlmacen && proyectos.length > 0 && (
