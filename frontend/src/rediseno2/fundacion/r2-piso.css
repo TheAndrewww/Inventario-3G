@@ -223,3 +223,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-diseno="3g"] .r2-tv-avance-linea { animation: none; transform: none; opacity: 0.4; }
 }
+/* N.º 38 · plano de 2027 (B2) que todavía no llega, no se pudo abrir o se abre aparte (los de Drive no lo usan) */
+:root[data-diseno="3g"] .r2-visor-plano-aviso { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px; text-align: center; }
+:root[data-diseno="3g"] .r2-visor-plano-aviso p { margin: 0; max-width: 36em; font: 500 22px/30px var(--g3-f-texto); color: var(--g3-tinta); }
+:root[data-diseno="3g"] a.r2-boton-piso { text-decoration: none; }

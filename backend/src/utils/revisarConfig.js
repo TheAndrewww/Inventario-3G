@@ -141,7 +141,9 @@ export const banderasPlanta = async () => {
     const { modoCuentas3g, emergenciaCuentas3g } = await import('../services/cuentas3g.service.js');
     const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
-    const { subirProduccionEncendida } = await import('../services/subirProduccion.service.js');
+    const { subirProduccionEncendida, subirProduccionArriba } = await import('../services/subirProduccion.service.js');
+    const { produccionB2Encendida } = await import('../services/produccionB2.service.js');
+    const { calendarioSoloVer } = await import('./calendarioSoloVer.js');
     const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
@@ -182,6 +184,12 @@ export const banderasPlanta = async () => {
         // 28-nov: vista única (Inicio por perfil). La de arranque solo cuenta con PLANTA_VISTA_UNICA encendida para alguien.
         { nombre: 'PLANTA_VISTA_UNICA', encendida: vistaUnicaEncendida() },
         { nombre: 'PLANTA_VISTA_UNICA_ARRANQUE', encendida: arranqueEncendido() },
+        // Junta con Isa del 5-dic, n.º 38: producción de las obras de 2027 en B2 y el botón «Subir producción» de arriba
+        // (este solo cuenta con TALLER_SUBIR_PRODUCCION encendida)
+        { nombre: 'TALLER_PRODUCCION_B2', encendida: produccionB2Encendida() },
+        { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
+        // Junta con Isa del 5-dic, n.º 3: el calendario del Taller dice que es solo para ver (se mueve en la agenda de Operación)
+        { nombre: 'TALLER_CALENDARIO_SOLO_VER', encendida: calendarioSoloVer() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
         { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
         { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },
@@ -263,6 +271,12 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
     const { piezaCuentas3g } = await import('../services/cuentas3g.service.js');
     const c3g = piezaCuentas3g();
     if (c3g) piezas.push(c3g);
+    // N.º 38 (junta del 5-dic): producción de 2027 en B2, solo con TALLER_PRODUCCION_B2 encendida (apagada: no aparece)
+    const { piezaProduccionB2 } = await import('../services/produccionB2.service.js');
+    const pb2 = piezaProduccionB2(process.env, {
+        terminalConCodigosPropios: !['manufactura', 'herreria'].some((a) => (terminal.areasSinCodigoPropio || []).includes(a))
+    });
+    if (pb2) piezas.push(pb2);
     piezas.push(...piezasExtra);
     const estado = piezas.reduce((e, p) => (PEOR[p.estado] > PEOR[e] ? p.estado : e), 'ok');
     const primera = piezas.find((p) => p.estado === estado && estado !== 'ok');

@@ -20,7 +20,8 @@ import {
     sincronizarTodosDrive,
     toggleEtapa,
     obtenerCarpetaProduccion,
-    obtenerArchivoCarpetaProduccion
+    obtenerArchivoCarpetaProduccion,
+    verPlanoTerminal
 } from '../controllers/produccion.controller.js';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
 import { codigoDeTerminal, limiteValidarCodigo, estadoCodigosTerminal } from '../middleware/codigoTerminal.middleware.js';
@@ -67,6 +68,13 @@ router.post('/terminal/:id/completar-subetapa', codigoDeTerminal, completarSubEt
  * Acceso: Público
  */
 router.get('/terminal/:id/archivos', codigoDeTerminal, obtenerArchivosDrive);
+
+/**
+ * GET /api/produccion/terminal/:id/plano?archivo=<id>
+ * N.º 38 · un plano de 2027 guardado en B2, por el servidor (TALLER_PRODUCCION_B2; apagada 404)
+ * Acceso: terminal con el código PROPIO de manufactura o herrería (ver verPlanoTerminal)
+ */
+router.get('/terminal/:id/plano', codigoDeTerminal, verPlanoTerminal);
 
 /**
  * GET /api/produccion/dashboard-publico

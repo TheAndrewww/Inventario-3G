@@ -8,8 +8,16 @@ import {
   obtenerArchivoCarpetaVentas
 } from '../controllers/calendario.controller.js';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
+import { soloConSoloVer, responderSoloVer } from '../utils/calendarioSoloVer.js';
 
 const router = express.Router();
+
+/**
+ * GET /api/calendario/solo-ver
+ * Junta con Isa del 5-dic, n.º 3 (TALLER_CALENDARIO_SOLO_VER, apagada): la pantalla dice que este calendario es solo para
+ * ver y a administración le da la liga a la agenda de Operación. Apagada: 404 para todos, antes de pedir sesión.
+ */
+router.get('/solo-ver', soloConSoloVer(), verificarToken, responderSoloVer);
 
 // ============================================
 // RUTAS PÚBLICAS (sin autenticación)

@@ -100,12 +100,14 @@ export function cuentaComo(nombre = '') {
 /**
  * Los PDF de la carpeta que el nuevo puede reemplazar: los sueltos de la carpeta (no los de una subcarpeta) que el taller
  * cuenta como producción del área elegida. archivos: lo que da GET /api/produccion/:id/carpeta (con su categoria).
+ * N.º 38: en una obra de 2027 guardada en B2, lo de la carpeta de Drive que Operación le ligó llega con `almacen: 'drive'`
+ * y no se ofrece (desde aquí no se mueve; el servidor lo rechazaría). Las de 2026 no traen `almacen`: como hoy.
  * → [{ valor, texto }]
  */
 export function opcionesReemplazo(archivos = [], area) {
   if (!area) return [];
   return (Array.isArray(archivos) ? archivos : [])
-    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && a.categoria === area && cuentaComo(a.nombre) === area)
+    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && a.almacen !== 'drive' && a.categoria === area && cuentaComo(a.nombre) === area)
     .map((a) => ({ valor: a.id, texto: a.nombre }));
 }
 
@@ -139,4 +141,17 @@ export function resumenSubida(data) {
     titulo: n === 1 ? `Se subió 1 PDF de ${area}` : `Se subieron ${n} PDF de ${area}`,
     detalles,
   };
+}
+
+/**
+ * N.º 38 (junta del 5-dic-2026) · Las obras del botón «Subir producción» de arriba (TALLER_SUBIR_PRODUCCION_ARRIBA): las
+ * del tablero que siguen activas, no están cerradas y sí pasan por producción, por nombre (A → Z). La búsqueda no ve
+ * acentos ni mayúsculas, y cada palabra tiene que estar en el nombre o en el cliente. proyectos: los del tablero.
+ */
+export function obrasParaSubir(proyectos = [], busqueda = '') {
+  const palabras = sinAcentos(busqueda).split(/\s+/).filter(Boolean);
+  return (Array.isArray(proyectos) ? proyectos : [])
+    .filter((p) => p && p.id != null && p.activo !== false && p.etapa_actual !== 'completado' && !noPasaPorProduccion(p))
+    .filter((p) => !palabras.length || palabras.every((w) => sinAcentos(`${p.nombre ?? ''} ${p.cliente ?? ''}`).includes(w)))
+    .sort((a, b) => String(a.nombre ?? '').localeCompare(String(b.nombre ?? ''), 'es'));
 }

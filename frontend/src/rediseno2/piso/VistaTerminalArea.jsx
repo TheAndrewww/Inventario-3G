@@ -17,7 +17,8 @@ import {
   MarcoTerminal, FilaPiso, BotonPiso, BotonTerminar, VisorPlano, HoraDeDatos, useTemaPiso, useHoraDeDatos, useEsCelular, plural, clases,
   fechaExacta, AREAS,
 } from '../fundacion';
-import { ligaPlano, nombreCortoPlano, plazoHabil, tipoDe, urgentePorPrioridad } from './obrasPiso';
+import { nombreCortoPlano, plazoHabil, tipoDe, urgentePorPrioridad, planoParaVisor, textoSinPlanos, ensenaPdfDentro } from './obrasPiso';
+import { usePlanosB2 } from './usePlanosB2';
 import './piso.css';
 import '../calidad/calidad.css';
 
@@ -66,7 +67,7 @@ function EsqueletoTerminal() {
 }
 
 export default function VistaTerminalArea({
-  area, nombreArea, proyectos, cargando, actualizando, alActualizar, alCompletar, alCambiarArea, cargadores,
+  area, nombreArea, proyectos, cargando, actualizando, alActualizar, alCompletar, alCambiarArea, cargadores, abrirPlano,
 }) {
   const tema = useTemaPiso('terminal');
   const hora = useHoraDeDatos(cargando ? null : proyectos);
@@ -115,12 +116,15 @@ export default function VistaTerminalArea({
   };
 
   const estadoPlanos = obra ? planos[obra.id] : null;
+  // N.º 38 · los planos de 2027 (B2) se piden al servidor con el código de la pantalla al abrirlos (los de Drive, como hoy)
+  const listaVisor = useMemo(() => (visor && planos[visor.obraId]?.lista) || [], [visor, planos]);
+  const cargadosB2 = usePlanosB2(visor, listaVisor, abrirPlano);
   const planosVisor = useMemo(() => {
     if (!visor) return [];
-    const lista = planos[visor.obraId]?.lista || [];
     const nombreObra = proyectos.find((p) => p.id === visor.obraId)?.nombre;
-    return lista.map((a, i) => ({ id: a.id || `plano-${i}`, nombre: nombreCortoPlano(a.nombre, nombreObra, nombreArea), src: ligaPlano(a) }));
-  }, [visor, planos, proyectos, nombreArea]);
+    const pdfDentro = ensenaPdfDentro();
+    return listaVisor.map((a, i) => planoParaVisor(a, i, { nombreObra, nombreArea, cargados: cargadosB2, pdfDentro }));
+  }, [visor, listaVisor, cargadosB2, proyectos, nombreArea]);
 
   const cola = (
     <div className="r2-terminal-columna-lista">
@@ -203,7 +207,7 @@ export default function VistaTerminalArea({
               ))}
             </div>
           ) : estadoPlanos?.lista ? (
-            <p className="r2-pi-nota">Esta obra no tiene planos en Drive.</p>
+            <p className="r2-pi-nota">{textoSinPlanos(estadoPlanos)}</p>
           ) : null}
         </div>
       )}

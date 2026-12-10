@@ -153,7 +153,8 @@ const ProyectoCardTerminal = ({ proyecto, onCompletar, areaConfig, loading: glob
     }, [proyecto.id, area, codigo]);
 
     useEffect(() => {
-        if (alArchivos) alArchivos(proyecto.id, { cargando: archivosLoading, lista: archivos ? (archivos.archivos?.[area] || []) : null });
+        // N.º 38 · `almacen: 'b2'` solo llega con TALLER_PRODUCCION_B2 y una obra de 2027 (si no, lo de siempre)
+        if (alArchivos) alArchivos(proyecto.id, { cargando: archivosLoading, lista: archivos ? (archivos.archivos?.[area] || []) : null, almacen: archivos?.almacen || null });
     }, [alArchivos, proyecto.id, archivos, archivosLoading, area]);
 
     return null;
@@ -197,6 +198,9 @@ const TerminalView = ({ area, codigo, onLogout, onCodigoRechazado }) => {
         const interval = setInterval(() => cargarProyectos(false), 15000);
         return () => clearInterval(interval);
     }, [cargarProyectos]);
+
+    // N.º 38 · un plano de 2027 guardado en B2: se pide al servidor con el código de esta pantalla (nunca una liga pública)
+    const abrirPlano = useCallback((proyectoId, archivo) => produccionService.obtenerPlanoTerminal(proyectoId, archivo.id, codigo), [codigo]);
 
     const handleCompletar = async (proyectoId) => {
         try {
@@ -249,7 +253,7 @@ const TerminalView = ({ area, codigo, onLogout, onCodigoRechazado }) => {
     return (
         <VistaTerminalArea
             area={area} nombreArea={areaConfig?.nombre || area} proyectos={proyectos} cargando={loading} actualizando={actualizando}
-            alActualizar={() => cargarProyectos(false)} alCompletar={handleCompletar} alCambiarArea={onLogout}
+            alActualizar={() => cargarProyectos(false)} alCompletar={handleCompletar} alCambiarArea={onLogout} abrirPlano={abrirPlano}
             cargadores={(alArchivos) => proyectos.map(proyecto => (
                 <ProyectoCardTerminal
                     key={proyecto.id}

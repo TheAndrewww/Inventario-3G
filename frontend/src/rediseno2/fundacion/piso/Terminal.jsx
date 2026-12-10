@@ -18,6 +18,9 @@
 // </MarcoTerminal>
 // <CampoCodigo valor={codigo} alCambiar={setCodigo} ayuda="3 letras, guion, 3 letras, guion, 2 números" error={error} />
 // <VisorPlano planos={[{ id, nombre: 'Patrones de corte', src: embedLink }]} elegido={id} alElegir={setId} alCerrar={cerrar} />
+//   Un plano puede traer además (n.º 38, planos de 2027 en B2): src null mientras llega y `aviso` (qué pasa), `aparte` (botón
+//   «Abrir aparte») y `soloAparte` (la pantalla no enseña PDF dentro de la página: aviso + «Abrir el plano», que lo baja).
+//   Sin esos campos (los de Drive) el visor es el de siempre.
 //
 // MarcoTerminal: area ({nombre, color}), dato, hora ({hora, viejo}), alActualizar, actualizando, tema, encabezado (false en
 // la pantalla del código: sin barra del área), pie, children. Clases de acomodo para la pantalla: r2-terminal-dos (lista 40 %
@@ -31,7 +34,7 @@
 // VisorPlano: planos [{id, nombre, src}], elegido, alElegir(id), alCerrar, obra (nombre de la obra arriba de los planos).
 // Pantalla completa, pestañas entre planos.
 import { useEffect, useId, useRef, useState } from 'react';
-import { RotateCw, X, Check } from 'lucide-react';
+import { RotateCw, X, Check, ExternalLink } from 'lucide-react';
 import { HoraDeDatos } from './Tv';
 import { useCapa } from '../useCapa';
 import { clases } from '../formato';
@@ -149,9 +152,25 @@ export function VisorPlano({ planos = [], elegido, alElegir, alCerrar, obra, tem
             ))}
           </div>
         ) : <h2 className="r2-visor-plano-titulo">{actual?.nombre}</h2>}
+        {actual?.aparte && actual.src && !actual.soloAparte && (
+          <a className="r2-boton-piso r2-boton-piso--contorno" href={actual.src} target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={24} aria-hidden="true" /><span>Abrir aparte</span>
+          </a>
+        )}
         <BotonPiso icono={X} nivel="contorno" alHacer={alCerrar} data-r2-foco="">Cerrar plano</BotonPiso>
       </div>
-      {actual && <iframe key={actual.id} className="r2-visor-plano-marco" src={actual.src} title={actual.nombre} allow="autoplay" />}
+      {actual && (actual.src && !actual.soloAparte
+        ? <iframe key={actual.id} className="r2-visor-plano-marco" src={actual.src} title={actual.nombre} allow="autoplay" />
+        : (
+          <div key={actual.id} className="r2-visor-plano-marco r2-visor-plano-aviso" role="status">
+            <p>{actual.aviso || 'Abriendo el plano…'}</p>
+            {actual.src && (
+              <a className="r2-boton-piso r2-boton-piso--principal" href={actual.src} download={`${actual.nombre}.pdf`}>
+                <ExternalLink size={24} aria-hidden="true" /><span>Abrir el plano</span>
+              </a>
+            )}
+          </div>
+        ))}
     </div>
   );
 }

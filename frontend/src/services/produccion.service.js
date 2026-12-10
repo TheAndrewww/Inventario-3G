@@ -137,6 +137,19 @@ export const obtenerArchivosDriveTerminal = async (proyectoId, codigo) => {
 };
 
 /**
+ * N.º 38 (junta del 5-dic) · Un plano de 2027 guardado en B2, para la terminal: el PDF (Blob) por el servidor, con el código
+ * de la pantalla. 403 si la pantalla no tiene el código nuevo de su área; 404 si ese plano ya no está en su lista.
+ */
+export const obtenerPlanoTerminal = async (proyectoId, archivoId, codigo) => {
+    const response = await api.get(`/produccion/terminal/${proyectoId}/plano`, {
+        params: { archivo: archivoId },
+        responseType: 'blob',
+        ...(conCodigo(codigo) || {})
+    });
+    return response.data;
+};
+
+/**
  * Contenido de la carpeta de PRODUCCION del proyecto (planos de manufactura y
  * herrería, tickets de almacén), sin el pedido, los importes ni los formatos
  * de cierre. Es lo que se ve al dar click a un proyecto en el dashboard.
@@ -189,6 +202,7 @@ export default {
     // Google Drive
     obtenerArchivosDrive,
     obtenerArchivosDriveTerminal,
+    obtenerPlanoTerminal,
     sincronizarProyectoDrive,
     sincronizarTodosDrive,
     obtenerDashboardPublico,

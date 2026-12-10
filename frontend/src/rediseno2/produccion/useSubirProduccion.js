@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { estadoSubirProduccion } from '../../services/subirProduccion.service';
 import { ROLES_VEN_CARPETA } from './reglasSubida';
 
-const APAGADO = { activo: false, puedeSubir: false };
+const APAGADO = { activo: false, puedeSubir: false, arriba: false };
 
 let usuarioConsultado;
 let consulta = null;
@@ -21,6 +21,8 @@ function leer(userId) {
         puedeSubir: d?.puedeSubir === true,
         maxMB: Number(d?.maxMB) || 25,
         maxArchivos: Number(d?.maxArchivos) || 10,
+        // N.º 38 (5-dic): el botón de arriba del tablero, solo si el servidor lo dice (TALLER_SUBIR_PRODUCCION_ARRIBA)
+        arriba: d?.arriba === true,
       }))
       .catch(() => APAGADO)
       .then((r) => { resultado = r; return r; });
@@ -28,7 +30,7 @@ function leer(userId) {
   return consulta;
 }
 
-/** { activo, puedeSubir, maxMB, maxArchivos, cargando } */
+/** { activo, puedeSubir, maxMB, maxArchivos, arriba, cargando } */
 export function useSubirProduccion() {
   const { user } = useAuth();
   const puede = !!user && ROLES_VEN_CARPETA.includes(user.rol);

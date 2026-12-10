@@ -247,10 +247,56 @@ export function nombreCortoPlano(nombreArchivo, nombreObra, nombreArea) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** Liga para ver el plano: la MISMA que arma hoy el visor de la terminal (PDFViewerModal). */
-export const ligaPlano = (archivo) => (archivo?.link
-  ? archivo.link.replace('/view', '/preview')
-  : `https://drive.google.com/file/d/${archivo?.id}/preview`);
+/**
+ * Liga para ver el plano: la MISMA que arma hoy el visor de la terminal (PDFViewerModal). N.º 38 (junta del 5-dic): un PDF
+ * de las obras de 2027 guardado en B2 (`almacen: 'b2'`, TALLER_PRODUCCION_B2) no trae liga (la lista de la terminal es
+ * pública): la pantalla lo pide al servidor con su código (null aquí; ver planoParaVisor). Los de Drive, como siempre.
+ */
+export const ligaPlano = (archivo) => (archivo?.almacen === 'b2'
+  ? null
+  : archivo?.link
+    ? archivo.link.replace('/view', '/preview')
+    : `https://drive.google.com/file/d/${archivo?.id}/preview`);
+
+/**
+ * N.º 38 · ¿La pantalla enseña un PDF dentro de la página? Solo `navigator.pdfViewerEnabled === false` dice que no (p. ej.
+ * Chrome en una tableta Android): ahí el plano de B2 se abre aparte. Los de Drive usan el visor de Google y no cambian.
+ */
+export const ensenaPdfDentro = (nav = globalThis.navigator) => nav?.pdfViewerEnabled !== false;
+
+export const TEXTO_ABRIENDO_PLANO = 'Abriendo el plano…';
+export const TEXTO_PLANO_APARTE = 'Esta pantalla no enseña el plano aquí. Toca «Abrir el plano» para verlo.';
+
+/**
+ * N.º 38 · Por qué no se abrió un plano de B2 (el error de la petición), en palabras para el taller.
+ * 403 = la pantalla no tiene el código nuevo de su área (TERMINAL_CODIGOS); 404 = ese plano ya no está en la lista (se
+ * reemplazó); lo demás, el internet o el servidor.
+ */
+export function motivoPlano(error) {
+  const estado = error?.response?.status;
+  if (estado === 403) return 'Para abrir los planos de 2027, esta pantalla necesita el código nuevo de su área. Avisa a administración.';
+  if (estado === 404) return 'Este plano se reemplazó o ya no está. Vuelve a cargar la página para ver los planos de hoy.';
+  return 'No se pudo abrir el plano. Revisa el internet y vuelve a abrirlo.';
+}
+
+/**
+ * Un plano para el visor de la terminal: { id, nombre, src[, aviso, aparte, soloAparte] }. Pura.
+ *   - Drive (como hoy): { id, nombre, src: ligaPlano(archivo) }.
+ *   - B2 (n.º 38): src = la copia que la pantalla ya bajó del servidor (`cargados[id].src`, un blob que no vence: el plano
+ *     abierto nunca se recarga solo) o null mientras llega; aviso = qué pasa; aparte = se puede abrir aparte; soloAparte =
+ *     la pantalla no enseña PDF dentro de la página (ensenaPdfDentro).
+ */
+export function planoParaVisor(archivo, i, { nombreObra, nombreArea, cargados = {}, pdfDentro = true } = {}) {
+  const id = archivo?.id || `plano-${i}`;
+  const base = { id, nombre: nombreCortoPlano(archivo?.nombre, nombreObra, nombreArea) };
+  if (archivo?.almacen !== 'b2') return { ...base, src: ligaPlano(archivo) };
+  const c = cargados[id] || {};
+  if (c.src) return { ...base, src: c.src, aparte: true, soloAparte: !pdfDentro, aviso: pdfDentro ? null : TEXTO_PLANO_APARTE };
+  return { ...base, src: null, aviso: c.error || TEXTO_ABRIENDO_PLANO };
+}
+
+/** Lo que dice la ficha de una obra sin planos. Las de 2027 (B2) ya no tienen carpeta en Drive: no se dice «en Drive». */
+export const textoSinPlanos = (estado) => (estado?.almacen === 'b2' ? 'Esta obra todavía no tiene planos.' : 'Esta obra no tiene planos en Drive.');
 
 // ───────── Grupos de las TV (con páginas) ─────────
 /**
