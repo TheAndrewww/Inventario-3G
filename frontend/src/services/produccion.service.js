@@ -154,8 +154,10 @@ export const obtenerPlanoTerminal = async (proyectoId, archivoId, codigo) => {
  * herrería, tickets de almacén), sin el pedido, los importes ni los formatos
  * de cierre. Es lo que se ve al dar click a un proyecto en el dashboard.
  */
-export const obtenerCarpetaProduccion = async (proyectoId) => {
-    const response = await api.get(`/produccion/${proyectoId}/carpeta`);
+// TAL-06 (10-dic): solo la ventana del tablero pide también los archivos de Ventas.
+export const obtenerCarpetaProduccion = async (proyectoId, { conVentas = false } = {}) => {
+    const url = `/produccion/${proyectoId}/carpeta`;
+    const response = conVentas ? await api.get(url, { params: { ventas: 1 } }) : await api.get(url);
     return response.data;
 };
 

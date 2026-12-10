@@ -8,7 +8,8 @@ import { SeccionCalidadObra } from '../../rediseno2/calidad/SeccionCalidadObra';
 // 3-dic · «Subir producción» (TALLER_SUBIR_PRODUCCION): apagada, nada de esto cambia la ventana
 import { SubirProduccion } from '../../rediseno2/produccion/SubirProduccion';
 import { useSubirProduccion } from '../../rediseno2/produccion/useSubirProduccion';
-import { marcarAnteriores, GRUPO_ANTERIORES, noPasaPorProduccion } from '../../rediseno2/produccion/reglasSubida';
+// TAL-06 (10-dic): los archivos de Ventas no se ofrecen para reemplazar en producción.
+import { marcarAnteriores, GRUPO_ANTERIORES, noPasaPorProduccion, sinArchivosDeVentas } from '../../rediseno2/produccion/reglasSubida';
 
 const rutaArchivo = (id) => `/produccion/carpeta/archivo/${id}`;
 
@@ -17,10 +18,14 @@ const rutaArchivo = (id) => `/produccion/carpeta/archivo/${id}`;
 const GRUPOS = [
   { clave: 'manufactura', titulo: 'Manufactura' },
   { clave: 'herreria', titulo: 'Herrería' },
-  { clave: 'ticket', titulo: 'Tickets de almacén' }
+  { clave: 'ticket', titulo: 'Tickets de almacén' },
+  // TAL-06 (10-dic): esta sección solo aparece cuando la obra recibe archivos de Ventas.
+  { clave: 'ventas', titulo: 'Ventas (diseño, medidas y fotos)' }
 ];
+// TAL-06 (10-dic): la ventana conserva los grupos de siempre hasta recibir archivos de Ventas.
+const GRUPOS_PRODUCCION = GRUPOS.slice(0, -1);
 // Con «Subir producción» encendida, lo reemplazado (subcarpeta ANTERIORES) se ve aparte, al final
-const GRUPOS_CON_ANTERIORES = [...GRUPOS, GRUPO_ANTERIORES];
+const GRUPOS_CON_ANTERIORES = [...GRUPOS_PRODUCCION, GRUPO_ANTERIORES];
 
 /**
  * Ventana que abre almacén/calidad al dar click a un proyecto del dashboard de
@@ -38,7 +43,8 @@ const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto, onSubido }) => {
   useEffect(() => { setResultado(null); setDatosCarpeta(null); }, [proyectoId, isOpen]);
 
   const cargar = useCallback(async () => {
-    const respuesta = await obtenerCarpetaProduccion(proyectoId);
+    // TAL-06 (10-dic): se pide Ventas solo desde esta ventana del tablero.
+    const respuesta = await obtenerCarpetaProduccion(proyectoId, { conVentas: true });
     return conSubida ? marcarAnteriores(respuesta.data) : respuesta.data;
     // `vuelta` solo sirve para pedir otra lectura después de subir
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,7 +96,8 @@ const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto, onSubido }) => {
       cargar={cargar}
       rutaArchivo={rutaArchivo}
       datosProyecto={datosProyecto}
-      grupos={conSubida ? GRUPOS_CON_ANTERIORES : GRUPOS}
+      grupos={conSubida ? GRUPOS_CON_ANTERIORES : GRUPOS_PRODUCCION}
+      grupoVentas={GRUPOS[GRUPOS.length - 1]}
       onDatos={conSubida ? setDatosCarpeta : null}
       // 28-oct · la hoja de calidad de la obra, de solo lectura (solo con PANEL_CALIDAD y para administración y almacén)
       // 3-dic · con TALLER_SUBIR_PRODUCCION, arriba de ella «Subir producción» (solo administración y diseño)
@@ -99,7 +106,7 @@ const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto, onSubido }) => {
           {subida.puedeSubir && (
             <SubirProduccion
               proyectoId={proyectoId}
-              archivosCarpeta={datosCarpeta?.archivos || []}
+              archivosCarpeta={sinArchivosDeVentas(datosCarpeta?.archivos)}
               sinCarpeta={Boolean(datosCarpeta) && !datosCarpeta.carpeta}
               sinProduccion={noPasaPorProduccion(datosCarpeta?.proyecto || proyecto)}
               maxMB={subida.maxMB}

@@ -120,6 +120,9 @@ export function marcarAnteriores(datos) {
 
 export const GRUPO_ANTERIORES = { clave: 'anterior', titulo: 'Anteriores (reemplazados)' };
 
+// TAL-06 (10-dic): subir y reemplazar solo trabaja con los archivos de producción.
+export const sinArchivosDeVentas = (archivos) => (archivos || []).filter((a) => a.categoria !== 'ventas');
+
 /** Lo que se le dice a quien subió. data: la respuesta del servidor. → { tono, titulo, detalles: [texto] } */
 export function resumenSubida(data) {
   const subidos = data?.subidos || [];

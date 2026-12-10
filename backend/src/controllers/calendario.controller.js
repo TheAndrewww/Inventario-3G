@@ -12,6 +12,12 @@ import { ProduccionProyecto } from '../models/index.js';
 // 6-nov-2026: cada cita lleva su tipo y la regla de retiro/cimentación que usa la agenda, para que el tablero diga lo mismo
 import { conVocabulario } from '../utils/vocabularioCalendario.js';
 import { anioProbableDelMes, anioValido } from '../utils/aniosTaller.js';
+// TAL-06 (10-dic): en las obras nuevas, los archivos también pueden venir de Ventas.
+import {
+  archivosVentasEncendida, esObraDe2027Calendario, anioDeObra, listarArchivosObraVentas,
+  juntarConDrive, permitirArchivosVentas, leerIdVentas, obraIdParaVentas, ventasSinRespuesta
+} from '../services/archivosVentas.service.js';
+import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
 
 /**
  * El año del libro CALENDARIO que se lee (frente 03, 3-dic-2026): el de `?anio=` si viene; si no, el probable de ese mes
@@ -203,7 +209,26 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
 
     const proyecto = resProyecto.status === 'fulfilled' ? resProyecto.value : null;
 
-    if (resCarpeta.status === 'rejected') {
+    // TAL-06 (10-dic-2026): si Ventas falla, el calendario sigue con la respuesta de Drive.
+    let resultadoVentas = null;
+    if (archivosVentasEncendida()) {
+      const anioConsulta = mesHint ? anioDeLaConsulta(req, mesHint) : null;
+      if (esObraDe2027Calendario({ anioConsulta, proyecto })) {
+        try {
+          const obraId = await obraIdParaVentas(proyecto?.id);
+          resultadoVentas = await listarArchivosObraVentas({
+            obraId,
+            nombre: proyecto?.nombre || nombre,
+            anio: anioConsulta ?? anioDeObra(proyecto)
+          }, { anotar: false });
+        } catch {
+          resultadoVentas = ventasSinRespuesta();
+        }
+      }
+    }
+
+    let falloDrive = resCarpeta.status === 'rejected';
+    if (falloDrive && !resultadoVentas?.archivos.length) {
       return res.status(500).json({
         success: false,
         message: resCarpeta.reason?.message || 'Error al leer la carpeta de ventas'
@@ -238,24 +263,16 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
         }
       : null;
 
-    if (!carpeta) {
-      return res.json({
-        success: true,
-        data: {
-          proyecto: datosProyecto,
-          carpeta: null,
-          archivos: [],
-          ocultos: 0,
-          mensaje: 'Todavía no hay carpeta de ventas para este proyecto en Drive'
-        }
-      });
-    }
+    // TAL-06 (10-dic): si falla el listado de Drive, aún se puede abrir lo que entregó Ventas.
+    const listado = carpeta ? await listarArchivosVentas(carpeta.id).catch((error) => {
+      if (!resultadoVentas?.archivos.length) throw error;
+      console.error('Error en obtenerCarpetaVentasProyecto:', error);
+      falloDrive = true;
+      return null;
+    }) : null;
 
-    const { archivos, ocultos } = await listarArchivosVentas(carpeta.id);
-
-    res.json({
-      success: true,
-      data: {
+    const data = listado
+      ? {
         proyecto: datosProyecto,
         carpeta: {
           id: carpeta.id,
@@ -263,10 +280,25 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
           ruta: carpeta.ruta,
           link: carpeta.link
         },
-        archivos,
-        ocultos
+        archivos: listado.archivos,
+        ocultos: listado.ocultos
       }
-    });
+      : {
+        proyecto: datosProyecto,
+        carpeta: null,
+        archivos: [],
+        ocultos: 0,
+        mensaje: 'Todavía no hay carpeta de ventas para este proyecto en Drive'
+      };
+
+    // TAL-06 (10-dic): se permite abrir solamente los archivos de Ventas que quedaron en la lista.
+    if (!resultadoVentas) return res.json({ success: true, data });
+    const unida = juntarConDrive(data, { ...resultadoVentas, nombre });
+    if (falloDrive) {
+      unida.avisoVentas = ['No se pudo leer la carpeta de VENTAS en Drive.', unida.avisoVentas].filter(Boolean).join(' ');
+    }
+    permitirArchivosVentas(unida.archivos);
+    return res.json({ success: true, data: unida });
   } catch (error) {
     console.error('Error en obtenerCarpetaVentasProyecto:', error);
     res.status(500).json({
@@ -290,6 +322,9 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
 export const obtenerArchivoCarpetaVentas = async (req, res) => {
   try {
     const { archivoId } = req.params;
+
+    // TAL-06 (10-dic): los ids de Ventas se abren por la puerta, con los permisos de esta ruta.
+    if (archivosVentasEncendida() && leerIdVentas(archivoId)) return responderArchivoVentas(archivoId, res);
 
     const archivo = await obtenerArchivoVentas(archivoId);
 

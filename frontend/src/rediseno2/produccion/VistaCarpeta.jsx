@@ -5,11 +5,14 @@
 // miniaturas y visor (las mismas peticiones de cada archivo), y Esc cierra el visor primero, como hoy.
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, FolderOpen, Lock } from 'lucide-react';
+// TAL-06 (10-dic): el aviso de Ventas lleva su propio ícono.
+import { X, FolderOpen, Lock, AlertCircle } from 'lucide-react';
 import { useCapa } from '../fundacion/useCapa';
 import { Cargando, Vacio, ErrorCarga } from '../fundacion/piezas/Estados';
 import { SeccionCajon } from '../fundacion/piezas/Cajon';
 import { plural } from '../fundacion/formato';
+// TAL-06 (10-dic): la carpeta y sus archivos se revisan por separado.
+import { queMostrarCarpeta } from './reglasCarpeta';
 import './produccion.css';
 
 export default function VistaCarpeta({
@@ -29,6 +32,8 @@ export default function VistaCarpeta({
   } else if (archivoAbierto) {
     cuerpo = pintarVisor();
   } else {
+    // TAL-06 (10-dic): la ventana puede mostrar archivos aunque falte la carpeta en Drive.
+    const contenido = queMostrarCarpeta({ carpeta: datos?.carpeta, archivos });
     cuerpo = (
       <>
         {datosProyecto && (
@@ -40,18 +45,28 @@ export default function VistaCarpeta({
         )}
         {/* 28-oct · lo propio de quien abre (Producción: «Calidad», solo con PANEL_CALIDAD; apagado no pinta nada) */}
         {extra}
-        {!datos?.carpeta ? (
+        {contenido === 'sin-carpeta' ? (
           <Vacio icono={FolderOpen} titulo="Sin carpeta" texto={datos?.mensaje || 'Todavía no hay carpeta para este proyecto'} compacto />
-        ) : archivos.length === 0 ? (
+        ) : contenido === 'vacia' ? (
           <Vacio icono={FolderOpen} titulo="Carpeta vacía" texto="La carpeta no tiene archivos que puedas ver" compacto />
         ) : (
-          secciones.map((s) => (
-            <SeccionCajon key={s.titulo} titulo={grupos ? `${s.titulo} · ${plural(s.archivos.length, 'archivo', 'archivos')}` : s.titulo}>
-              <ul className="r2-prod-archivos">
-                {s.archivos.map((a) => <li key={a.id}>{pintarMiniatura(a)}</li>)}
-              </ul>
-            </SeccionCajon>
-          ))
+          <>
+            {!datos?.carpeta && datos?.mensaje && <p className="r2-nota">{datos.mensaje}</p>}
+            {secciones.map((s) => (
+              <SeccionCajon key={s.titulo} titulo={grupos ? `${s.titulo} · ${plural(s.archivos.length, 'archivo', 'archivos')}` : s.titulo}>
+                <ul className="r2-prod-archivos">
+                  {s.archivos.map((a) => <li key={a.id}>{pintarMiniatura(a)}</li>)}
+                </ul>
+              </SeccionCajon>
+            ))}
+          </>
+        )}
+        {/* TAL-06 (10-dic): el aviso queda junto a los archivos aunque Ventas no pudo entregar la lista. */}
+        {datos?.avisoVentas && (
+          <p className="r2-nota r2-prod-ocultos" role="status">
+            <AlertCircle size={14} aria-hidden="true" />
+            {datos.avisoVentas}
+          </p>
         )}
         {datos?.ocultos > 0 && (
           <p className="r2-nota r2-prod-ocultos">

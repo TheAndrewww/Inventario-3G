@@ -150,7 +150,9 @@ const CarpetaProyectoModal = ({
   cargar,
   rutaArchivo,
   datosProyecto = null,
-  grupos = null,
+  grupos: gruposBase = null,
+  // TAL-06 (10-dic): el tablero puede agregar Ventas después de recibir sus archivos.
+  grupoVentas = null,
   onDatos = null,
   // 28-oct · algo propio de quien abre la carpeta, debajo de «Datos de la obra» (Producción: la hoja de calidad)
   extra = null
@@ -207,6 +209,11 @@ const CarpetaProyectoModal = ({
   if (!isOpen) return null;
 
   const archivos = datos?.archivos || [];
+
+  // TAL-06 (10-dic): sin archivos de Ventas se conservan los grupos de siempre.
+  const grupos = grupoVentas && gruposBase && archivos.some((a) => a.categoria === grupoVentas.clave)
+    ? [...gruposBase, grupoVentas]
+    : gruposBase;
 
   // Si la vista definió grupos, se reparten los archivos por categoría y se
   // deja al final lo que no cayó en ninguno.

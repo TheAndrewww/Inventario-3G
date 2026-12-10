@@ -148,6 +148,8 @@ export const banderasPlanta = async () => {
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
     const { modoAgendaOperacion } = await import('./aniosTaller.js');
+    // TAL-06 (10-dic): se lee la misma bandera que usan el calendario y el tablero.
+    const { BANDERA_ARCHIVOS_VENTAS, archivosVentasEncendida } = await import('../services/archivosVentas.service.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -190,6 +192,8 @@ export const banderasPlanta = async () => {
         { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
         // Junta con Isa del 5-dic, n.º 3: el calendario del Taller dice que es solo para ver (se mueve en la agenda de Operación)
         { nombre: 'TALLER_CALENDARIO_SOLO_VER', encendida: calendarioSoloVer() },
+        // TAL-06 (10-dic): archivos de Ventas de las obras de 2027 por la puerta de Ventas
+        { nombre: BANDERA_ARCHIVOS_VENTAS, encendida: archivosVentasEncendida() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
         { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
         { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },
@@ -277,6 +281,10 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
         terminalConCodigosPropios: !['manufactura', 'herreria'].some((a) => (terminal.areasSinCodigoPropio || []).includes(a))
     });
     if (pb2) piezas.push(pb2);
+    // TAL-06 (10-dic): el estado de la conexión con Ventas solo se agrega con la bandera encendida.
+    const { piezaArchivosVentas } = await import('../services/archivosVentas.service.js');
+    const av = piezaArchivosVentas();
+    if (av) piezas.push(av);
     piezas.push(...piezasExtra);
     const estado = piezas.reduce((e, p) => (PEOR[p.estado] > PEOR[e] ? p.estado : e), 'ok');
     const primera = piezas.find((p) => p.estado === estado && estado !== 'ok');
