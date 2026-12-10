@@ -298,6 +298,29 @@ export const listarObraB2 = async (proyecto, { cfg, cliente }) => {
     return { carpeta, sueltos, anteriores };
 };
 
+// TAL-01 (10-dic-2026): guarda un PDF suelto con el mismo id que verá la revisión de la obra.
+export const guardarPDFEnObraB2 = async (proyecto, nombre, pdf, { env = process.env, cliente = null } = {}) => {
+    if (typeof nombre !== 'string' || !nombre.trim() || nombre.length > 200 || nombre === '.' || nombre === '..' || /[/\\]/.test(nombre)) {
+        throw new ErrorB2('El nombre del PDF debe ser un nombre de archivo simple');
+    }
+    const cfg = configB2(env);
+    if (!cfg.completa) {
+        throw new ErrorB2(`El almacén de 2027 (B2) no está configurado (faltan ${cfg.faltan.join(', ')})`, { codigo: 'SIN_CONFIG' });
+    }
+    const c = cliente || crearClienteB2(cfg);
+    await c.subir(`${carpetaB2(proyecto, cfg)}${nombre}`, pdf, { tipo: 'application/pdf' });
+
+    let id = null;
+    try {
+        const { sueltos } = await listarObraB2(proyecto, { cfg, cliente: c });
+        const objeto = sueltos.find((o) => o.relativo === nombre);
+        if (objeto) id = idDeObjeto(proyecto.id, objeto);
+    } catch {
+        console.warn('⚠️ No se pudo leer la carpeta de B2 después de guardar el PDF');
+    }
+    return { id, nombre, relativo: nombre, almacen: 'b2' };
+};
+
 const esPDFPorNombre = (nombre) => /\.pdf$/i.test(String(nombre ?? ''));
 
 /** Un PDF de B2 en las listas de la obra (archivos_manufactura / archivos_herreria). `clave` es su lugar en la carpeta. */
@@ -499,6 +522,7 @@ export default {
     esObraDe2027,
     vaAB2,
     sincronizarObraB2,
+    guardarPDFEnObraB2,
     listarCarpetaB2,
     abrirArchivoB2
 };

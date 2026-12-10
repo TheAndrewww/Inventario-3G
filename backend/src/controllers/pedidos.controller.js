@@ -4,7 +4,12 @@ import { sequelize } from '../config/database.js';
 import { crearNotificacion, notificarPorRol } from './notificaciones.controller.js';
 import { uploadTicket } from '../services/googleDrive.service.js';
 import { avisarTicketCerrado } from '../services/avisosProduccion.service.js';
-import { ticketDriveDesdeServidor, encolarTicketDrive, carpetaDelProyecto, avisarYAnotarTicket, ticketYaLoSubeElServidor } from '../services/ticketDrive.service.js';
+// TAL-01 (10-dic-2026): la subida desde la pantalla también usa B2 para las obras de 2027.
+import {
+  ticketDriveDesdeServidor, encolarTicketDrive, carpetaDelProyecto, avisarYAnotarTicket, ticketYaLoSubeElServidor,
+  ticketsB2Encendida, obraDelTicket
+} from '../services/ticketDrive.service.js';
+import { esObraDe2027, guardarPDFEnObraB2 } from '../services/produccionB2.service.js';
 import { registrarError } from '../utils/diagnostico.js';
 import admin from 'firebase-admin';
 import { programarBarridoCompras } from '../services/barridoCompras.service.js';
@@ -2830,6 +2835,29 @@ export const uploadTicketToDrive = async (req, res) => {
         message: `Ticket ${ticket_id}: lo sube el servidor a la carpeta del proyecto`,
         data: { archivo: null }
       });
+    }
+
+    // TAL-01 (10-dic-2026): el PDF de la pantalla va al mismo almacén que el del servidor.
+    if (ticketsB2Encendida()) {
+      const obra = await obraDelTicket(proyecto);
+      if (obra && esObraDe2027(obra)) {
+        try {
+          const fileName = `Ticket-${ticket_id}.pdf`;
+          const guardado = await guardarPDFEnObraB2(obra, fileName, Buffer.from(pdf_base64, 'base64'));
+          const archivo = { id: guardado.id, name: fileName, almacen: 'b2' };
+          await avisarYAnotarTicket({ proyecto, proyectoObj: obra, archivo, fileName });
+          return res.json({
+            success: true,
+            message: `Ticket ${ticket_id} guardado en el almacén de 2027 de la obra`,
+            data: { archivo }
+          });
+        } catch (error) {
+          return res.status(500).json({
+            success: false,
+            message: `Ticket no guardado en el almacén de 2027: ${error.message}`
+          });
+        }
+      }
     }
 
     // 1 y 2. drive_folder_id guardado en la base (más rápido que Drive) o, si no hay, buscarla en Drive por nombre.

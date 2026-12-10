@@ -139,7 +139,8 @@ export const banderasPlanta = async () => {
     const { vencidasUsaJulia, llegadaConDatos } = await import('../models/OrdenSeguimiento.js');
     const { empatePorObra } = await import('../services/obraId.service.js');
     const { modoCuentas3g, emergenciaCuentas3g } = await import('../services/cuentas3g.service.js');
-    const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
+    // TAL-01 (10-dic-2026): muestra el estado efectivo de la bandera de tickets en B2.
+    const { ticketDriveDesdeServidor, ticketsB2Encendida } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
     const { subirProduccionEncendida, subirProduccionArriba } = await import('../services/subirProduccion.service.js');
     const { produccionB2Encendida } = await import('../services/produccionB2.service.js');
@@ -187,6 +188,8 @@ export const banderasPlanta = async () => {
         // Junta con Isa del 5-dic, n.º 38: producción de las obras de 2027 en B2 y el botón «Subir producción» de arriba
         // (este solo cuenta con TALLER_SUBIR_PRODUCCION encendida)
         { nombre: 'TALLER_PRODUCCION_B2', encendida: produccionB2Encendida() },
+        // Junta de faltantes (10-dic-2026), TAL-01: solo cuenta con TALLER_PRODUCCION_B2 encendida.
+        { nombre: 'TALLER_TICKETS_B2', encendida: ticketsB2Encendida() },
         { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
         // Junta con Isa del 5-dic, n.º 3: el calendario del Taller dice que es solo para ver (se mueve en la agenda de Operación)
         { nombre: 'TALLER_CALENDARIO_SOLO_VER', encendida: calendarioSoloVer() },
