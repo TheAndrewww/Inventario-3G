@@ -66,6 +66,7 @@ import { ALCANCE_TICKETS, cerrarTicket } from './tickets.js';
 import { ALCANCE_CIERRE, ALCANCE_CAMPANA, cerrarEtapa, marcarCampana } from './juntaCierres.js';
 import { ALCANCE_PRODUCCION, leerCerradas, leerEstado, leerEnCurso } from './produccion.js';
 import { leerPreparados } from './preparados.js';
+import { leerEtapas, esCierreDeSofia, cerrarEtapaSofia } from './etapasSofia.js';
 import { panelCalidad } from '../../utils/banderasCalidad.js';
 import { recibirSugerencias } from '../../services/calidad.service.js';
 
@@ -585,6 +586,19 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
             error(res, e?.message === 'tiempo' ? 504 : 500, 'Planta no pudo guardar el cambio; intenta de nuevo.');
         }
     });
+    // 10-dic (pedido de Isa del 9-dic, la orden planta.cerrar_etapa de Sofía): { proyecto, etapa: diseno|compras } cierra
+    // Diseño o Compras como «✓ COMPLETADO» del tablero. La forma de Carla ({ proyectoId, … }) sigue de largo. Ver etapasSofia.js.
+    router.post(`${PREFIJO_SISTEMAS}/produccion/cerrar-etapa`, (req, res, next) => (esCierreDeSofia(req.body) ? next() : next('route')),
+        exigirAlgunAlcance([ALCANCE_CIERRE, ALCANCE_REABRIR]), async (req, res) => {
+            try {
+                const { codigo, cuerpo } = await conTope(cerrarEtapaSofia(req.body, req.puerta?.origen === 'sofia' ? 'Sofía (por Isa)' : req.puerta?.origen || 'puerta'), 8000);
+                res.status(codigo).json(cuerpo);
+            } catch (e) {
+                console.error('[puerta] /produccion/cerrar-etapa (Sofía):', e.message);
+                error(res, e?.message === 'tiempo' ? 504 : 500, 'Planta no pudo cerrar la etapa; intenta de nuevo.');
+            }
+        });
+    router.get(`${PREFIJO_SISTEMAS}/produccion/etapas`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerEtapas(req)));
     juntaEscribe(ALCANCE_CIERRE, '/produccion/cerrar-etapa', cerrarEtapa);
     juntaEscribe(ALCANCE_CAMPANA, '/campana/marcar', marcarCampana);
     // Carla 3G (v2 · pareja #20): Operación lee producción sin escribir nada; nunca Sheets, teléfonos ni importes
