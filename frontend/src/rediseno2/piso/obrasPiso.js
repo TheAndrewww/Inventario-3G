@@ -247,10 +247,28 @@ export function nombreCortoPlano(nombreArchivo, nombreObra, nombreArea) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-/** Liga para ver el plano: la MISMA que arma hoy el visor de la terminal (PDFViewerModal). */
-export const ligaPlano = (archivo) => (archivo?.link
-  ? archivo.link.replace('/view', '/preview')
-  : `https://drive.google.com/file/d/${archivo?.id}/preview`);
+/**
+ * Liga para ver el plano: la MISMA que arma hoy el visor de la terminal (PDFViewerModal). N.º 38 (junta del 5-dic): un PDF
+ * de las obras de 2027 guardado en B2 (`almacen: 'b2'`, TALLER_PRODUCCION_B2) trae su liga firmada de corta vida: va tal
+ * cual (no es de Drive). Los de Drive, como siempre.
+ */
+export const ligaPlano = (archivo) => (archivo?.almacen === 'b2'
+  ? (archivo.link || '')
+  : archivo?.link
+    ? archivo.link.replace('/view', '/preview')
+    : `https://drive.google.com/file/d/${archivo?.id}/preview`);
+
+/**
+ * N.º 38 · ¿En cuántos milisegundos hay que volver a pedir los planos de una obra para que su liga firmada de B2 no venza?
+ * Un minuto antes del primer `vence` (nunca menos de 30 s). Sin planos de B2 (todo de Drive, como hoy): null = no se
+ * vuelve a pedir nada. Pura. archivos: lo que da GET /api/produccion/terminal/:id/archivos (data).
+ */
+export function msParaRenovarPlanos(archivos, ahora = Date.now()) {
+  const listas = [archivos?.archivos?.manufactura, archivos?.archivos?.herreria].filter(Array.isArray);
+  const vencen = listas.flat().map((a) => (a?.almacen === 'b2' && a.vence ? Date.parse(a.vence) : NaN)).filter(Number.isFinite);
+  if (!vencen.length) return null;
+  return Math.max(30 * 1000, Math.min(...vencen) - ahora - 60 * 1000);
+}
 
 // ───────── Grupos de las TV (con páginas) ─────────
 /**

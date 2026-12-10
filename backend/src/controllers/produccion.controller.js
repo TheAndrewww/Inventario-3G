@@ -1017,6 +1017,10 @@ import {
     listarArchivosProduccion,
     obtenerArchivoProduccion
 } from '../services/driveProduccion.service.js';
+// N.º 38 (junta del 5-dic) · la producción de las obras de 2027 en B2 (TALLER_PRODUCCION_B2, apagada = como hoy)
+import {
+    vaAB2, conLigasB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida
+} from '../services/produccionB2.service.js';
 
 /**
  * GET /api/produccion/:id/archivos
@@ -1035,8 +1039,9 @@ export const obtenerArchivosDrive = async (req, res) => {
             });
         }
 
-        // Si no tiene carpeta de Drive, intentar buscarla
-        if (!proyecto.drive_folder_id) {
+        // Si no tiene carpeta de Drive, intentar buscarla. N.º 38: una obra de 2027 con TALLER_PRODUCCION_B2 no se busca en
+        // Drive; sus listas las guarda la revisión de cada 10 minutos (y la subida, en el momento).
+        if (!proyecto.drive_folder_id && !vaAB2(proyecto)) {
             const resultado = await googleDriveService.sincronizarProyecto(proyecto);
             if (!resultado.success) {
                 return res.json({
@@ -1057,9 +1062,10 @@ export const obtenerArchivosDrive = async (req, res) => {
             data: {
                 tieneManufactura: proyecto.tiene_manufactura,
                 tieneHerreria: proyecto.tiene_herreria,
+                // N.º 38: los PDF de B2 salen con su liga firmada de corta vida (`vence`); los de Drive, tal cual
                 archivos: {
-                    manufactura: proyecto.archivos_manufactura || [],
-                    herreria: proyecto.archivos_herreria || []
+                    manufactura: conLigasB2(proyecto, proyecto.archivos_manufactura || []),
+                    herreria: conLigasB2(proyecto, proyecto.archivos_herreria || [])
                 },
                 ultimaSincronizacion: proyecto.drive_sync_at,
                 carpetaId: proyecto.drive_folder_id
@@ -1216,8 +1222,11 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             });
         }
 
+        // N.º 38 · obra de 2027 con TALLER_PRODUCCION_B2: su carpeta es la de B2 (no se busca en Drive)
+        const enB2 = vaAB2(proyecto);
+
         // Si todavía no se le conoce carpeta, se intenta ubicar en Drive.
-        if (!proyecto.drive_folder_id) {
+        if (!proyecto.drive_folder_id && !enB2) {
             const resultado = await googleDriveService.sincronizarProyecto(proyecto);
             if (resultado.success) await proyecto.reload();
         }
@@ -1241,6 +1250,25 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             herreria_completado: proyecto.herreria_completado,
             drive_sync_at: proyecto.drive_sync_at
         };
+
+        if (enB2) {
+            // Lo de B2 con la misma forma que lo de Drive (y lo de Drive primero, si Operación le ligó carpeta)
+            const { archivos, ocultos } = await listarCarpetaB2(proyecto);
+            return res.json({
+                success: true,
+                data: {
+                    proyecto: datosProyecto,
+                    carpeta: {
+                        id: proyecto.drive_folder_id || null,
+                        nombre: proyecto.nombre,
+                        link: proyecto.drive_folder_id ? `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}` : null,
+                        almacen: 'b2'
+                    },
+                    archivos,
+                    ocultos
+                }
+            });
+        }
 
         if (!proyecto.drive_folder_id) {
             return res.json({
@@ -1289,7 +1317,10 @@ export const obtenerArchivoCarpetaProduccion = async (req, res) => {
     try {
         const { archivoId } = req.params;
 
-        const archivo = await obtenerArchivoProduccion(archivoId);
+        // N.º 38 · un id «b2_…» con TALLER_PRODUCCION_B2 es un PDF de B2 de una obra de 2027; lo demás, Drive como siempre
+        const archivo = leerIdB2(archivoId) && produccionB2Encendida()
+            ? await abrirArchivoB2(archivoId)
+            : await obtenerArchivoProduccion(archivoId);
 
         if (!archivo) {
             return res.status(404).json({

@@ -18,6 +18,8 @@
 import { Op } from 'sequelize';
 import ProduccionProyecto from '../../models/ProduccionProyecto.js';
 import { listarArchivosProduccion, obtenerArchivoProduccion } from '../../services/driveProduccion.service.js';
+// N.º 38 (junta del 5-dic) · las obras de 2027 con TALLER_PRODUCCION_B2 tienen su producción en B2 (apagada = como hoy)
+import { vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida } from '../../services/produccionB2.service.js';
 import { mismosProyectos } from '../../services/pedidosCleanup.service.js';
 
 export const MAX_BYTES = 25 * 1024 * 1024;
@@ -36,7 +38,8 @@ export const archivoParaOperacion = (a) => ({
 });
 
 async function buscarProyecto({ proyecto, nombre }) {
-    const atributos = ['id', 'nombre', 'etapa_actual', 'drive_folder_id'];
+    // spreadsheet_row_id y fecha_entrada: para saber si la obra es de 2027 (n.º 38)
+    const atributos = ['id', 'nombre', 'etapa_actual', 'drive_folder_id', 'spreadsheet_row_id', 'fecha_entrada'];
     if (proyecto) return ProduccionProyecto.findByPk(Number(proyecto), { attributes: atributos });
     const palabras = palabrasDeNombre(nombre);
     if (!palabras.length) return null;
@@ -58,6 +61,13 @@ export async function leerDocumentos(req) {
     const p = await buscarProyecto({ proyecto, nombre });
     if (!p) return { codigo: 404, cuerpo: { error: 'No hay una obra con ese id o nombre.' } };
     const base = { proyectoId: p.id, proyecto: p.nombre, etapa: p.etapa_actual };
+    if (vaAB2(p)) {
+        const { archivos } = await listarCarpetaB2(p);
+        return {
+            codigo: 200,
+            cuerpo: { ...base, archivos: archivos.filter((a) => a.categoria !== 'ticket').map(archivoParaOperacion) }
+        };
+    }
     if (!p.drive_folder_id) return { codigo: 200, cuerpo: { ...base, archivos: [], aviso: 'La obra no tiene carpeta de producción ligada.' } };
     const { archivos } = await listarArchivosProduccion(p.drive_folder_id);
     return {
@@ -71,7 +81,9 @@ export async function mandarDocumento(req, res) {
     const archivoId = String(req.params.archivoId ?? '');
     if (!/^[A-Za-z0-9_-]{10,100}$/.test(archivoId)) return res.status(400).json({ error: 'Id de archivo inválido.' });
     try {
-        const archivo = await obtenerArchivoProduccion(archivoId);
+        const archivo = leerIdB2(archivoId) && produccionB2Encendida()
+            ? await abrirArchivoB2(archivoId)
+            : await obtenerArchivoProduccion(archivoId);
         if (!archivo) return res.status(404).json({ error: 'Ese archivo no es de una carpeta de producción.' });
         res.setHeader('Content-Type', archivo.mimeType || 'application/octet-stream');
         res.setHeader('X-Nombre-Archivo', encodeURIComponent(archivo.nombre));

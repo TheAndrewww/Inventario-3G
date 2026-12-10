@@ -528,7 +528,16 @@ export const obtenerLinksArchivo = async (archivoId) => {
 const guardarArchivosDeLaCarpeta = async (proyecto, carpeta) => {
     // Clasificar archivos PDF
     const clasificacion = await clasificarArchivosPDF(carpeta.id);
+    return guardarClasificacion(proyecto, clasificacion, { carpeta });
+};
 
+/**
+ * Guarda en la obra lo que se clasificó y dice qué es nuevo (lo de siempre de guardarArchivosDeLaCarpeta, aparte para que
+ * lo use también la producción de 2027 en B2, n.º 38: services/produccionB2.service.js).
+ *   carpeta: { id, name, mes } (id = la carpeta de Drive que se guarda en drive_folder_id; en B2, la que ya tenía o null)
+ *   primeraVez: si se da, manda; si no, la regla de siempre (sin revisión anterior o sin carpeta guardada).
+ */
+export const guardarClasificacion = async (proyecto, clasificacion, { carpeta, primeraVez = null } = {}) => {
     // Qué apareció desde la última pasada. Normalmente es lo que no estaba
     // en la lista guardada.
     //
@@ -539,7 +548,7 @@ const guardarArchivosDeLaCarpeta = async (proyecto, carpeta) => {
     // proyecto, el diseñador acaba de subir sus planos minutos antes, y ese es
     // justamente el aviso que el grupo necesita. Así que en la primera pasada
     // se avisa solo lo subido hace poco y el resto solo se anota.
-    const esPrimerSync = !proyecto.drive_sync_at || !proyecto.drive_folder_id;
+    const esPrimerSync = primeraVez ?? (!proyecto.drive_sync_at || !proyecto.drive_folder_id);
     // Los tickets llevan su propia lista, más nueva que las otras dos: null
     // significa que este proyecto todavía no la tiene registrada.
     const esPrimerRegistroDeTickets = proyecto.archivos_ticket == null;
@@ -696,6 +705,13 @@ export const sincronizarProyecto = async (proyecto) => {
                 tieneManufactura: false,
                 tieneHerreria: false
             };
+        }
+
+        // N.º 38 (junta del 5-dic) · TALLER_PRODUCCION_B2: desde 2027 no hay carpetas en Drive; la producción de las obras
+        // de 2027 vive en B2 (services/produccionB2.service.js). Apagada (vacía), no se llama nada de B2: como siempre.
+        if (String(process.env.TALLER_PRODUCCION_B2 ?? '').trim()) {
+            const b2 = await import('./produccionB2.service.js');
+            if (b2.vaAB2(proyecto)) return await b2.sincronizarObraB2(proyecto);
         }
 
         // Buscar la carpeta del proyecto (A, B, C y todos los MTO).
