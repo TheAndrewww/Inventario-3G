@@ -140,3 +140,16 @@ export function resumenSubida(data) {
     detalles,
   };
 }
+
+/**
+ * N.º 38 (junta del 5-dic-2026) · Las obras del botón «Subir producción» de arriba (TALLER_SUBIR_PRODUCCION_ARRIBA): las
+ * del tablero que siguen activas, no están cerradas y sí pasan por producción, por nombre (A → Z). La búsqueda no ve
+ * acentos ni mayúsculas, y cada palabra tiene que estar en el nombre o en el cliente. proyectos: los del tablero.
+ */
+export function obrasParaSubir(proyectos = [], busqueda = '') {
+  const palabras = sinAcentos(busqueda).split(/\s+/).filter(Boolean);
+  return (Array.isArray(proyectos) ? proyectos : [])
+    .filter((p) => p && p.id != null && p.activo !== false && p.etapa_actual !== 'completado' && !noPasaPorProduccion(p))
+    .filter((p) => !palabras.length || palabras.every((w) => sinAcentos(`${p.nombre ?? ''} ${p.cliente ?? ''}`).includes(w)))
+    .sort((a, b) => String(a.nombre ?? '').localeCompare(String(b.nombre ?? ''), 'es'));
+}

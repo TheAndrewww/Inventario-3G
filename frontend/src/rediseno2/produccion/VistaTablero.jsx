@@ -4,7 +4,7 @@
 // (botones de etapa ahí mismo, fecha máxima, cita del calendario) agrupada por lo que se decide y con color por urgencia.
 // Todo lo que pinta sale de la página: mismos datos, mismos filtros, mismos manejadores.
 import { useMemo, useState } from 'react';
-import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown } from 'lucide-react';
+import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload } from 'lucide-react';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, plural, numero, clases, useEsCelular,
 } from '../fundacion';
@@ -14,6 +14,9 @@ import { atrasoDe, grupoDe, agrupar, GRUPOS_TABLERO, horaDe } from './obras';
 import { TiraFiltrosObras } from './TiraFiltrosObras';
 import { DialogoOrdenFiltros } from './DialogoOrdenFiltros';
 import { CajonNuevoProyecto } from './CajonNuevoProyecto';
+// N.º 38 (junta del 5-dic) · «Subir producción» arriba, con la lista de obras (TALLER_SUBIR_PRODUCCION_ARRIBA, apagada)
+import { useSubirProduccion } from './useSubirProduccion';
+import { CajonSubirProduccion } from './CajonSubirProduccion';
 import './produccion.css';
 
 // Estructura de antes con el diseño nuevo (19-oct-2026, a pedido del usuario): una TARJETA por obra con sus botones de
@@ -52,6 +55,11 @@ export default function VistaTablero({
 }) {
   const celular = useEsCelular();
   const [ordenando, setOrdenando] = useState(false);
+  // «Subir producción» de arriba: solo si el servidor lo enciende para quien sube (administración y diseño). Apagado, el
+  // encabezado queda como hoy (sin botones secundarios) y el cajón no existe.
+  const subida = useSubirProduccion();
+  const conSubirArriba = !esAlmacen && subida.activo && subida.puedeSubir && subida.arriba;
+  const [subiendoArriba, setSubiendoArriba] = useState(false);
 
   // Orden de los filtros por persona: la MISMA clave y la MISMA regla que las píldoras de hoy (FiltrosProyectos)
   const [orden, setOrden] = useState(() => {
@@ -107,6 +115,7 @@ export default function VistaTablero({
       <EncabezadoPagina titulo="Tablero de producción" dato={dato}
         ayuda={esAlmacen ? 'Vista de almacén: solo obras en producción. En el cajón de cada obra puedes marcar manufactura y herrería.' : null}
         masAcciones={masAcciones || []}
+        secundarias={conSubirArriba ? [{ texto: 'Subir producción', icono: Upload, alHacer: () => setSubiendoArriba(true) }] : []}
         principal={esAlmacen ? null : { texto: 'Nuevo proyecto', corto: 'Nuevo', icono: Plus, alHacer: () => setModalOpen(true) }} />
 
       {!esAlmacen && proyectos.length > 0 && (
@@ -160,6 +169,11 @@ export default function VistaTablero({
       {celular && !loading && <ResumenEtapas estadisticas={estadisticas} className="r2-prod-resumen--pie" />}
 
       <CajonNuevoProyecto abierto={modalOpen} alCerrar={() => setModalOpen(false)} onCrear={crearProyecto} />
+
+      {conSubirArriba && (
+        <CajonSubirProduccion abierto={subiendoArriba} alCerrar={() => setSubiendoArriba(false)} obras={proyectosVisibles}
+          maxMB={subida.maxMB} maxArchivos={subida.maxArchivos} alSubir={cargarDatos} />
+      )}
 
       <DialogoOrdenFiltros abierto={ordenando} alCerrar={() => setOrdenando(false)} orden={orden} guardar={guardarOrden}
         personalizado={personalizado} alOrdenOriginal={ordenOriginal} />

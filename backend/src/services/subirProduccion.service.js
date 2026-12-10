@@ -35,6 +35,14 @@ const SI = new Set(['1', 'true', 'si', 'sí', 'on']);
 export const subirProduccionEncendida = (env = process.env) =>
     SI.has(String(env.TALLER_SUBIR_PRODUCCION ?? '').trim().toLowerCase());
 
+/**
+ * N.º 38 (junta del 5-dic) · TALLER_SUBIR_PRODUCCION_ARRIBA, APAGADA: además del botón de la ventana de la obra, uno
+ * «Subir producción» arriba del tablero con la lista de obras. Solo cuenta con TALLER_SUBIR_PRODUCCION encendida (sin
+ * ella las rutas responden 404 y no hay ningún botón). La pantalla lo sabe por /subir-produccion/estado (`arriba`).
+ */
+export const subirProduccionArriba = (env = process.env) =>
+    subirProduccionEncendida(env) && SI.has(String(env.TALLER_SUBIR_PRODUCCION_ARRIBA ?? '').trim().toLowerCase());
+
 /** Suben los mismos que crean la producción (administración y diseño); almacén y calidad solo ven la carpeta. */
 export const ROLES_SUBEN = ['administrador', 'diseñador'];
 
@@ -566,6 +574,7 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
 
 export default {
     subirProduccionEncendida,
+    subirProduccionArriba,
     validarSubida,
     subirProduccion,
     nombreEnDrive,

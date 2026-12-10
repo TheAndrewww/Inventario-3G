@@ -141,7 +141,7 @@ export const banderasPlanta = async () => {
     const { modoCuentas3g, emergenciaCuentas3g } = await import('../services/cuentas3g.service.js');
     const { ticketDriveDesdeServidor } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
-    const { subirProduccionEncendida } = await import('../services/subirProduccion.service.js');
+    const { subirProduccionEncendida, subirProduccionArriba } = await import('../services/subirProduccion.service.js');
     const { produccionB2Encendida } = await import('../services/produccionB2.service.js');
     const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
@@ -183,8 +183,10 @@ export const banderasPlanta = async () => {
         // 28-nov: vista única (Inicio por perfil). La de arranque solo cuenta con PLANTA_VISTA_UNICA encendida para alguien.
         { nombre: 'PLANTA_VISTA_UNICA', encendida: vistaUnicaEncendida() },
         { nombre: 'PLANTA_VISTA_UNICA_ARRANQUE', encendida: arranqueEncendido() },
-        // Junta con Isa del 5-dic, n.º 38: producción de las obras de 2027 en B2
+        // Junta con Isa del 5-dic, n.º 38: producción de las obras de 2027 en B2 y el botón «Subir producción» de arriba
+        // (este solo cuenta con TALLER_SUBIR_PRODUCCION encendida)
         { nombre: 'TALLER_PRODUCCION_B2', encendida: produccionB2Encendida() },
+        { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
         { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
         { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },

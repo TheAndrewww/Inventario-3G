@@ -2,8 +2,10 @@
  * «Subir producción» desde la ventana de la obra del tablero (3-dic-2026). Se monta dentro de /api/produccion
  * (produccion.routes.js), ANTES de que esas rutas pidan sesión: así, apagada, responde 404 a todos sin pedir nada.
  *
- *   GET  /api/produccion/subir-produccion/estado   { activo: true, puedeSubir, maxMB, maxArchivos, areas }
- *        La pantalla pregunta una vez si el botón existe. Apagada: 404.
+ *   GET  /api/produccion/subir-produccion/estado   { activo: true, puedeSubir, maxMB, maxArchivos, areas[, arriba] }
+ *        La pantalla pregunta una vez si el botón existe. Apagada: 404. `arriba: true` solo con
+ *        TALLER_SUBIR_PRODUCCION_ARRIBA (n.º 38, 5-dic): el botón de arriba del tablero con la lista de obras; apagada, la
+ *        respuesta es exactamente la de antes (sin la llave).
  *   POST /api/produccion/:id/subir-produccion      multipart: area (manufactura | herreria), archivos (1 a 10 PDF de
  *        hasta 25 MB) y, opcional, reemplaza (id de Drive de un PDF de la carpeta de la obra; se puede repetir).
  *        Suben administración y diseño; los demás, 403. Apagada: 404. Detalle en services/subirProduccion.service.js.
@@ -15,7 +17,7 @@ import multer from 'multer';
 import { verificarToken } from '../middleware/auth.middleware.js';
 import { ProduccionProyecto } from '../models/index.js';
 import {
-    subirProduccionEncendida, validarSubida, subirProduccion, ErrorSubida,
+    subirProduccionEncendida, subirProduccionArriba, validarSubida, subirProduccion, ErrorSubida,
     ROLES_SUBEN, MAX_MB, MAX_BYTES, MAX_ARCHIVOS, AREAS
 } from '../services/subirProduccion.service.js';
 
@@ -62,10 +64,9 @@ export const crearRutasSubirProduccion = ({
         : res.status(403).json({ success: false, message: 'Solo administración y diseño suben producción.' }));
 
     router.get('/subir-produccion/estado', encendida, verificarSesion, (req, res) => {
-        res.json({
-            success: true,
-            data: { activo: true, puedeSubir: ROLES_SUBEN.includes(req.usuario?.rol), maxMB: MAX_MB, maxArchivos: MAX_ARCHIVOS, areas: AREAS }
-        });
+        const data = { activo: true, puedeSubir: ROLES_SUBEN.includes(req.usuario?.rol), maxMB: MAX_MB, maxArchivos: MAX_ARCHIVOS, areas: AREAS };
+        if (subirProduccionArriba(env)) data.arriba = true;
+        res.json({ success: true, data });
     });
 
     router.post('/:id/subir-produccion', encendida, verificarSesion, soloQuienSube, recibirArchivos, async (req, res) => {
