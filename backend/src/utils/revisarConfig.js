@@ -271,6 +271,12 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
     const { piezaCuentas3g } = await import('../services/cuentas3g.service.js');
     const c3g = piezaCuentas3g();
     if (c3g) piezas.push(c3g);
+    // N.º 38 (junta del 5-dic): producción de 2027 en B2, solo con TALLER_PRODUCCION_B2 encendida (apagada: no aparece)
+    const { piezaProduccionB2 } = await import('../services/produccionB2.service.js');
+    const pb2 = piezaProduccionB2(process.env, {
+        terminalConCodigosPropios: !['manufactura', 'herreria'].some((a) => (terminal.areasSinCodigoPropio || []).includes(a))
+    });
+    if (pb2) piezas.push(pb2);
     piezas.push(...piezasExtra);
     const estado = piezas.reduce((e, p) => (PEOR[p.estado] > PEOR[e] ? p.estado : e), 'ok');
     const primera = piezas.find((p) => p.estado === estado && estado !== 'ok');

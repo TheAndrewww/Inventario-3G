@@ -4,7 +4,8 @@
  * Es la «Signature Version 4» de AWS, escrita aquí con `node:crypto` para no sumar dependencias (el Taller no trae el SDK
  * de AWS y en este frente no se instala nada). Solo lo que el Taller usa:
  *   - firmarCabeceras: la cabecera Authorization de una petición (listar, subir, copiar, borrar, leer);
- *   - urlFirmada: una liga de corta vida para ver un PDF sin sesión (la TV y la terminal la abren en un iframe).
+ *   - urlFirmada: una liga de corta vida para ver un objeto sin sesión. Hoy NO la usa nadie (revisión del 10-dic): los PDF de
+ *     2027 siempre se leen por el servidor, con sesión o con el código propio de la terminal. Se queda con su prueba.
  *
  * Pura: el reloj y las llaves llegan como argumentos. Las pruebas usan los ejemplos publicados en la documentación de
  * AWS (tests/firma-s3.test.js), así se sabe que la firma es la de verdad.

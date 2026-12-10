@@ -27,7 +27,7 @@ import {
 import { avisarArchivosNuevos, avisarTicketSubido } from './avisosProduccion.service.js';
 import { limpiarCache } from './driveCarpetas.service.js';
 import { motivoLegible } from './ticketDrive.service.js';
-import { vaAB2, configB2, crearClienteB2, listarObraB2, idB2, CARPETA_ANTERIORES as ANTERIORES_B2 } from './produccionB2.service.js';
+import { vaAB2, configB2, crearClienteB2, listarObraB2, idDeObjeto, leerIdB2, CARPETA_ANTERIORES as ANTERIORES_B2 } from './produccionB2.service.js';
 
 const SI = new Set(['1', 'true', 'si', 'sí', 'on']);
 
@@ -440,7 +440,8 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
  * sin plano: si el nuevo no llega, el anterior sigue donde estaba. Después, la revisión de la obra y el aviso al grupo,
  * como en Drive. Misma respuesta que la de Drive, con `almacen: 'b2'` y sin carpetaId. La llama subirProduccion (con su candado).
  * Lanza ErrorSubida: 503 si faltan las variables de B2, 502 si B2 no responde o no se guardó nada, 400 si «reemplaza a…»
- * no es un PDF de esa área en la carpeta.
+ * no es un PDF de esa área en la carpeta (o es uno de la carpeta de Drive que Operación le ligó: ese no se mueve desde aquí).
+ * El id de B2 lleva la versión del PDF: lo subido sale con el id que ya tiene en la carpeta (se vuelve a leer).
  */
 export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien = null }, {
     env = process.env, cliente = null, sincronizarAvisar = sincronizarYAvisar, olvidarCache = limpiarCache
@@ -458,8 +459,13 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     }
     const { carpeta, sueltos, anteriores } = obra;
 
-    // «Reemplaza a…» solo señala PDF sueltos de ESTA carpeta y solo producción del área elegida (como en Drive)
-    const elegidos = reemplaza.map((id) => sueltos.find((o) => idB2(proyecto.id, o.relativo) === id));
+    // «Reemplaza a…» solo señala PDF sueltos de ESTA carpeta y solo producción del área elegida (como en Drive). Uno de la
+    // carpeta de Drive que Operación le ligó a la obra no se mueve desde aquí: se dice por qué (no «abre la carpeta otra vez»)
+    const deDrive = reemplaza.find((id) => !leerIdB2(id));
+    if (deDrive) {
+        throw new ErrorSubida(400, 'Ese plano está en la carpeta de Drive de la obra: desde aquí solo se reemplazan los PDF de 2027 guardados en el sistema. Súbelo sin «Reemplaza a…» o quítalo de Drive.', 'REEMPLAZA_DRIVE');
+    }
+    const elegidos = reemplaza.map((id) => sueltos.find((o) => idDeObjeto(proyecto.id, o) === id));
     if (elegidos.some((o) => !o)) {
         throw new ErrorSubida(400, 'El archivo a reemplazar ya no está en la carpeta de la obra. Abre la carpeta otra vez.', 'REEMPLAZA');
     }
@@ -499,7 +505,7 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
             paso.copia = await copiaAAnteriores(o);
             paso.pisa = o;
         } catch (error) {
-            sinMover.push({ id: idB2(proyecto.id, o.relativo), nombre: o.nombre, motivo: error.message });
+            sinMover.push({ id: idDeObjeto(proyecto.id, o), nombre: o.nombre, motivo: error.message });
             yaVisto.add(o.relativo);
             ocupados.add(o.nombre);
             paso.nombre = nombreLibre(paso.nombre, ocupados);
@@ -514,8 +520,8 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     for (const paso of plan) {
         try {
             await c.subir(`${carpeta}${paso.nombre}`, paso.f.buffer, { tipo: 'application/pdf', meta: { origen: 'taller-subir-produccion', area, quien } });
-            subidos.push({ id: idB2(proyecto.id, paso.nombre), nombre: paso.nombre, link: null, original: paso.f.originalname });
-            if (paso.pisa) movidos.push({ id: idB2(proyecto.id, paso.pisa.relativo), nombre: paso.pisa.nombre });
+            subidos.push({ id: null, nombre: paso.nombre, link: null, original: paso.f.originalname });
+            if (paso.pisa) movidos.push({ id: idDeObjeto(proyecto.id, paso.pisa), nombre: paso.pisa.nombre });
         } catch (error) {
             fallidos.push({ nombre: paso.f.originalname, motivo: error.message });
             // No llegó el nuevo: el anterior sigue en su lugar y su copia en ANTERIORES sobra
@@ -531,7 +537,7 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     // 3. Los demás que reemplaza (con otro nombre que lo nuevo): copia a ANTERIORES y, ya copiado, se quita de la carpeta
     for (const o of reemplazados) {
         if (yaVisto.has(o.relativo)) continue;
-        const id = idB2(proyecto.id, o.relativo);
+        const id = idDeObjeto(proyecto.id, o);
         try {
             await copiaAAnteriores(o);
         } catch (error) {
@@ -546,10 +552,19 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
         }
     }
 
-    // 4. La ventana de la obra guarda 5 minutos lo que leyó de Drive: se olvida (por si la obra también tiene carpeta ahí)
+    // 4. El id de lo subido (lleva su versión: se lee de la carpeta ya escrita; si no se puede, va sin id)
+    try {
+        const { sueltos: ahora } = await listarObraB2(proyecto, { cfg, cliente: c });
+        for (const s of subidos) {
+            const o = ahora.find((x) => x.relativo === s.nombre);
+            if (o) s.id = idDeObjeto(proyecto.id, o);
+        }
+    } catch { /* la revisión lo verá igual */ }
+
+    // 5. La ventana de la obra guarda 5 minutos lo que leyó de Drive: se olvida (por si la obra también tiene carpeta ahí)
     try { olvidarCache(); } catch { /* solo es la caché */ }
 
-    // 5. La revisión de esa obra (ya lee B2) y el aviso al grupo, en este momento
+    // 6. La revisión de esa obra (ya lee B2) y el aviso al grupo, en este momento
     const sinc = await sincronizarAvisar(proyecto);
 
     const notas = [];

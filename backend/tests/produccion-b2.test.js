@@ -8,8 +8,8 @@
  *   - subir (nombre con el área, sin pisar), «reemplaza a…» (copia a ANTERIORES y luego quita), errores en palabras;
  *   - la revisión de cada 10 minutos (listas, avisos de lo nuevo, primera vez solo lo reciente, B2 caído no borra nada,
  *     carpeta de Drive que Operación le ligó se suma);
- *   - quien lo lee: la terminal (liga firmada de corta vida con `vence`), la ventana de la obra y Carla (por el servidor,
- *     solo archivos de la carpeta de ESA obra).
+ *   - quien lo lee: la terminal, la ventana de la obra y Carla, siempre por el servidor (solo archivos de la carpeta de
+ *     ESA obra; la terminal, solo con su código propio y solo los de su lista).
  * Correr:  cd backend && npm test
  */
 import { test, beforeEach, afterEach } from 'node:test';
@@ -119,6 +119,9 @@ const obra = (extra = {}) => {
     p.reload = async () => p;
     return p;
 };
+// El id de B2 lleva la versión (LastModified) del objeto: MOD es la que `poner` le da si no se dice otra
+const MOD = '2027-01-10T15:00:00.000Z';
+const idDe = (relativo, modificado = MOD, proyectoId = 41) => B.idB2(proyectoId, relativo, modificado);
 const leerTodo = async (stream) => { const t = []; for await (const c of stream) t.push(Buffer.from(c)); return Buffer.concat(t); };
 
 // ---------- bandera y variables ----------
@@ -187,6 +190,8 @@ test('la carpeta de la obra en B2 lleva su llave; sin llave, su id. Los ids de B
     assert.match(id, /^b2_41_[a-f0-9]{24}$/);
     assert.deepEqual(B.leerIdB2(id), { proyectoId: 41, huella: id.slice(6) });
     assert.equal(B.idB2(41, 'HERRERÍA - Plano.pdf'), id, 'el mismo lugar da el mismo id (así se sabe qué es nuevo)');
+    assert.notEqual(B.idB2(41, 'HERRERÍA - Plano.pdf', MOD), B.idB2(41, 'HERRERÍA - Plano.pdf', '2027-01-11T09:00:00.000Z'),
+        'otra versión del mismo nombre, otro id');
     assert.notEqual(B.idB2(41, 'ANTERIORES/HERRERÍA - Plano.pdf'), id);
     assert.equal(B.leerIdB2('1AbCdEfGhIjKlMnOp'), null, 'un id de Drive no es de B2');
     assert.equal(B.leerIdB2('b2_41_xyz'), null);
@@ -194,7 +199,7 @@ test('la carpeta de la obra en B2 lleva su llave; sin llave, su id. Los ids de B
 
 // ---------- el cliente ----------
 
-test('cliente: sube con su tipo, lista por páginas (con & en el nombre), copia, borra, lee y firma ligas', async () => {
+test('cliente: sube con su tipo, lista por páginas (con & en el nombre), copia, borra y lee', async () => {
     const b2 = crearB2DeMentira({ porPagina: 2 });
     const c = clienteDe(b2);
     await c.subir(`${CARPETA}MANUFACTURA - Lona & tubo.pdf`, PDF('a'), { meta: { origen: 'taller-subir-produccion', area: 'manufactura', quien: 'Diseñó Ñandú' } });
@@ -215,10 +220,7 @@ test('cliente: sube con su tipo, lista por páginas (con & en el nombre), copia,
     const leido = await c.leer(`${CARPETA}MANUFACTURA - Lona & tubo.pdf`);
     assert.equal((await leerTodo(leido.stream)).toString(), PDF('a').toString());
     assert.equal(leido.tipo, 'application/pdf');
-    const liga = c.ligaFirmada(`${CARPETA}HERRERÍA - Base.pdf`);
-    assert.match(liga, /^https:\/\/s3\.us-west-004\.backblazeb2\.com\/bucket-prueba\/taller\/produccion\/OPE_ped41\/HERRER%C3%8DA%20-%20Base\.pdf\?X-Amz-Algorithm=AWS4-HMAC-SHA256&/);
-    assert.match(liga, /X-Amz-Expires=900&/);
-    assert.ok(!liga.includes('secretoDePrueba'));
+    assert.equal(c.ligaFirmada, undefined, 'no hay ligas firmadas: todo se lee por el servidor');
 });
 
 test('cliente: un error de B2 llega en palabras (código HTTP y de S3), nunca con la firma', async () => {
@@ -262,7 +264,8 @@ test('subir a B2: el nombre lleva el área, no pisa uno igual, y luego revisa la
     const r = await S.subirAB2({ proyecto: obra(), area: 'herreria', archivos: [archivo('Base.pdf'), archivo('Herrería - Ajuste.pdf')], quien: 'DISEÑO' },
         { env: ENV, cliente: clienteDe(b2), sincronizarAvisar: sinc, olvidarCache: () => { cache++; } });
     assert.deepEqual(r.subidos.map((s) => s.nombre), ['HERRERÍA - Base (2).pdf', 'HERRERÍA - Ajuste.pdf']);
-    assert.deepEqual(r.subidos.map((s) => s.id), [B.idB2(41, 'HERRERÍA - Base (2).pdf'), B.idB2(41, 'HERRERÍA - Ajuste.pdf')]);
+    assert.deepEqual(r.subidos.map((s) => s.id), ['HERRERÍA - Base (2).pdf', 'HERRERÍA - Ajuste.pdf']
+        .map((n) => idDe(n, b2.objetos.get(`${CARPETA}${n}`).modificado)), 'el id de lo subido lleva su versión');
     assert.equal(r.almacen, 'b2');
     assert.equal(r.carpetaId, null);
     assert.deepEqual([r.fallidos, r.movidos, r.sinMover, r.notas], [[], [], [], []]);
@@ -279,7 +282,7 @@ test('«reemplaza a…» en B2 con el mismo nombre: primero copia el anterior a 
     const b2 = crearB2DeMentira();
     b2.poner(`${CARPETA}HERRERÍA - Base.pdf`, PDF('vieja'));
     b2.poner(`${CARPETA}ANTERIORES/HERRERÍA - Base.pdf`, PDF('más vieja'));
-    const id = B.idB2(41, 'HERRERÍA - Base.pdf');
+    const id = idDe('HERRERÍA - Base.pdf');
     const r = await S.subirAB2({ proyecto: obra(), area: 'herreria', archivos: [archivo('Base.pdf', 'nueva')], reemplaza: [id, id] },
         { env: ENV, cliente: clienteDe(b2), sincronizarAvisar: espiaSinc(), olvidarCache: () => {} });
     assert.deepEqual(r.subidos.map((s) => s.nombre), ['HERRERÍA - Base.pdf'], 'el nombre del que se va queda libre');
@@ -294,7 +297,7 @@ test('«reemplaza a…» en B2 con el mismo nombre: primero copia el anterior a 
 test('«reemplaza a…» en B2 con otro nombre: primero lo nuevo, luego la copia a ANTERIORES y al final se quita', async () => {
     const b2 = crearB2DeMentira();
     b2.poner(`${CARPETA}MANUFACTURA - Lona v1.pdf`, PDF('v1'));
-    const id = B.idB2(41, 'MANUFACTURA - Lona v1.pdf');
+    const id = idDe('MANUFACTURA - Lona v1.pdf');
     const r = await S.subirAB2({ proyecto: obra(), area: 'manufactura', archivos: [archivo('Lona v2.pdf', 'v2')], reemplaza: [id] },
         { env: ENV, cliente: clienteDe(b2), sincronizarAvisar: espiaSinc(), olvidarCache: () => {} });
     assert.deepEqual(r.subidos.map((s) => s.nombre), ['MANUFACTURA - Lona v2.pdf']);
@@ -307,7 +310,7 @@ test('«reemplaza a…» en B2 con otro nombre: primero lo nuevo, luego la copia
 test('«reemplaza a…» en B2: si el nuevo no llega, el anterior se queda intacto y su copia sobrante se quita; si la copia falla, el nuevo va con otro nombre', async () => {
     const b2 = crearB2DeMentira();
     b2.poner(`${CARPETA}HERRERÍA - Base.pdf`, PDF('vieja'));
-    const id = B.idB2(41, 'HERRERÍA - Base.pdf');
+    const id = idDe('HERRERÍA - Base.pdf');
     b2.fallar((m, clave) => (m === 'PUT' && clave === `${CARPETA}HERRERÍA - Base.pdf` ? 500 : null));
     await assert.rejects(S.subirAB2({ proyecto: obra(), area: 'herreria', archivos: [archivo('Base.pdf', 'nueva')], reemplaza: [id] },
         { env: ENV, cliente: clienteDe(b2), sincronizarAvisar: espiaSinc(), olvidarCache: () => {} }), (e) => e.status === 502);
@@ -330,7 +333,8 @@ test('«reemplaza a…» en B2: de otra área, de ANTERIORES o que ya no está =
     const b2 = crearB2DeMentira();
     b2.poner(`${CARPETA}MANUFACTURA - Lona.pdf`);
     b2.poner(`${CARPETA}ANTERIORES/HERRERÍA - Viejo.pdf`);
-    const casos = [B.idB2(41, 'MANUFACTURA - Lona.pdf'), B.idB2(41, 'ANTERIORES/HERRERÍA - Viejo.pdf'), B.idB2(41, 'No está.pdf'), B.idB2(99, 'MANUFACTURA - Lona.pdf')];
+    const casos = [idDe('MANUFACTURA - Lona.pdf'), idDe('ANTERIORES/HERRERÍA - Viejo.pdf'), idDe('No está.pdf'), idDe('MANUFACTURA - Lona.pdf', MOD, 99),
+        B.idB2(41, 'MANUFACTURA - Lona.pdf', '2026-12-01T00:00:00.000Z')];
     for (const id of casos) {
         await assert.rejects(S.subirAB2({ proyecto: obra(), area: 'herreria', archivos: [archivo('X.pdf')], reemplaza: [id] },
             { env: ENV, cliente: clienteDe(b2), sincronizarAvisar: espiaSinc(), olvidarCache: () => {} }),
@@ -353,7 +357,7 @@ test('subir a B2: sin variables 503, B2 caído 502 (nada se escribe), a medias d
     medias.poner(`${CARPETA}MANUFACTURA - Vieja.pdf`);
     medias.fallar((m, clave) => (m === 'PUT' && clave.endsWith('Mala.pdf') ? 500 : m === 'DELETE' ? 500 : null));
     const r = await S.subirAB2({
-        proyecto: obra(), area: 'manufactura', archivos: [archivo('Buena.pdf'), archivo('Mala.pdf')], reemplaza: [B.idB2(41, 'MANUFACTURA - Vieja.pdf')]
+        proyecto: obra(), area: 'manufactura', archivos: [archivo('Buena.pdf'), archivo('Mala.pdf')], reemplaza: [idDe('MANUFACTURA - Vieja.pdf')]
     }, { env: ENV, cliente: clienteDe(medias), sincronizarAvisar: espiaSinc(), olvidarCache: () => {} });
     assert.deepEqual(r.subidos.map((s) => s.nombre), ['MANUFACTURA - Buena.pdf']);
     assert.deepEqual(r.fallidos, [{ nombre: 'Mala.pdf', motivo: 'B2 respondió 500 (PruebaFalla)' }]);
@@ -412,14 +416,14 @@ test('revisión de una obra de 2027: guarda sus listas con la regla de siempre y
     b2.poner(`${CARPETA}CALIDAD - OBRA - 2027-01-09.pdf`);
     b2.poner(`${CARPETA}notas.txt`);
     b2.poner(`${CARPETA}ANTERIORES/HERRERÍA - Viejo.pdf`);
-    const p = obra({ archivos_manufactura: [{ id: B.idB2(41, 'MANUFACTURA - Lona.pdf'), nombre: 'MANUFACTURA - Lona.pdf' }] });
+    const p = obra({ archivos_manufactura: [{ id: idDe('MANUFACTURA - Lona.pdf'), nombre: 'MANUFACTURA - Lona.pdf', almacen: 'b2' }] });
     const r = await B.sincronizarObraB2(p, { env: ENV, cliente: clienteDe(b2) });
     assert.equal(r.success, true);
     assert.deepEqual(r.nuevos, { manufactura: [], herreria: ['HERRERÍA - Base.pdf'], tickets: [] });
     assert.equal(p.tiene_manufactura, true);
     assert.equal(p.tiene_herreria, true);
     assert.deepEqual(p.archivos_herreria, [{
-        id: B.idB2(41, 'HERRERÍA - Base.pdf'), nombre: 'HERRERÍA - Base.pdf', link: null, linkDescarga: null,
+        id: idDe('HERRERÍA - Base.pdf'), nombre: 'HERRERÍA - Base.pdf', link: null, linkDescarga: null,
         tamaño: PDF(`${CARPETA}HERRERÍA - Base.pdf`).length, creado: '2027-01-10T15:00:00.000Z', almacen: 'b2', clave: 'HERRERÍA - Base.pdf'
     }]);
     assert.deepEqual(p.archivos_manufactura.map((a) => a.nombre), ['MANUFACTURA - Lona.pdf'], 'el avance y el de calidad no son producción');
@@ -441,7 +445,7 @@ test('revisión de una obra de 2027 sin carpeta de Drive: la primera vez solo av
     assert.deepEqual(r2.nuevos.manufactura, [], 'sin carpeta de Drive no se queda «en primera vez» para siempre');
 });
 
-test('revisión: si B2 falla o faltan variables, NO se toca la obra (la terminal se queda con sus planos)', async () => {
+test('revisión: si B2 falla o faltan variables, NO se tocan sus listas (la terminal se queda con sus planos)', async () => {
     const b2 = crearB2DeMentira();
     b2.fallar(() => 503);
     const p = obra({ archivos_herreria: [{ id: 'b2_41_x', nombre: 'HERRERÍA - Base.pdf' }], tiene_herreria: true });
@@ -451,7 +455,7 @@ test('revisión: si B2 falla o faltan variables, NO se toca la obra (la terminal
     const sin = await B.sincronizarObraB2(p, { env: { TALLER_PRODUCCION_B2: '1' } });
     assert.equal(sin.success, false);
     assert.match(sin.message, /faltan TALLER_B2_KEY_ID/);
-    assert.deepEqual(p.cambios, []);
+    assert.ok(p.cambios.every((c) => Object.keys(c).join() === 'drive_sync_at'), 'solo pasa al final de la fila de la revisión');
     assert.equal(p.tiene_herreria, true);
 });
 
@@ -475,7 +479,7 @@ test('revisión: si Operación le ligó carpeta de Drive, lo de Drive se suma (p
     const w = obra({ drive_folder_id: 'carpetaDrive0001' });
     const caido = await B.sincronizarObraB2(w, { env: ENV, cliente: clienteDe(b2), revisarCarpeta: async () => { throw new Error('Drive caído'); } });
     assert.equal(caido.success, false);
-    assert.deepEqual(w.cambios, []);
+    assert.ok(w.cambios.every((c) => Object.keys(c).join() === 'drive_sync_at'), 'sus listas no se tocan');
 });
 
 test('sincronizarProyecto: APAGADA, una obra de 2027 sin carpeta es lo de hoy y B2 nunca se llama; ENCENDIDA va a B2; 2026 sigue en Drive', async () => {
@@ -519,25 +523,6 @@ test('sincronizarProyecto: APAGADA, una obra de 2027 sin carpeta es lo de hoy y 
 
 // ---------- quien lo lee ----------
 
-test('terminal: los PDF de B2 salen con liga firmada de 15 min y `vence`; los de Drive tal cual; sin B2 en la lista, LA MISMA lista', () => {
-    const p = obra();
-    const ahora = Date.UTC(2027, 0, 11, 16, 0, 0);
-    const deDrive = [{ id: 'driveId000001', nombre: 'Lona.pdf', link: 'https://drive.google.com/file/d/driveId000001/view' }];
-    assert.equal(B.conLigasB2(p, deDrive, { env: ENV, ahora }), deDrive);
-    const mezcla = [...deDrive, { id: B.idB2(41, 'HERRERÍA - Base.pdf'), nombre: 'HERRERÍA - Base.pdf', link: null, almacen: 'b2', clave: 'HERRERÍA - Base.pdf' }];
-    const r = B.conLigasB2(p, mezcla, { env: ENV, ahora });
-    assert.equal(r[0], deDrive[0]);
-    assert.match(r[1].link, /^https:\/\/s3\.us-west-004\.backblazeb2\.com\/bucket-prueba\/taller\/produccion\/OPE_ped41\/HERRER%C3%8DA%20-%20Base\.pdf\?/);
-    assert.match(r[1].link, /X-Amz-Date=20270111T160000Z&X-Amz-Expires=900&/);
-    assert.equal(r[1].linkDescarga, r[1].link);
-    assert.equal(r[1].vence, '2027-01-11T16:15:00.000Z');
-    assert.equal(mezcla[1].link, null, 'no cambia lo guardado');
-    // Apagada o sin variables: tal cual
-    assert.equal(B.conLigasB2(p, mezcla, { env: {}, ahora }), mezcla);
-    assert.equal(B.conLigasB2(p, mezcla, { env: { TALLER_PRODUCCION_B2: '1' }, ahora }), mezcla);
-    assert.equal(B.conLigasB2(p, null, { env: ENV }), null);
-});
-
 test('ventana de la obra: lo de B2 con la forma de Drive (ANTERIORES aparte, lo de dinero oculto) y lo de Drive primero', async () => {
     const b2 = crearB2DeMentira();
     b2.poner(`${CARPETA}MANUFACTURA - Lona.pdf`);
@@ -551,7 +536,7 @@ test('ventana de la obra: lo de B2 con la forma de Drive (ANTERIORES aparte, lo 
         ['HERRERÍA - Viejo.pdf', 'herreria', 'ANTERIORES', 'pdf']
     ]);
     assert.equal(sinDrive.ocultos, 1);
-    assert.equal(sinDrive.archivos[0].id, B.idB2(41, 'HERRERÍA - Base.pdf'));
+    assert.equal(sinDrive.archivos[0].id, idDe('HERRERÍA - Base.pdf'));
     assert.equal(sinDrive.archivos[0].almacen, 'b2');
     assert.equal(sinDrive.archivos[0].mimeType, 'application/pdf');
     const cache = { archivos: [{ id: 'driveId000001', nombre: 'Plano.pdf', categoria: 'manufactura' }], ocultos: 2 };
@@ -572,17 +557,18 @@ test('abrir un PDF de B2 por su id: solo de la carpeta de ESA obra de 2027, nunc
     b2.poner(`${CARPETA}PEDIDO - Cotización.pdf`, PDF('dinero'));
     const obras = { 41: obra(), 7: obra({ id: 7, spreadsheet_row_id: 'ENERO_7' }) };
     const piezas = { env: ENV, cliente: clienteDe(b2), buscarProyecto: async (id) => obras[id] || null, esExcluido: (n) => /PEDIDO/.test(n) };
-    const base = await B.abrirArchivoB2(B.idB2(41, 'HERRERÍA - Base.pdf'), piezas);
+    const base = await B.abrirArchivoB2(idDe('HERRERÍA - Base.pdf'), piezas);
     assert.equal(base.nombre, 'HERRERÍA - Base.pdf');
     assert.equal(base.mimeType, 'application/pdf');
     assert.equal((await leerTodo(base.stream)).toString(), PDF('base').toString());
-    assert.ok(await B.abrirArchivoB2(B.idB2(41, 'ANTERIORES/HERRERÍA - Viejo.pdf'), piezas));
-    assert.equal(await B.abrirArchivoB2(B.idB2(41, 'PEDIDO - Cotización.pdf'), piezas), null, 'de dinero: no');
-    assert.equal(await B.abrirArchivoB2(B.idB2(41, 'No existe.pdf'), piezas), null);
-    assert.equal(await B.abrirArchivoB2(B.idB2(7, 'HERRERÍA - Base.pdf'), piezas), null, 'obra de 2026: no');
-    assert.equal(await B.abrirArchivoB2(B.idB2(99, 'HERRERÍA - Base.pdf'), piezas), null, 'obra que no existe');
+    assert.ok(await B.abrirArchivoB2(idDe('ANTERIORES/HERRERÍA - Viejo.pdf'), piezas));
+    assert.equal(await B.abrirArchivoB2(idDe('PEDIDO - Cotización.pdf'), piezas), null, 'de dinero: no');
+    assert.equal(await B.abrirArchivoB2(idDe('No existe.pdf'), piezas), null);
+    assert.equal(await B.abrirArchivoB2(B.idB2(41, 'HERRERÍA - Base.pdf', '2026-12-01T00:00:00.000Z'), piezas), null, 'otra versión: no');
+    assert.equal(await B.abrirArchivoB2(idDe('HERRERÍA - Base.pdf', MOD, 7), piezas), null, 'obra de 2026: no');
+    assert.equal(await B.abrirArchivoB2(idDe('HERRERÍA - Base.pdf', MOD, 99), piezas), null, 'obra que no existe');
     assert.equal(await B.abrirArchivoB2('driveId000001', piezas), null);
-    assert.equal(await B.abrirArchivoB2(B.idB2(41, 'HERRERÍA - Base.pdf'), { ...piezas, env: {} }), null, 'apagada: no');
+    assert.equal(await B.abrirArchivoB2(idDe('HERRERÍA - Base.pdf'), { ...piezas, env: {} }), null, 'apagada: no');
 });
 
 // ---------- las rutas de siempre (controladores) ----------
@@ -599,12 +585,12 @@ const respuesta = () => {
     return r;
 };
 
-test('GET /:id/archivos: APAGADA es lo de hoy; ENCENDIDA, una obra de 2027 no se busca en Drive y sus PDF salen con liga firmada', async () => {
+test('GET /:id/archivos: APAGADA es lo de hoy; ENCENDIDA, una obra de 2027 no se busca en Drive y sus PDF salen SIN liga', async () => {
     const llamadas = [];
     G.default.sincronizarProyecto = async (p) => { llamadas.push(p.id); return { success: false, message: 'Carpeta no encontrada' }; };
     const p = obra({
         tiene_herreria: true,
-        archivos_herreria: [{ id: B.idB2(41, 'HERRERÍA - Base.pdf'), nombre: 'HERRERÍA - Base.pdf', link: null, almacen: 'b2', clave: 'HERRERÍA - Base.pdf' }]
+        archivos_herreria: [{ id: idDe('HERRERÍA - Base.pdf'), nombre: 'HERRERÍA - Base.pdf', link: null, almacen: 'b2', clave: 'HERRERÍA - Base.pdf' }]
     });
     ProduccionProyecto.findByPk = async () => p;
     // Apagada: como hoy (sin carpeta de Drive se busca, y sin encontrarla se dice así)
@@ -613,15 +599,17 @@ test('GET /:id/archivos: APAGADA es lo de hoy; ENCENDIDA, una obra de 2027 no se
     assert.deepEqual(llamadas, [41]);
     assert.deepEqual(r.cuerpo.data.archivos, { manufactura: [], herreria: [] });
     assert.equal(r.cuerpo.data.mensaje, 'No se encontró carpeta en Drive para este proyecto');
-    // Encendida: no se busca en Drive; la liga firmada sale con `vence`
+    assert.equal(r.cuerpo.data.almacen, undefined);
+    // Encendida: no se busca en Drive; la lista va sin ligas (la terminal pide cada plano con su código)
     ponerEnv(ENV);
     r = respuesta();
     await C.obtenerArchivosDrive({ params: { id: '41' } }, r.res);
     assert.deepEqual(llamadas, [41]);
     assert.equal(r.cuerpo.success, true);
+    assert.equal(r.cuerpo.data.almacen, 'b2');
     const [plano] = r.cuerpo.data.archivos.herreria;
-    assert.match(plano.link, /^https:\/\/s3\.us-west-004\.backblazeb2\.com\/bucket-prueba\/taller\/produccion\/OPE_ped41\//);
-    assert.ok(plano.vence);
+    assert.equal(plano.link, null);
+    assert.equal(plano.vence, undefined);
     // Una obra de 2026 con carpeta: la misma respuesta de siempre, con la bandera encendida
     const de2026 = obra({ id: 7, spreadsheet_row_id: 'ENERO_7', drive_folder_id: 'carpetaDrive0001', tiene_manufactura: true,
         archivos_manufactura: [{ id: 'driveId000001', nombre: 'Lona.pdf', link: 'https://drive.google.com/file/d/driveId000001/view' }] });
@@ -630,6 +618,7 @@ test('GET /:id/archivos: APAGADA es lo de hoy; ENCENDIDA, una obra de 2027 no se
     await C.obtenerArchivosDrive({ params: { id: '7' } }, r.res);
     assert.deepEqual(r.cuerpo.data.archivos, { manufactura: de2026.archivos_manufactura, herreria: [] });
     assert.equal(r.cuerpo.data.archivos.manufactura, de2026.archivos_manufactura, 'la misma lista, sin copiar');
+    assert.ok(!('almacen' in r.cuerpo.data), '2026: la respuesta de siempre');
 });
 
 test('GET /:id/carpeta: ENCENDIDA, una obra de 2027 enseña su carpeta de B2 (no «sin carpeta»); APAGADA, lo de hoy', async () => {
@@ -658,7 +647,7 @@ test('GET /carpeta/archivo/:id y la puerta de Carla: un id de B2 se sirve desde 
     b2.poner(`${CARPETA}HERRERÍA - Base.pdf`, PDF('base'));
     globalThis.fetch = b2.pedir;
     ProduccionProyecto.findByPk = async (id) => (Number(id) === 41 ? obra() : null);
-    const id = B.idB2(41, 'HERRERÍA - Base.pdf');
+    const id = idDe('HERRERÍA - Base.pdf');
     // Apagada: el id va a Drive (Drive de mentira que no lo conoce) → 404, sin llamar a B2
     G._ponerDriveParaPrueba({ files: { get: async () => { throw new Error('no existe en Drive'); } } });
     try {
@@ -685,4 +674,179 @@ test('GET /carpeta/archivo/:id y la puerta de Carla: un id de B2 se sirve desde 
     const lista = await D.leerDocumentos({ query: { proyecto: '41' } });
     assert.equal(lista.codigo, 200);
     assert.deepEqual(lista.cuerpo.archivos, [{ id, nombre: 'HERRERÍA - Base.pdf', categoria: 'herreria', mimeType: 'application/pdf', modificado: '2027-01-10T15:00:00.000Z' }]);
+});
+
+// ---------- correcciones de la revisión (10-dic) ----------
+
+
+test('revisión 10-dic · «reemplaza a…» con el MISMO nombre: el id cambia con la versión y sí sale el aviso al grupo (subida y revisión reales)', async () => {
+    const b2 = crearB2DeMentira();
+    ponerEnv(ENV);
+    globalThis.fetch = b2.pedir;
+    b2.poner(`${CARPETA}HERRERÍA - Base.pdf`, PDF('vieja'));
+    const p = obra();
+    await B.sincronizarObraB2(p, { env: ENV, cliente: clienteDe(b2) });
+    const [viejo] = p.archivos_herreria;
+    const avisos = [];
+    const sinc = (proyecto) => S.sincronizarYAvisar(proyecto, { avisarNuevos: async (d) => { avisos.push(d); return true; }, avisarTicket: async () => {} });
+    const r = await S.subirAB2({ proyecto: p, area: 'herreria', archivos: [archivo('Base.pdf', 'nueva')], reemplaza: [viejo.id] },
+        { env: ENV, cliente: clienteDe(b2), sincronizarAvisar: sinc, olvidarCache: () => {} });
+    assert.equal(r.avisado, true, 'el plano corregido se avisa al grupo de Producción');
+    assert.deepEqual(avisos.map((a) => a.herreria), [['HERRERÍA - Base.pdf']]);
+    assert.ok(!r.notas.some((n) => /Otra revisión lo vio primero/.test(n)), 'no dice que otra revisión avisó');
+    assert.equal(p.archivos_herreria.length, 1);
+    assert.notEqual(p.archivos_herreria[0].id, viejo.id, 'otra versión, otro id (la ventana no enseña el PDF viejo de su caché)');
+    assert.equal(r.subidos[0].id, p.archivos_herreria[0].id);
+    assert.deepEqual(r.movidos, [{ id: viejo.id, nombre: 'HERRERÍA - Base.pdf' }]);
+    // La revisión de cada 10 minutos ya no lo vuelve a avisar
+    const otra = await B.sincronizarObraB2(p, { env: ENV, cliente: clienteDe(b2) });
+    assert.deepEqual(otra.nuevos.herreria, []);
+});
+
+test('revisión 10-dic · apagar y volver a encender la bandera no repite los avisos de lo que ya estaba en B2', async () => {
+    const b2 = crearB2DeMentira();
+    b2.poner(`${CARPETA}MANUFACTURA - Viejo.pdf`, PDF('v'), '2026-01-01T00:00:00.000Z');
+    b2.poner(`${CARPETA}MANUFACTURA - Nuevo.pdf`, PDF('n'), new Date().toISOString());
+    // Apagada, la revisión de Drive dejó las listas vacías pero sí puso drive_sync_at (sinCarpeta)
+    const p = obra({ drive_sync_at: new Date('2027-01-05T10:00:00Z'), archivos_manufactura: [], archivos_herreria: [] });
+    const r = await B.sincronizarObraB2(p, { env: ENV, cliente: clienteDe(b2) });
+    assert.deepEqual(r.nuevos.manufactura, ['MANUFACTURA - Nuevo.pdf'], 'solo lo de las últimas 48 h');
+    // Con planos de Drive guardados (Operación le ligó carpeta) y nada de B2: lo de Drive se compara como siempre y lo de
+    // B2 cuenta como primera vez
+    const deDrive = { tieneHerreria: false, tieneManufactura: true, archivos: { manufactura: [
+        { id: 'driveId000001', nombre: 'Lona.pdf', creado: '2026-01-01T00:00:00.000Z' },
+        { id: 'driveId000002', nombre: 'Lona 2.pdf', creado: '2026-01-01T00:00:00.000Z' }
+    ], herreria: [], tickets: [], ignorados: [] } };
+    const q = obra({ drive_folder_id: 'carpetaDrive0001', archivos_manufactura: [{ id: 'driveId000001', nombre: 'Lona.pdf' }] });
+    const r2 = await B.sincronizarObraB2(q, {
+        env: ENV, cliente: clienteDe(b2), revisarCarpeta: async (id) => ({ id, name: 'OBRA' }), clasificarDrive: async () => deDrive
+    });
+    assert.deepEqual(r2.nuevos.manufactura, ['Lona 2.pdf', 'MANUFACTURA - Nuevo.pdf']);
+});
+
+test('revisión 10-dic · si B2 falla o faltan variables, la obra pasa al final de la fila (solo drive_sync_at) y sus listas no se tocan', async () => {
+    const b2 = crearB2DeMentira();
+    b2.fallar(() => 403);
+    const antes = new Date(Date.now() - 60 * 60 * 1000);
+    for (const [env, cliente] of [[ENV, clienteDe(b2)], [{ TALLER_PRODUCCION_B2: '1' }, null]]) {
+        const p = obra({ drive_sync_at: antes, archivos_herreria: [{ id: 'b2_41_x', nombre: 'HERRERÍA - Base.pdf', almacen: 'b2' }], tiene_herreria: true });
+        const r = await B.sincronizarObraB2(p, { env, cliente });
+        assert.equal(r.success, false);
+        assert.deepEqual(p.cambios.map((c) => Object.keys(c)), [['drive_sync_at']]);
+        assert.ok(p.drive_sync_at > antes, 'ya no se queda al frente de la revisión de cada 10 minutos');
+        assert.equal(p.archivos_herreria.length, 1);
+        assert.equal(p.tiene_herreria, true);
+    }
+});
+
+test('revisión 10-dic · /salud: con TALLER_PRODUCCION_B2 encendida dice si B2 está configurado y si la terminal tiene códigos propios; apagada no aparece', async () => {
+    const { cuerpoSalud } = await import('../src/utils/revisarConfig.js');
+    const codigos = process.env.TERMINAL_CODIGOS;
+    try {
+        delete process.env.TERMINAL_CODIGOS;
+        assert.ok(!(await cuerpoSalud({ detalle: true })).piezas.some((p) => p.id === 'produccion-2027'), 'apagada: /salud como hoy');
+        process.env.TALLER_PRODUCCION_B2 = '1';
+        let pieza = (await cuerpoSalud({ detalle: true })).piezas.find((p) => p.id === 'produccion-2027');
+        assert.equal(pieza.estado, 'aviso');
+        assert.match(pieza.mensaje, /TALLER_B2_KEY_ID/);
+        ponerEnv(ENV);
+        pieza = (await cuerpoSalud({ detalle: true })).piezas.find((p) => p.id === 'produccion-2027');
+        assert.equal(pieza.estado, 'aviso');
+        assert.match(pieza.mensaje, /TERMINAL_CODIGOS/);
+        process.env.TERMINAL_CODIGOS = 'herreria=HERRPRUEBA9,manufactura=MANUPRUEBA9';
+        pieza = (await cuerpoSalud({ detalle: true })).piezas.find((p) => p.id === 'produccion-2027');
+        assert.deepEqual([pieza.estado, pieza.mensaje], ['ok', 'Configurada']);
+        assert.ok(!JSON.stringify(pieza).includes('secreto'));
+    } finally {
+        if (codigos === undefined) delete process.env.TERMINAL_CODIGOS; else process.env.TERMINAL_CODIGOS = codigos;
+    }
+});
+
+test('revisión 10-dic · terminal: /terminal/:id/archivos ya no da ligas de B2; el plano sale por el servidor solo con el código PROPIO de su área', async () => {
+    const b2 = crearB2DeMentira();
+    b2.poner(`${CARPETA}HERRERÍA - Base.pdf`, PDF('base'));
+    b2.poner(`${CARPETA}MANUFACTURA - Lona.pdf`, PDF('lona'));
+    b2.poner(`${CARPETA}ANTERIORES/HERRERÍA - Viejo.pdf`, PDF('viejo'));
+    ponerEnv(ENV);
+    globalThis.fetch = b2.pedir;
+    const p = obra();
+    await B.sincronizarObraB2(p, { env: ENV, cliente: clienteDe(b2) });
+    ProduccionProyecto.findByPk = async (id) => (Number(id) === 41 ? p : null);
+    G.default.sincronizarProyecto = async () => { throw new Error('no debía buscar en Drive'); };
+
+    // La lista de la terminal: sin ligas (nada que abra el PDF sin el código) y con `almacen: 'b2'`
+    const r = respuesta();
+    await C.obtenerArchivosDrive({ params: { id: '41' }, terminal: { tipo: 'de_fabrica', valido: true, area: 'herreria' } }, r.res);
+    assert.equal(r.cuerpo.data.almacen, 'b2');
+    assert.equal(r.cuerpo.data.archivos.herreria[0].link, null);
+    assert.ok(!JSON.stringify(r.cuerpo).includes('X-Amz'), 'ninguna liga firmada');
+
+    const pedirPlano = async (terminal, archivo, id = '41') => {
+        const trozos = [];
+        const cabeceras = {};
+        const res = new (await import('node:stream')).Writable({ write(c, e, cb) { trozos.push(Buffer.from(c)); cb(); } });
+        const termino = new Promise((ok) => res.on('finish', ok));
+        let status = 200;
+        let cuerpo = null;
+        res.setHeader = (k, v) => { cabeceras[k] = v; };
+        res.status = (n) => { status = n; return res; };
+        res.json = (c) => { cuerpo = c; res.end(); return res; };
+        await C.verPlanoTerminal({ params: { id }, query: { archivo }, terminal }, res);
+        await termino;
+        return { status, cuerpo, cabeceras, bytes: Buffer.concat(trozos).toString() };
+    };
+    const base = p.archivos_herreria[0].id;
+    for (const terminal of [undefined, { tipo: 'sin_codigo', valido: false }, { tipo: 'de_fabrica', area: 'herreria', valido: true },
+        { tipo: 'incorrecto', valido: false }, { tipo: 'propio', area: 'diseno', valido: true }]) {
+        const x = await pedirPlano(terminal, base);
+        assert.equal(x.status, 403, JSON.stringify(terminal));
+        assert.equal(x.cuerpo.codigo, 'PLANO_SIN_CODIGO');
+        assert.notEqual(x.cuerpo.codigo, 'CODIGO_TERMINAL', 'no saca a la pantalla al código');
+    }
+    const ok = await pedirPlano({ tipo: 'propio', area: 'herreria', valido: true }, base);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.bytes, PDF('base').toString());
+    assert.equal(ok.cabeceras['Content-Type'], 'application/pdf');
+    // Solo lo que esa área ve en su lista: ni lo de la otra área, ni ANTERIORES, ni de otra obra
+    assert.equal((await pedirPlano({ tipo: 'propio', area: 'manufactura', valido: true }, base)).status, 404);
+    assert.equal((await pedirPlano({ tipo: 'propio', area: 'herreria', valido: true }, idDe('ANTERIORES/HERRERÍA - Viejo.pdf'))).status, 404);
+    assert.equal((await pedirPlano({ tipo: 'propio', area: 'herreria', valido: true }, base, '42')).status, 404);
+    assert.equal((await pedirPlano({ tipo: 'propio', area: 'herreria', valido: true }, 'driveId000001')).status, 404);
+    // Apagada: la ruta no existe
+    ponerEnv({});
+    assert.equal((await pedirPlano({ tipo: 'propio', area: 'herreria', valido: true }, base)).status, 404);
+
+    // La ruta va con las de la terminal: pasa por codigoDeTerminal y NO pide sesión
+    const rutas = (await import('../src/routes/produccion.routes.js')).default.stack;
+    const i = rutas.findIndex((l) => l.route?.path === '/terminal/:id/plano');
+    assert.ok(i >= 0, 'existe GET /terminal/:id/plano');
+    assert.ok(rutas[i].route.stack.some((l) => l.name === 'codigoDeTerminal'));
+    const sesion = rutas.findIndex((l) => !l.route && l.name === 'verificarToken');
+    assert.ok(sesion < 0 || i < sesion, 'antes de pedir sesión');
+});
+
+test('revisión 10-dic · obra de 2027 con carpeta de Drive ligada: lo de Drive se marca y no se ofrece para «reemplaza a…»; si B2 falla se ve lo de Drive', async () => {
+    const b2 = crearB2DeMentira();
+    b2.poner(`${CARPETA}HERRERÍA - Base.pdf`);
+    const deDrive = { archivos: [{ id: 'driveId000001', nombre: 'HERRERÍA - De Drive.pdf', categoria: 'herreria', tipo: 'pdf' }], ocultos: 0 };
+    const q = obra({ drive_folder_id: 'carpetaDrive0001' });
+    const v = await B.listarCarpetaB2(q, { env: ENV, cliente: clienteDe(b2), esExcluido: () => false, listarDrive: async () => deDrive });
+    assert.deepEqual(v.archivos.map((a) => [a.nombre, a.almacen]), [['HERRERÍA - De Drive.pdf', 'drive'], ['HERRERÍA - Base.pdf', 'b2']]);
+    assert.equal(deDrive.archivos[0].almacen, undefined, 'no se toca la caché de Drive');
+    // B2 caído (o sin variables) con carpeta de Drive: se ve lo de Drive, no un error
+    b2.fallar(() => 503);
+    const caido = await B.listarCarpetaB2(q, { env: ENV, cliente: clienteDe(b2), esExcluido: () => false, listarDrive: async () => deDrive });
+    assert.deepEqual(caido.archivos.map((a) => a.nombre), ['HERRERÍA - De Drive.pdf']);
+    assert.match(caido.aviso, /B2/);
+    const sinVariables = await B.listarCarpetaB2(q, { env: { TALLER_PRODUCCION_B2: '1' }, esExcluido: () => false, listarDrive: async () => deDrive });
+    assert.deepEqual(sinVariables.archivos.map((a) => a.nombre), ['HERRERÍA - De Drive.pdf']);
+    // Sin carpeta de Drive no hay qué enseñar: el error de siempre
+    await assert.rejects(B.listarCarpetaB2(obra(), { env: ENV, cliente: clienteDe(b2) }));
+    // «Reemplaza a…» con uno de Drive: 400 que dice por qué (no «abre la carpeta otra vez»), sin escribir nada
+    const limpio = crearB2DeMentira();
+    limpio.poner(`${CARPETA}HERRERÍA - Base.pdf`);
+    await assert.rejects(S.subirAB2({ proyecto: q, area: 'herreria', archivos: [archivo('X.pdf')], reemplaza: ['driveId000001'] },
+        { env: ENV, cliente: clienteDe(limpio), sincronizarAvisar: espiaSinc(), olvidarCache: () => {} }),
+    (e) => e.status === 400 && e.codigo === 'REEMPLAZA_DRIVE' && /Drive/.test(e.message) && !/otra vez/.test(e.message));
+    assert.equal(limpio.llamadas.filter((l) => l.metodo !== 'GET').length, 0);
 });

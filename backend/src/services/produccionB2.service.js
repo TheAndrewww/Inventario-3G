@@ -21,11 +21,14 @@
  * y avisa lo nuevo al grupo de PRODUCCIÓN. Si Operación le había ligado una carpeta de Drive a la obra, se lee también:
  * nada de lo que ya se veía desaparece.
  *
- * Quien lee un PDF de B2:
- *   - la terminal (planos de cada obra): GET /api/produccion/[terminal/]:id/archivos da una liga firmada de corta vida
- *     (MINUTOS_LIGA) con `vence`; la pantalla la renueva antes de que venza;
+ * Quien lee un PDF de B2 (siempre por el servidor; nunca una liga que abra el PDF sin permiso):
+ *   - la terminal (planos de cada obra): GET /api/produccion/terminal/:id/archivos da la lista SIN ligas; cada plano se
+ *     pide a GET /api/produccion/terminal/:id/plano?archivo=<id> con el código PROPIO de manufactura o herrería
+ *     (TERMINAL_CODIGOS; los de fábrica están en el repo público y no cuentan), y solo los de la lista de su área;
  *   - la ventana de la obra (tablero) y Carla (puerta /produccion/documentos): por el servidor, como los de Drive, con un
  *     id «b2_<obra>_<huella>» que solo abre archivos de la carpeta de ESA obra (nunca una clave cualquiera).
+ * La huella sale del lugar del PDF en la carpeta y de su versión (LastModified): un PDF que se vuelve a subir con el
+ * mismo nombre es otro id, así la revisión lo cuenta como nuevo y avisa (en Drive el archivo nuevo también es otro id).
  *
  * Bandera TALLER_PRODUCCION_B2, APAGADA: apagada nada de esto corre ni se carga desde la revisión de Drive, y todo queda
  * como hoy. Variables (solo nombres en .env.example): TALLER_B2_KEY_ID, TALLER_B2_KEY, TALLER_B2_BUCKET,
@@ -34,7 +37,7 @@
  */
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
-import { firmarCabeceras, urlFirmada, rutaDeObjeto, hashDe, HASH_VACIO, codificar, consultaCanonica } from '../utils/firmaS3.js';
+import { firmarCabeceras, rutaDeObjeto, hashDe, HASH_VACIO, codificar, consultaCanonica } from '../utils/firmaS3.js';
 import { leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
 import { authenticate, clasificarArchivosPDF, clasificarNombrePDF, guardarClasificacion } from './googleDrive.service.js';
 import { esExcluido as esExcluidoProduccion, categorizar, listarArchivosProduccion } from './driveProduccion.service.js';
@@ -56,8 +59,6 @@ export const VARIABLES_B2 = {
 export const PREFIJO_POR_OMISION = 'taller/produccion';
 /** Desde cuándo una obra creada a mano (sin llave) es de 2027. */
 export const DESDE_B2 = '2027-01-01';
-/** Cuánto vale la liga firmada que se le da a la terminal. */
-export const MINUTOS_LIGA = 15;
 export const CARPETA_ANTERIORES = 'ANTERIORES';
 
 const avisados = new Set();
@@ -117,6 +118,25 @@ export const estadoConfigB2 = (env = process.env) => {
     return { completa: c.completa, faltan: c.faltan };
 };
 
+/**
+ * La pieza de /salud (solo con la bandera encendida; apagada: null y /salud queda como hoy). «aviso» si faltan variables
+ * de B2 (las obras de 2027 no se revisan ni se suben) o si la terminal no tiene códigos propios (TERMINAL_CODIGOS: sin
+ * ellos la terminal no abre los planos de 2027). Solo nombres, nunca valores.
+ */
+export const piezaProduccionB2 = (env = process.env, { terminalConCodigosPropios = false } = {}) => {
+    if (!produccionB2Encendida(env)) return null;
+    const { completa, faltan } = estadoConfigB2(env);
+    const avisos = [];
+    if (!completa) avisos.push(`Falta ${faltan.join(', ')}: las obras de 2027 no se revisan ni se suben`);
+    if (!terminalConCodigosPropios) avisos.push('Falta TERMINAL_CODIGOS: la terminal no abre los planos de 2027 (los códigos de fábrica no cuentan)');
+    return {
+        id: 'produccion-2027',
+        nombre: 'Producción de 2027 (B2)',
+        estado: avisos.length ? 'aviso' : 'ok',
+        mensaje: avisos.length ? avisos.join(' · ') : 'Configurada'
+    };
+};
+
 const fechaTexto = (v) => {
     if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
     const t = String(v ?? '').trim();
@@ -149,9 +169,15 @@ export const carpetaB2 = (proyecto, cfg) => {
     return `${cfg.prefijo}/${segmento}/`;
 };
 
-/** El id de un archivo de B2 en las pantallas: «b2_<id de la obra>_<huella de su lugar en la carpeta>». */
-export const idB2 = (proyectoId, relativo) =>
-    `b2_${Number.parseInt(proyectoId, 10) || 0}_${crypto.createHash('sha256').update(String(relativo)).digest('hex').slice(0, 24)}`;
+/**
+ * El id de un archivo de B2 en las pantallas: «b2_<id de la obra>_<huella de su lugar en la carpeta y de su versión>».
+ * `version` es su LastModified: si se vuelve a subir con el mismo nombre («reemplaza a…»), es otro id (como en Drive).
+ */
+export const idB2 = (proyectoId, relativo, version = null) =>
+    `b2_${Number.parseInt(proyectoId, 10) || 0}_${crypto.createHash('sha256').update(`${relativo}|${version ?? ''}`).digest('hex').slice(0, 24)}`;
+
+/** El id de un objeto listado de la carpeta de la obra (con su versión). */
+export const idDeObjeto = (proyectoId, o) => idB2(proyectoId, o.relativo, o.modificado);
 
 /** { proyectoId, huella } de un id «b2_…», o null si no es de B2. */
 export const leerIdB2 = (id) => {
@@ -249,11 +275,6 @@ export const crearClienteB2 = (cfg, { pedir = globalThis.fetch, ahora = () => Da
                 tamaño: Number.isFinite(largo) ? largo : null
             };
         },
-        /** Liga para ver el objeto sin sesión, que vale `segundos`. */
-        ligaFirmada: (clave, segundos = MINUTOS_LIGA * 60) => urlFirmada({
-            protocolo: cfg.protocolo, host: cfg.host, ruta: rutaDeObjeto(cfg.bucket, clave),
-            keyId: cfg.keyId, key: cfg.key, region: cfg.region, segundos, ahora: ahora()
-        })
     };
 };
 
@@ -281,7 +302,7 @@ const esPDFPorNombre = (nombre) => /\.pdf$/i.test(String(nombre ?? ''));
 
 /** Un PDF de B2 en las listas de la obra (archivos_manufactura / archivos_herreria). `clave` es su lugar en la carpeta. */
 export const entradaB2 = (proyecto, o) => ({
-    id: idB2(proyecto.id, o.relativo),
+    id: idDeObjeto(proyecto.id, o),
     nombre: o.nombre,
     link: null,
     linkDescarga: null,
@@ -298,7 +319,7 @@ export const clasificarObjetosB2 = (proyecto, sueltos = []) => {
         if (!esPDFPorNombre(o.nombre)) { archivos.ignorados.push(o.nombre); continue; }
         const clase = clasificarNombrePDF(o.nombre);
         if (clase === 'herreria') archivos.herreria.push(entradaB2(proyecto, o));
-        else if (clase === 'ticket') archivos.tickets.push({ id: idB2(proyecto.id, o.relativo), nombre: o.nombre, creado: o.modificado });
+        else if (clase === 'ticket') archivos.tickets.push({ id: idDeObjeto(proyecto.id, o), nombre: o.nombre, creado: o.modificado });
         else if (clase === 'ignorado') archivos.ignorados.push(o.nombre);
         else archivos.manufactura.push(entradaB2(proyecto, o));
     }
@@ -323,17 +344,25 @@ export const carpetaDriveViva = async (carpetaId) => {
 /**
  * La revisión de una obra de 2027 con B2 (la llama googleDrive.service › sincronizarProyecto). Lee su carpeta de B2 (y la
  * de Drive, si Operación le ligó una), y guarda sus listas con la regla de siempre (guardarClasificacion). Si B2 o Drive
- * fallan, o faltan variables, NO toca nada (la obra se queda con lo que ya tenía en las TV y la terminal).
- * La primera vez es cuando la obra nunca se ha revisado (drive_sync_at vacío): ahí solo se avisa lo de las últimas 48 h.
+ * fallan, o faltan variables, sus listas NO se tocan (la obra se queda con lo que ya tenía en las TV y la terminal); solo
+ * pasa al final de la fila de la revisión (drive_sync_at), para que una B2 mal configurada no deje sin revisar a las demás.
+ * Primera vez (solo se avisa lo de las últimas 48 h, para no repetir avisos de lo que ya estaba):
+ *   - toda la obra, si nunca se ha revisado o sus listas están vacías (p. ej. la bandera se apagó un tiempo y la revisión
+ *     de Drive las vació);
+ *   - solo lo de B2, si sus listas tienen lo de Drive pero nada de B2.
  */
 export const sincronizarObraB2 = async (proyecto, {
     env = process.env, cliente = null, clasificarDrive = clasificarArchivosPDF, revisarCarpeta = carpetaDriveViva,
     guardar = guardarClasificacion
 } = {}) => {
+    const alFinalDeLaFila = async (respuesta) => {
+        try { await proyecto.update({ drive_sync_at: new Date() }); } catch { /* la siguiente vuelta lo intenta otra vez */ }
+        return respuesta;
+    };
     const cfg = configB2(env);
     if (!cfg.completa) {
         avisarUnaVez('sin-config', `⚠️ [Producción 2027 en B2] faltan variables (${cfg.faltan.join(', ')}): las obras de 2027 no se revisan hasta que estén.`);
-        return { success: false, message: `B2 sin configurar (faltan ${cfg.faltan.join(', ')})`, proyecto: proyecto.nombre };
+        return alFinalDeLaFila({ success: false, message: `B2 sin configurar (faltan ${cfg.faltan.join(', ')})`, proyecto: proyecto.nombre });
     }
     let clasificacion;
     try {
@@ -341,7 +370,7 @@ export const sincronizarObraB2 = async (proyecto, {
         clasificacion = clasificarObjetosB2(proyecto, sueltos);
     } catch (error) {
         console.warn(`⚠️ "${proyecto.nombre}": no se pudo leer su carpeta de B2 (${error.message}); se deja como estaba`);
-        return { success: false, message: `No se pudo leer B2 (${error.message})`, proyecto: proyecto.nombre };
+        return alFinalDeLaFila({ success: false, message: `No se pudo leer B2 (${error.message})`, proyecto: proyecto.nombre });
     }
     let nombre = 'B2';
     if (proyecto.drive_folder_id) {
@@ -353,31 +382,15 @@ export const sincronizarObraB2 = async (proyecto, {
             }
         } catch (error) {
             console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta de Drive (${error.message}); se deja como estaba`);
-            return { success: false, message: `No se pudo revisar su carpeta de Drive (${error.message})`, proyecto: proyecto.nombre };
+            return alFinalDeLaFila({ success: false, message: `No se pudo revisar su carpeta de Drive (${error.message})`, proyecto: proyecto.nombre });
         }
     }
+    const guardadas = [...(proyecto.archivos_manufactura || []), ...(proyecto.archivos_herreria || [])];
+    const sinB2Guardado = !guardadas.some((a) => a?.almacen === 'b2');
     return guardar(proyecto, clasificacion, {
         carpeta: { id: proyecto.drive_folder_id || null, name: nombre, mes: null },
-        primeraVez: !proyecto.drive_sync_at
-    });
-};
-
-/**
- * Las listas de la terminal con la liga firmada de cada PDF de B2 (y `vence`, para que la pantalla la renueve). Las de
- * Drive se regresan tal cual. Sin PDF de B2 en la lista, regresa LA MISMA lista (nada cambia para 2026).
- */
-export const conLigasB2 = (proyecto, lista, { env = process.env, ahora = Date.now(), cliente = null } = {}) => {
-    const arr = Array.isArray(lista) ? lista : [];
-    if (!arr.some((a) => a?.almacen === 'b2')) return lista;
-    const cfg = configB2(env);
-    if (!produccionB2Encendida(env) || !cfg.completa) return lista;
-    const c = cliente || crearClienteB2(cfg, { ahora: () => ahora });
-    const carpeta = carpetaB2(proyecto, cfg);
-    const vence = new Date(ahora + MINUTOS_LIGA * 60 * 1000).toISOString();
-    return arr.map((a) => {
-        if (a?.almacen !== 'b2' || !a.clave) return a;
-        const liga = c.ligaFirmada(`${carpeta}${a.clave}`, MINUTOS_LIGA * 60);
-        return { ...a, link: liga, linkDescarga: liga, vence };
+        primeraVez: !proyecto.drive_sync_at || guardadas.length === 0,
+        primeraVezDe: sinB2Guardado ? (a) => a?.almacen === 'b2' : null
     });
 };
 
@@ -391,7 +404,7 @@ const TIPO_POR_EXTENSION = [
 const archivoDeVentana = (proyecto, o, subcarpeta) => {
     const [, tipo = 'otro', mimeType = 'application/octet-stream'] = TIPO_POR_EXTENSION.find(([re]) => re.test(o.nombre)) || [];
     return {
-        id: idB2(proyecto.id, o.relativo),
+        id: idDeObjeto(proyecto.id, o),
         nombre: o.nombre,
         tipo,
         mimeType,
@@ -409,21 +422,31 @@ const archivoDeVentana = (proyecto, o, subcarpeta) => {
 
 /**
  * La ventana de la obra (GET /api/produccion/:id/carpeta) y Carla (puerta /produccion/documentos) de una obra de 2027 con
- * B2: { archivos, ocultos } con la MISMA forma que la de Drive. Si Operación le ligó carpeta de Drive, lo de Drive va
- * primero (con su orden de siempre) y después lo de B2. Lo de dinero y de cierre se oculta igual que en Drive. Lanza
- * ErrorB2 si faltan variables o si B2 falla.
+ * B2: { archivos, ocultos[, aviso] } con la MISMA forma que la de Drive. Si Operación le ligó carpeta de Drive, lo de Drive
+ * va primero (con su orden de siempre y `almacen: 'drive'`, para que «reemplaza a…» no lo ofrezca) y después lo de B2. Lo
+ * de dinero y de cierre se oculta igual que en Drive. Si faltan variables o B2 falla: con carpeta de Drive se enseña lo de
+ * Drive (con `aviso`), nada de lo que ya se veía desaparece; sin ella, lanza ErrorB2.
  */
 export const listarCarpetaB2 = async (proyecto, {
     env = process.env, cliente = null, listarDrive = listarArchivosProduccion, esExcluido = esExcluidoProduccion
 } = {}) => {
     const cfg = configB2(env);
-    if (!cfg.completa) throw new ErrorB2('El lugar de los PDF de 2027 (B2) no está configurado.', { codigo: 'SIN_CONFIG' });
-    const { sueltos, anteriores } = await listarObraB2(proyecto, { cfg, cliente: cliente || crearClienteB2(cfg) });
+    let deB2 = null;
+    let fallaB2 = null;
+    try {
+        if (!cfg.completa) throw new ErrorB2('El lugar de los PDF de 2027 (B2) no está configurado.', { codigo: 'SIN_CONFIG' });
+        deB2 = await listarObraB2(proyecto, { cfg, cliente: cliente || crearClienteB2(cfg) });
+    } catch (error) {
+        if (!proyecto.drive_folder_id) throw error;
+        fallaB2 = error;
+        console.warn(`⚠️ "${proyecto.nombre}": no se pudo leer su carpeta de B2 (${error.message}); se enseña solo lo de Drive`);
+    }
+    const { sueltos = [], anteriores = [] } = deB2 || {};
     let archivos = [];
     let ocultos = 0;
     if (proyecto.drive_folder_id) {
         const deDrive = await listarDrive(proyecto.drive_folder_id);
-        archivos = [...(deDrive?.archivos || [])];
+        archivos = (deDrive?.archivos || []).map((a) => ({ ...a, almacen: 'drive' }));
         ocultos = Number(deDrive?.ocultos) || 0;
     }
     const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
@@ -433,7 +456,9 @@ export const listarCarpetaB2 = async (proyecto, {
             archivos.push(archivoDeVentana(proyecto, o, subcarpeta));
         }
     }
-    return { archivos, ocultos };
+    return fallaB2
+        ? { archivos, ocultos, aviso: 'No se pudo leer lo guardado de 2027 (B2): por ahora solo se ve lo de la carpeta de Drive.' }
+        : { archivos, ocultos };
 };
 
 const buscarObra = async (id) => {
@@ -442,7 +467,7 @@ const buscarObra = async (id) => {
 };
 
 /**
- * Abre un PDF de B2 por su id «b2_<obra>_<huella>» para servirlo desde el servidor (ventana de la obra y Carla).
+ * Abre un PDF de B2 por su id «b2_<obra>_<huella>» para servirlo desde el servidor (ventana de la obra, Carla y terminal).
  * Solo con la bandera encendida, solo de la carpeta de ESA obra (sueltos o ANTERIORES) y nunca uno de dinero o de cierre.
  * → { nombre, mimeType, stream } o null (no es de B2, no existe o no se puede enseñar).
  */
@@ -458,7 +483,7 @@ export const abrirArchivoB2 = async (archivoId, {
     if (!proyecto || Number(proyecto.id) !== id.proyectoId || !esObraDe2027(proyecto)) return null;
     const c = cliente || crearClienteB2(cfg);
     const { sueltos, anteriores } = await listarObraB2(proyecto, { cfg, cliente: c });
-    const objeto = [...sueltos, ...anteriores].find((o) => idB2(proyecto.id, o.relativo) === archivoId);
+    const objeto = [...sueltos, ...anteriores].find((o) => idDeObjeto(proyecto.id, o) === archivoId);
     if (!objeto || esExcluido(objeto.nombre)) return null;
     const leido = await c.leer(objeto.clave);
     return {
@@ -474,7 +499,6 @@ export default {
     esObraDe2027,
     vaAB2,
     sincronizarObraB2,
-    conLigasB2,
     listarCarpetaB2,
     abrirArchivoB2
 };

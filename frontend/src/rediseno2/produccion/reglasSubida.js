@@ -100,12 +100,14 @@ export function cuentaComo(nombre = '') {
 /**
  * Los PDF de la carpeta que el nuevo puede reemplazar: los sueltos de la carpeta (no los de una subcarpeta) que el taller
  * cuenta como producción del área elegida. archivos: lo que da GET /api/produccion/:id/carpeta (con su categoria).
+ * N.º 38: en una obra de 2027 guardada en B2, lo de la carpeta de Drive que Operación le ligó llega con `almacen: 'drive'`
+ * y no se ofrece (desde aquí no se mueve; el servidor lo rechazaría). Las de 2026 no traen `almacen`: como hoy.
  * → [{ valor, texto }]
  */
 export function opcionesReemplazo(archivos = [], area) {
   if (!area) return [];
   return (Array.isArray(archivos) ? archivos : [])
-    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && a.categoria === area && cuentaComo(a.nombre) === area)
+    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && a.almacen !== 'drive' && a.categoria === area && cuentaComo(a.nombre) === area)
     .map((a) => ({ valor: a.id, texto: a.nombre }));
 }
 

@@ -62,10 +62,11 @@ export async function leerDocumentos(req) {
     if (!p) return { codigo: 404, cuerpo: { error: 'No hay una obra con ese id o nombre.' } };
     const base = { proyectoId: p.id, proyecto: p.nombre, etapa: p.etapa_actual };
     if (vaAB2(p)) {
-        const { archivos } = await listarCarpetaB2(p);
+        // Si B2 falla y la obra tiene carpeta de Drive, llega lo de Drive con `aviso` (nada de lo que se veía desaparece)
+        const { archivos, aviso } = await listarCarpetaB2(p);
         return {
             codigo: 200,
-            cuerpo: { ...base, archivos: archivos.filter((a) => a.categoria !== 'ticket').map(archivoParaOperacion) }
+            cuerpo: { ...base, archivos: archivos.filter((a) => a.categoria !== 'ticket').map(archivoParaOperacion), ...(aviso ? { aviso } : {}) }
         };
     }
     if (!p.drive_folder_id) return { codigo: 200, cuerpo: { ...base, archivos: [], aviso: 'La obra no tiene carpeta de producción ligada.' } };

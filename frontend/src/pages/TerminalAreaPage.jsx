@@ -13,7 +13,6 @@ import toast from 'react-hot-toast';
 import VistaTerminalCodigo from '../rediseno2/piso/VistaTerminalCodigo';
 import VistaTerminalArea from '../rediseno2/piso/VistaTerminalArea';
 import { AvisosPiso } from '../rediseno2/piso/AvisosPiso';
-import { msParaRenovarPlanos } from '../rediseno2/piso/obrasPiso';
 
 // Configuración de áreas
 const AREAS_CONFIG = {
@@ -131,16 +130,13 @@ const LoginArea = ({ onLogin, areaEsperada = null, aviso = null, onCambiarArea }
 const ProyectoCardTerminal = ({ proyecto, onCompletar, areaConfig, loading: globalLoading, area, codigo, alArchivos }) => {
     const [archivosLoading, setArchivosLoading] = useState(false);
     const [archivos, setArchivos] = useState(null);
-    // N.º 38 · solo cambia si la obra trae planos de B2 (liga firmada que vence): entonces se vuelven a pedir antes
-    const [renovar, setRenovar] = useState(0);
 
     // Cargar archivos de Drive cuando se monta el componente (solo para manufactura/herreria)
     useEffect(() => {
         const cargarArchivos = async () => {
             if (area !== 'manufactura' && area !== 'herreria') return;
 
-            // La renovación de las ligas de B2 va callada: la terminal no enseña «cargando» otra vez
-            if (renovar === 0) setArchivosLoading(true);
+            setArchivosLoading(true);
             try {
                 const response = await produccionService.obtenerArchivosDriveTerminal(proyecto.id, codigo);
                 if (response.success) {
@@ -154,18 +150,11 @@ const ProyectoCardTerminal = ({ proyecto, onCompletar, areaConfig, loading: glob
         };
 
         cargarArchivos();
-    }, [proyecto.id, area, codigo, renovar]);
-
-    // N.º 38 · planos de B2: un minuto antes de que venza su liga se vuelven a pedir. Los de Drive no vencen (null): nada
-    useEffect(() => {
-        const ms = msParaRenovarPlanos(archivos);
-        if (ms == null) return undefined;
-        const reloj = setTimeout(() => setRenovar((n) => n + 1), ms);
-        return () => clearTimeout(reloj);
-    }, [archivos]);
+    }, [proyecto.id, area, codigo]);
 
     useEffect(() => {
-        if (alArchivos) alArchivos(proyecto.id, { cargando: archivosLoading, lista: archivos ? (archivos.archivos?.[area] || []) : null });
+        // N.º 38 · `almacen: 'b2'` solo llega con TALLER_PRODUCCION_B2 y una obra de 2027 (si no, lo de siempre)
+        if (alArchivos) alArchivos(proyecto.id, { cargando: archivosLoading, lista: archivos ? (archivos.archivos?.[area] || []) : null, almacen: archivos?.almacen || null });
     }, [alArchivos, proyecto.id, archivos, archivosLoading, area]);
 
     return null;
@@ -209,6 +198,9 @@ const TerminalView = ({ area, codigo, onLogout, onCodigoRechazado }) => {
         const interval = setInterval(() => cargarProyectos(false), 15000);
         return () => clearInterval(interval);
     }, [cargarProyectos]);
+
+    // N.º 38 · un plano de 2027 guardado en B2: se pide al servidor con el código de esta pantalla (nunca una liga pública)
+    const abrirPlano = useCallback((proyectoId, archivo) => produccionService.obtenerPlanoTerminal(proyectoId, archivo.id, codigo), [codigo]);
 
     const handleCompletar = async (proyectoId) => {
         try {
@@ -261,7 +253,7 @@ const TerminalView = ({ area, codigo, onLogout, onCodigoRechazado }) => {
     return (
         <VistaTerminalArea
             area={area} nombreArea={areaConfig?.nombre || area} proyectos={proyectos} cargando={loading} actualizando={actualizando}
-            alActualizar={() => cargarProyectos(false)} alCompletar={handleCompletar} alCambiarArea={onLogout}
+            alActualizar={() => cargarProyectos(false)} alCompletar={handleCompletar} alCambiarArea={onLogout} abrirPlano={abrirPlano}
             cargadores={(alArchivos) => proyectos.map(proyecto => (
                 <ProyectoCardTerminal
                     key={proyecto.id}

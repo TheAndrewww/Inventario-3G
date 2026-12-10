@@ -1019,7 +1019,7 @@ import {
 } from '../services/driveProduccion.service.js';
 // N.º 38 (junta del 5-dic) · la producción de las obras de 2027 en B2 (TALLER_PRODUCCION_B2, apagada = como hoy)
 import {
-    vaAB2, conLigasB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida
+    vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida
 } from '../services/produccionB2.service.js';
 
 /**
@@ -1062,13 +1062,16 @@ export const obtenerArchivosDrive = async (req, res) => {
             data: {
                 tieneManufactura: proyecto.tiene_manufactura,
                 tieneHerreria: proyecto.tiene_herreria,
-                // N.º 38: los PDF de B2 salen con su liga firmada de corta vida (`vence`); los de Drive, tal cual
+                // N.º 38: los PDF de B2 van sin liga (esta ruta es pública): la terminal los pide a /terminal/:id/plano
+                // con su código propio. Los de Drive, tal cual.
                 archivos: {
-                    manufactura: conLigasB2(proyecto, proyecto.archivos_manufactura || []),
-                    herreria: conLigasB2(proyecto, proyecto.archivos_herreria || [])
+                    manufactura: proyecto.archivos_manufactura || [],
+                    herreria: proyecto.archivos_herreria || []
                 },
                 ultimaSincronizacion: proyecto.drive_sync_at,
-                carpetaId: proyecto.drive_folder_id
+                carpetaId: proyecto.drive_folder_id,
+                // Solo con TALLER_PRODUCCION_B2 y una obra de 2027 (apagada, la respuesta de siempre)
+                ...(vaAB2(proyecto) ? { almacen: 'b2' } : {})
             }
         });
     } catch (error) {
@@ -1253,7 +1256,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         if (enB2) {
             // Lo de B2 con la misma forma que lo de Drive (y lo de Drive primero, si Operación le ligó carpeta)
-            const { archivos, ocultos } = await listarCarpetaB2(proyecto);
+            const { archivos, ocultos, aviso } = await listarCarpetaB2(proyecto);
             return res.json({
                 success: true,
                 data: {
@@ -1265,7 +1268,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                         almacen: 'b2'
                     },
                     archivos,
-                    ocultos
+                    ocultos,
+                    ...(aviso ? { aviso } : {})
                 }
             });
         }
@@ -1305,6 +1309,51 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             message: 'Error al obtener la carpeta del proyecto',
             error: error.message
         });
+    }
+};
+
+/**
+ * GET /api/produccion/terminal/:id/plano?archivo=<id de B2>
+ * N.º 38 (junta del 5-dic) · Un plano de una obra de 2027 guardado en B2, para la terminal. La ruta es de la terminal (sin
+ * sesión): pasa por codigoDeTerminal y aquí se exige un código PROPIO (TERMINAL_CODIGOS) de manufactura o herrería; los de
+ * fábrica están en el repo público y no cuentan, aunque la fase A los deje pasar. Solo abre un plano que está en la lista
+ * de ESA área de ESA obra (lo mismo que la terminal enseña). Se sirve desde el servidor: nunca sale una liga que abra el
+ * PDF sin el código. Apagada (TALLER_PRODUCCION_B2): 404.
+ */
+export const AREAS_VEN_PLANOS = ['manufactura', 'herreria'];
+export const verPlanoTerminal = async (req, res) => {
+    const noEsta = () => res.status(404).json({ success: false, message: 'Plano no disponible' });
+    try {
+        if (!produccionB2Encendida()) return res.status(404).json({ success: false, message: 'No existe' });
+        const t = req.terminal;
+        if (!(t?.valido && t.tipo === 'propio' && AREAS_VEN_PLANOS.includes(t.area))) {
+            return res.status(403).json({
+                success: false,
+                codigo: 'PLANO_SIN_CODIGO',
+                message: 'Para abrir los planos de 2027, esta pantalla necesita el código nuevo de su área. Avisa a administración.'
+            });
+        }
+        const archivoId = String(req.query?.archivo ?? '');
+        const id = leerIdB2(archivoId);
+        if (!id || id.proyectoId !== Number(req.params.id)) return noEsta();
+        const proyecto = await ProduccionProyecto.findByPk(id.proyectoId);
+        const lista = t.area === 'herreria' ? proyecto?.archivos_herreria : proyecto?.archivos_manufactura;
+        if (!proyecto || !(lista || []).some((a) => a?.almacen === 'b2' && a.id === archivoId)) return noEsta();
+        const archivo = await abrirArchivoB2(archivoId, { buscarProyecto: async () => proyecto });
+        if (!archivo) return noEsta();
+
+        res.setHeader('Content-Type', archivo.mimeType || 'application/octet-stream');
+        res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`);
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        archivo.stream.on('error', (error) => {
+            console.error('Error al transmitir un plano de B2 a la terminal:', error.message);
+            if (!res.headersSent) res.status(500).end();
+            else res.end();
+        });
+        archivo.stream.pipe(res);
+    } catch (error) {
+        console.error('Error en verPlanoTerminal:', error.message);
+        if (!res.headersSent) res.status(500).json({ success: false, message: 'No se pudo abrir el plano' });
     }
 };
 

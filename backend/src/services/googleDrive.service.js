@@ -536,8 +536,10 @@ const guardarArchivosDeLaCarpeta = async (proyecto, carpeta) => {
  * lo use también la producción de 2027 en B2, n.º 38: services/produccionB2.service.js).
  *   carpeta: { id, name, mes } (id = la carpeta de Drive que se guarda en drive_folder_id; en B2, la que ya tenía o null)
  *   primeraVez: si se da, manda; si no, la regla de siempre (sin revisión anterior o sin carpeta guardada).
+ *   primeraVezDe: (archivo) => true para los planos que cuentan como primera vez aunque la obra no lo sea (solo lo usa B2:
+ *     sus listas no tienen nada de B2 todavía). Sin ella, la regla de siempre.
  */
-export const guardarClasificacion = async (proyecto, clasificacion, { carpeta, primeraVez = null } = {}) => {
+export const guardarClasificacion = async (proyecto, clasificacion, { carpeta, primeraVez = null, primeraVezDe = null } = {}) => {
     // Qué apareció desde la última pasada. Normalmente es lo que no estaba
     // en la lista guardada.
     //
@@ -557,13 +559,13 @@ export const guardarClasificacion = async (proyecto, clasificacion, { carpeta, p
     const esReciente = (a) => a.creado &&
         (Date.now() - new Date(a.creado).getTime()) < VENTANA_PRIMER_AVISO_MS;
     const idsPrevios = (lista) => new Set((lista || []).map(a => a.id));
-    const nuevosDe = (archivos, previos, primeraVez) => archivos
-        .filter(a => primeraVez ? esReciente(a) : !idsPrevios(previos).has(a.id))
+    const nuevosDe = (archivos, previos, primeraVez, primeraDe = null) => archivos
+        .filter(a => (primeraVez || primeraDe?.(a)) ? esReciente(a) : !idsPrevios(previos).has(a.id))
         .map(a => a.nombre);
 
     const nuevos = {
-        manufactura: nuevosDe(clasificacion.archivos.manufactura, proyecto.archivos_manufactura, esPrimerSync),
-        herreria: nuevosDe(clasificacion.archivos.herreria, proyecto.archivos_herreria, esPrimerSync),
+        manufactura: nuevosDe(clasificacion.archivos.manufactura, proyecto.archivos_manufactura, esPrimerSync, primeraVezDe),
+        herreria: nuevosDe(clasificacion.archivos.herreria, proyecto.archivos_herreria, esPrimerSync, primeraVezDe),
         tickets: nuevosDe(clasificacion.archivos.tickets, proyecto.archivos_ticket, esPrimerRegistroDeTickets)
     };
 
