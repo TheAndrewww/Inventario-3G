@@ -143,6 +143,7 @@ export const banderasPlanta = async () => {
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
     const { subirProduccionEncendida, subirProduccionArriba } = await import('../services/subirProduccion.service.js');
     const { produccionB2Encendida } = await import('../services/produccionB2.service.js');
+    const { calendarioSoloVer } = await import('./calendarioSoloVer.js');
     const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
@@ -187,6 +188,8 @@ export const banderasPlanta = async () => {
         // (este solo cuenta con TALLER_SUBIR_PRODUCCION encendida)
         { nombre: 'TALLER_PRODUCCION_B2', encendida: produccionB2Encendida() },
         { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
+        // Junta con Isa del 5-dic, n.º 3: el calendario del Taller dice que es solo para ver (se mueve en la agenda de Operación)
+        { nombre: 'TALLER_CALENDARIO_SOLO_VER', encendida: calendarioSoloVer() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
         { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
         { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },

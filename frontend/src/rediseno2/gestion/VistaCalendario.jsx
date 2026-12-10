@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { rolPuedeVer } from '../../components/layout/Sidebar';
-import { ChevronLeft, ChevronRight, Users, RefreshCw, Maximize2, ZoomIn, ZoomOut, CalendarDays, Rows3 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Users, RefreshCw, Maximize2, ZoomIn, ZoomOut, CalendarDays, Rows3, ExternalLink } from 'lucide-react';
 import {
   Pagina, EncabezadoPagina, Boton, BotonIcono, Segmentado, FiltroMenu, Tabla,
   Cargando, ErrorCarga, Vacio, TipoTrabajo, useAnchoR2, horaCorta, fechaExacta, plural, clases,
@@ -24,6 +24,9 @@ import {
 import { colorRgb, nombreEquipo, mismoTexto, leerPreferencia, guardarPreferencia, motivoError } from './comunes';
 import { juntarTaller, esCampo, esTaller, colorTaller } from './tallerCalendario';
 import { useTallerCalendario } from './useTallerCalendario';
+// Junta del 5-dic, n.º 3 · «Solo para ver» (TALLER_CALENDARIO_SOLO_VER, apagada = el encabezado de hoy)
+import { useCalendarioSoloVer } from './useCalendarioSoloVer';
+import { encabezadoSoloVer } from './soloVer';
 import './gestion.css';
 
 const CLAVE_EQUIPOS = 'r2-calendario-equipos';
@@ -37,6 +40,9 @@ export default function VistaCalendario(p) {
     mostrarControles, proyectoSeleccionado, setProyectoSeleccionado, modoPantallaCompleta, togglePantallaCompleta, cargarCalendario,
     errorCarga,
   } = p;
+  // Junta del 5-dic, n.º 3: con TALLER_CALENDARIO_SOLO_VER el encabezado dice que aquí solo se ve (y a administración le da
+  // el botón a la agenda de Operación, donde sí se mueve). Apagada: { ayuda: undefined, secundarias: [] }, el de hoy.
+  const soloVer = encabezadoSoloVer(useCalendarioSoloVer(), ExternalLink);
   // Celular y tableta vertical (≤ 860 px): agenda; desde 861 px, la semana en 7 columnas
   const ancho = useAnchoR2();
   const celular = ancho === 'celular' || ancho === 'celular-ancho';
@@ -282,7 +288,7 @@ export default function VistaCalendario(p) {
 
   return (
     <Pagina titulo="Calendario" densidad="comoda" className="r2g-pagina r2g-pagina-calendario">
-      <EncabezadoPagina titulo="Calendario" dato={datoEncabezado} masAcciones={masAcciones} />
+      <EncabezadoPagina titulo="Calendario" dato={datoEncabezado} masAcciones={masAcciones} {...soloVer} />
       {ultimaActualizacion && <span className="r2-solo-lectores">Datos de {fechaExacta(ultimaActualizacion)}</span>}
       <DistribucionEquipos equipos={equiposHoja} mes={nombreMes(distribucionEquipos?.mes || mesActual)} colorDeEquipo={colorDeEquipo}
         equipoElegido={equipo} alElegir={(e) => elegirEquipo(equipo === e ? '' : e)} />
