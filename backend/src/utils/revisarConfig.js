@@ -141,7 +141,7 @@ export const banderasPlanta = async () => {
     const { modoCuentas3g, emergenciaCuentas3g } = await import('../services/cuentas3g.service.js');
     // TAL-01 (10-dic-2026): muestra el estado efectivo de la bandera de tickets en B2.
     const { ticketDriveDesdeServidor, ticketsB2Encendida } = await import('../services/ticketDrive.service.js');
-    const { panelCalidad, calidadAvalCierra, calidadDefectoReabre } = await import('./banderasCalidad.js');
+    const { panelCalidad, calidadAvalCierra, calidadDefectoReabre, calidad2027 } = await import('./banderasCalidad.js');
     const { subirProduccionEncendida, subirProduccionArriba } = await import('../services/subirProduccion.service.js');
     const { produccionB2Encendida } = await import('../services/produccionB2.service.js');
     const { calendarioSoloVer } = await import('./calendarioSoloVer.js');
@@ -180,6 +180,8 @@ export const banderasPlanta = async () => {
         { nombre: 'PANEL_CALIDAD', encendida: panelCalidad() },
         { nombre: 'CALIDAD_AVAL_CIERRA', encendida: calidadAvalCierra() },
         { nombre: 'CALIDAD_DEFECTO_REABRE', encendida: calidadDefectoReabre() },
+        // TAL-16 (10-dic-2026): enseña si la liga fija de calidad para Operación está activa.
+        { nombre: 'TALLER_CALIDAD_2027', encendida: calidad2027() },
         // 3-dic: «Subir producción» desde la ventana de la obra del tablero (apagada: las rutas responden 404)
         { nombre: 'TALLER_SUBIR_PRODUCCION', encendida: subirProduccionEncendida() },
         // 28-nov: vista única (Inicio por perfil). La de arranque solo cuenta con PLANTA_VISTA_UNICA encendida para alguien.

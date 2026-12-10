@@ -11,6 +11,9 @@
  *   10 minutos y espera creciente hasta 7 días (declarado en utils/agendaPlanta.js como pla-calidad-reporte).
  *   Nombre: «CALIDAD - <ID 3G o proyecto> - <AAAA-MM-DD>.pdf». El barrido de Drive lo ignora (no es plano ni ticket).
  * - Sin mensajes de WhatsApp: llega a los supervisores por Operación (la puerta) y por Drive.
+ *
+ * TAL-16 (10-dic-2026): con las banderas de calidad 2027 y producción B2, el reporte de 2027 se guarda en la
+ * carpeta de B2 de la obra ya ligada. Las obras de 2026 siguen en Drive.
  */
 import { jsPDF } from 'jspdf';
 import { Op } from 'sequelize';
@@ -21,7 +24,9 @@ import { carpetaDelProyecto, siguienteIntento, motivoLegible } from './ticketDri
 import { uploadTicket, driveEscrituraConfigurada } from './googleDrive.service.js';
 import { cargarImagenTicket, LOGO_COMPLETO_URL } from '../utils/ticketPDF.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
-import { panelCalidad } from '../utils/banderasCalidad.js';
+// TAL-16 (10-dic-2026): usa el mismo almacén de B2 que los PDF de producción.
+import { panelCalidad, calidad2027 } from '../utils/banderasCalidad.js';
+import { esObraDe2027, guardarPDFEnObraB2, idB2, produccionB2Encendida } from './produccionB2.service.js';
 
 const MINUTOS_ENTRE_VUELTAS = 10;
 const DIAS_REINTENTANDO = 7;
@@ -250,28 +255,42 @@ export const generarReporteDeObra = async (ref, { repo, fechaDe, logo = cargarLo
     return { pdf, nombreArchivo, datos };
 };
 
+// TAL-16 (10-dic-2026): para subir el reporte a B2 también hace falta la bandera de producción.
+export const reporteCalidadAB2 = (env = process.env) => calidad2027() && produccionB2Encendida(env);
+
 /**
  * Un intento de subir el reporte de una hoja. { estado: 'subido' | 'sin_carpeta' | 'no_aplica', motivo?, archivo? }.
- * Lanza si Drive falla (procesarReporteCalidad lo cuenta como error para reintentar). Las piezas se cambian en las pruebas.
+ * Lanza si falla el almacén (procesarReporteCalidad lo cuenta como error para reintentar). Las piezas se cambian en las pruebas.
  */
 export const subirReporteCalidad = async (hojaId, piezas = {}) => {
     const {
         repo, cargarHoja = (id) => (repo || S.repoCalidad()).hojaPorId(id), buscarCarpeta = carpetaDelProyecto, subir = uploadTicket,
-        escrituraConfigurada = driveEscrituraConfigurada, generar = (ref) => generarReporteDeObra(ref, { repo, fechaDe: piezas.fechaDe, logo: piezas.logo })
+        escrituraConfigurada = driveEscrituraConfigurada, generar = (ref) => generarReporteDeObra(ref, { repo, fechaDe: piezas.fechaDe, logo: piezas.logo }),
+        alB2 = reporteCalidadAB2, guardarEnB2 = guardarPDFEnObraB2
     } = piezas;
     const hoja = await cargarHoja(hojaId);
     if (!hoja) return { estado: 'no_aplica', motivo: 'La hoja ya no existe' };
     if (!hoja.avalada_en) return { estado: 'no_aplica', motivo: 'La hoja ya no está avalada (se reabrió)' };
     if (!hoja.proyecto_id) return { estado: 'no_aplica', motivo: 'La hoja ya no está ligada a una obra' };
-    if (!escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
+    // TAL-16 (10-dic-2026): las obras que van a B2 pueden guardar su reporte sin permiso de Drive.
+    const b2 = alB2();
+    if (!b2 && !escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
     const obra = await S.cargarObra(hoja.proyecto_id, { repo });
     if (!obra) return { estado: 'no_aplica', motivo: 'La obra ya no está activa' };
+    const guardarEnAlmacen2027 = b2 && esObraDe2027(obra.proyecto);
+    if (b2 && !guardarEnAlmacen2027 && !escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
     // El sync del Excel liga por renglón: desde el aval, el renglón de esta hoja pudo pasar a otra obra. Antes de buscar
     // la carpeta se confirma que la obra de ese renglón sigue siendo la de esta hoja (ligarHoja la vuelve a ligar si
     // puede); si no, se reintenta en la siguiente vuelta en vez de subir a la carpeta de otra obra.
     const ligada = await S.ligarHoja(obra, { repo, escribir: true });
     if (!ligada || ligada.id !== hoja.id) {
         throw new Error(`El renglón ${hoja.proyecto_id} del Índice ahora es «${obra.nombre}», no «${hoja.proyecto_nombre}»: se reintenta cuando la hoja vuelva a ligarse`);
+    }
+    // TAL-16 (10-dic-2026): guarda con la llave de la obra que ya se comprobó.
+    if (guardarEnAlmacen2027) {
+        const { pdf, nombreArchivo } = await generar(hoja.proyecto_id);
+        const guardado = await guardarEnB2(obra.proyecto, nombreArchivo, pdf);
+        return { estado: 'subido', archivo: { id: guardado.id || idB2(obra.id, nombreArchivo) }, nombreArchivo, almacen: 'b2' };
     }
     const { carpetaId } = await buscarCarpeta(obra.nombre);
     if (!carpetaId) return { estado: 'sin_carpeta', motivo: `Carpeta del proyecto "${obra.nombre}" no encontrada en Drive` };
@@ -315,7 +334,9 @@ export const procesarReporteCalidad = async (hojaId, { repo, subirReporte = subi
             resultado = { estado: 'error', motivo: motivoLegible(error) };
         }
         await r.actualizarHoja(hoja, cambiosReporteTrasIntento(hoja, resultado, ahora));
-        if (resultado.estado === 'subido') console.log(`📄 Reporte de calidad de "${hoja.proyecto_nombre}" subido a Drive (${resultado.nombreArchivo || ''})`);
+        // TAL-16 (10-dic-2026): el aviso de éxito dice dónde se guardó el PDF.
+        if (resultado.estado === 'subido' && resultado.almacen === 'b2') console.log(`📄 Reporte de calidad de "${hoja.proyecto_nombre}" guardado en el almacén de 2027 (B2) (${resultado.nombreArchivo || ''})`);
+        else if (resultado.estado === 'subido') console.log(`📄 Reporte de calidad de "${hoja.proyecto_nombre}" subido a Drive (${resultado.nombreArchivo || ''})`);
         else console.error(`⚠️ Reporte de calidad de "${hoja.proyecto_nombre}" sin subir [${resultado.estado}]: ${resultado.motivo}`);
         return hoja;
     } catch (error) {
