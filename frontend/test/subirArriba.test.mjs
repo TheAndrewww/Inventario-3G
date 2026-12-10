@@ -175,6 +175,8 @@ describe('el cajón «Subir producción»', () => {
     const html = pintarCajon({ abierto: true, obras: OBRAS, elegidaInicial: OBRAS[0] });
     assert.match(html, /<h2>Subir producción<\/h2><span>OBRA ZETA<\/span>/);
     assert.match(html, /Elegir otra obra/);
+    assert.match(html, /Abriendo la carpeta de la obra…/, 'nunca la zona para subir con los archivos de otra obra');
+    assert.ok(!html.includes('Suelta aquí los PDF'));
     assert.ok(!html.includes('Buscar obra'));
   });
 });

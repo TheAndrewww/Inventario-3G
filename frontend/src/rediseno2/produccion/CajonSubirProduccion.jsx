@@ -19,7 +19,7 @@ import { SubirProduccion } from './SubirProduccion';
 import { obrasParaSubir, noPasaPorProduccion } from './reglasSubida';
 import './produccion.css';
 
-const SIN_CARPETA = { cargando: false, datos: null, error: null };
+const SIN_CARPETA = { obraId: null, cargando: false, datos: null, error: null };
 
 /** Lo que va debajo del nombre de la obra: su etapa y, si es otro, el cliente. */
 const secundarioDe = (p) => [
@@ -42,15 +42,19 @@ export function CajonSubirProduccion({ abierto, alCerrar, obras = [], maxMB = 25
   const lista = useMemo(() => obrasParaSubir(obras, busqueda), [obras, busqueda]);
 
   // La carpeta de la obra elegida (la misma petición que la ventana de la obra): para «reemplaza a…» y para saber si tiene dónde
+  // Lo leído es de UNA obra (obraId): al cambiar de obra nunca se enseñan los archivos de la anterior; al volver a leer la
+  // misma (después de subir) se queda lo que había mientras llega lo nuevo.
   useEffect(() => {
     if (!elegida) { setCarpeta(SIN_CARPETA); return undefined; }
     let vivo = true;
-    setCarpeta((c) => ({ ...c, cargando: true, error: null }));
-    obtenerCarpetaProduccion(elegida.id)
-      .then((r) => { if (vivo) setCarpeta({ cargando: false, datos: r?.data || null, error: null }); })
-      .catch((e) => { if (vivo) setCarpeta({ cargando: false, datos: null, error: e?.response?.data?.message || e?.message || 'Sin respuesta' }); });
+    const obraId = elegida.id;
+    setCarpeta((c) => ({ obraId, cargando: true, datos: c.obraId === obraId ? c.datos : null, error: null }));
+    obtenerCarpetaProduccion(obraId)
+      .then((r) => { if (vivo) setCarpeta({ obraId, cargando: false, datos: r?.data || null, error: null }); })
+      .catch((e) => { if (vivo) setCarpeta({ obraId, cargando: false, datos: null, error: e?.response?.data?.message || e?.message || 'Sin respuesta' }); });
     return () => { vivo = false; };
   }, [elegida, vuelta]);
+  const deEsta = elegida && carpeta.obraId === elegida.id ? carpeta : SIN_CARPETA;
 
   const elegir = (p) => { setElegida(p); setResultado(null); };
   const otraObra = () => { setElegida(null); setResultado(null); };
@@ -81,17 +85,17 @@ export function CajonSubirProduccion({ abierto, alCerrar, obras = [], maxMB = 25
         <div>
           <Boton nivel="fantasma" tamano="chico" icono={ArrowLeft} alHacer={otraObra}>Elegir otra obra</Boton>
         </div>
-        {carpeta.cargando && !carpeta.datos ? (
+        {deEsta.error ? (
+          <ErrorCarga mensaje="No se pudo abrir la carpeta de la obra." motivo={deEsta.error} alReintentar={() => setVuelta((v) => v + 1)} />
+        ) : !deEsta.datos ? (
           <Cargando forma="ficha" filas={3} etiqueta="Abriendo la carpeta de la obra…" />
-        ) : carpeta.error ? (
-          <ErrorCarga mensaje="No se pudo abrir la carpeta de la obra." motivo={carpeta.error} alReintentar={() => setVuelta((v) => v + 1)} />
         ) : (
           <SubirProduccion
             key={elegida.id}
             proyectoId={elegida.id}
-            archivosCarpeta={carpeta.datos?.archivos || []}
-            sinCarpeta={Boolean(carpeta.datos) && !carpeta.datos.carpeta}
-            sinProduccion={noPasaPorProduccion(carpeta.datos?.proyecto || elegida)}
+            archivosCarpeta={deEsta.datos.archivos || []}
+            sinCarpeta={!deEsta.datos.carpeta}
+            sinProduccion={noPasaPorProduccion(deEsta.datos.proyecto || elegida)}
             maxMB={maxMB}
             maxArchivos={maxArchivos}
             resultado={resultado}
