@@ -17,6 +17,7 @@
  *
  * TAL-01 (10-dic-2026): con TALLER_TICKETS_B2 y TALLER_PRODUCCION_B2, los tickets de obras de 2027 se guardan en B2
  * y se abren con sesión desde la ventana de la obra. Los tickets de obras de 2026 siguen en Drive.
+ * Con nombre repetido y alguna obra de 2027, el ticket espera «sin carpeta» en vez de adivinar la carpeta de Drive.
  */
 import { Op } from 'sequelize';
 import { Movimiento, DetalleMovimiento, Articulo, Usuario, Categoria, Ubicacion, ProduccionProyecto } from '../models/index.js';
@@ -161,6 +162,19 @@ export const obraDelTicket = async (proyecto, {
     return obras.length === 1 ? obras[0] : null;
 };
 
+// TAL-01 (10-dic-2026): con nombres repetidos se revisan más de dos obras porque una de 2027 puede venir después.
+export const homonimosCon2027 = async (proyecto, {
+    buscarPorNombre = (nombre) => ProduccionProyecto.findAll({ where: { nombre, activo: true }, attributes: atributosObraDelTicket, limit: 20 })
+} = {}) => {
+    const obras = await buscarPorNombre(proyecto);
+    return obras.length >= 2 && obras.some(esObraDe2027) ? obras.length : 0;
+};
+
+// TAL-01 (10-dic-2026): la cola y la pantalla explican cómo resolver el nombre repetido.
+export const motivoNombreRepetido = (proyecto, n) =>
+    `Hay ${n} obras activas que se llaman "${proyecto}" y al menos una es de 2027: no se sabe a cuál va el ticket. ` +
+    'Hay que cambiarle el nombre a una (o cerrar la que ya terminó); el ticket se vuelve a intentar solo';
+
 /* ── Frente 03 · la llave de la obra de cada ticket (columna tickets_drive.obra_llave, fuera del modelo) ── */
 
 let columnaObraLlave = null;
@@ -249,6 +263,7 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
         // TAL-01 (10-dic-2026): piezas para probar B2 sin base ni red.
         ticketsB2 = ticketsB2Encendida,
         buscarObra = obraDelTicket,
+        homonimos = homonimosCon2027,
         guardarEnB2 = guardarPDFEnObraB2,
         obraLlave = null // frente 03: la llave de la obra anotada al crear el ticket (solo con TALLER_CARPETA_ESTABLE)
     } = piezas;
@@ -268,6 +283,11 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
             const archivo = { id: guardado.id, name: fileName, almacen: 'b2' };
             await avisarYAnotar({ proyecto: pedido.proyecto, proyectoObj: obra, archivo, fileName });
             return { estado: 'subido', archivo };
+        }
+        // TAL-01 (10-dic-2026): si el nombre repetido incluye una obra de 2027, la cola espera antes de tocar Drive.
+        if (!obra) {
+            const n = await homonimos(pedido.proyecto);
+            if (n > 0) return { estado: 'sin_carpeta', motivo: motivoNombreRepetido(pedido.proyecto, n) };
         }
     }
 

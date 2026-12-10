@@ -4,10 +4,10 @@ import { sequelize } from '../config/database.js';
 import { crearNotificacion, notificarPorRol } from './notificaciones.controller.js';
 import { uploadTicket } from '../services/googleDrive.service.js';
 import { avisarTicketCerrado } from '../services/avisosProduccion.service.js';
-// TAL-01 (10-dic-2026): la subida desde la pantalla también usa B2 para las obras de 2027.
+// TAL-01 (10-dic-2026): la pantalla usa B2 para 2027 y avisa si el nombre repetido impide elegir una obra.
 import {
   ticketDriveDesdeServidor, encolarTicketDrive, carpetaDelProyecto, avisarYAnotarTicket, ticketYaLoSubeElServidor,
-  ticketsB2Encendida, obraDelTicket
+  ticketsB2Encendida, obraDelTicket, homonimosCon2027, motivoNombreRepetido
 } from '../services/ticketDrive.service.js';
 import { esObraDe2027, guardarPDFEnObraB2 } from '../services/produccionB2.service.js';
 import { registrarError } from '../utils/diagnostico.js';
@@ -2857,6 +2857,11 @@ export const uploadTicketToDrive = async (req, res) => {
             message: `Ticket no guardado en el almacén de 2027: ${error.message}`
           });
         }
+      }
+      // TAL-01 (10-dic-2026): se avisa en la pantalla antes de subir el PDF a una carpeta que podría ser de otra obra.
+      if (!obra) {
+        const n = await homonimosCon2027(proyecto);
+        if (n > 0) return res.status(409).json({ success: false, message: motivoNombreRepetido(proyecto, n) });
       }
     }
 

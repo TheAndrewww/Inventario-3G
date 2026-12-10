@@ -6,6 +6,8 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Op } from 'sequelize';
+// TAL-01 (10-dic-2026): la prueba del controlador apagado sustituye el cliente de Drive.
+import { google } from 'googleapis';
 // TAL-16 (10-dic-2026): comparte el B2 de mentira con los reportes de calidad.
 import { crearB2DeMentira, ENV_B2_DE_MENTIRA } from './_b2DeMentira.js';
 
@@ -163,7 +165,7 @@ for (const [segmento, llave] of [['OPE_prueba', 'OPE_prueba'], ['2027-ENERO_7', 
     });
 }
 
-// TAL-01 (10-dic-2026): si la obra es de 2026 o el nombre queda ambiguo, todavía se usa Drive.
+// TAL-01 (10-dic-2026): sin una obra de 2027, los nombres repetidos todavía van por Drive.
 test('una obra de 2026, un nombre repetido o un nombre sin obra conservan la subida a Drive', async (t) => {
     ponerEnv(ENV);
     let obras = [];
@@ -173,13 +175,100 @@ test('una obra de 2026, un nombre repetido o un nombre sin obra conservan la sub
     const subir = t.mock.fn(async () => archivo);
     for (obras of [[obraDePrueba({ spreadsheet_row_id: 'DICIEMBRE_14' })],
         [obraDePrueba({ spreadsheet_row_id: null, fecha_entrada: '2026-12-14' })],
-        [obraDePrueba(), obraDePrueba({ id: 702 })], []]) {
+        [obraDePrueba({ spreadsheet_row_id: 'DICIEMBRE_14' }),
+            obraDePrueba({ id: 702, spreadsheet_row_id: 'DICIEMBRE_15' })], []]) {
         assert.deepEqual(await subirTicket({
             buscarCarpeta, subir, escrituraConfigurada: () => true, guardarEnB2: sinLlamar, avisarYAnotar: async () => {}
         }), { estado: 'subido', archivo });
     }
     assert.deepEqual(buscarCarpeta.mock.calls.map((c) => c.arguments), Array(4).fill([NOMBRE]));
     assert.deepEqual(subir.mock.calls.map((c) => c.arguments), Array(4).fill(['carpeta-de-prueba', PDF, ARCHIVO]));
+});
+
+// TAL-01 (10-dic-2026): estas dos obras inventadas comparten nombre y solo la de 2026 tiene carpeta.
+const NOMBRE_REPETIDO = 'OBRA REPETIDA DE PRUEBA';
+const obrasConNombreRepetido = () => [
+    obraDePrueba({
+        nombre: NOMBRE_REPETIDO, activo: true, spreadsheet_row_id: 'DICIEMBRE_4',
+        drive_folder_id: 'carpeta-2026', fecha_entrada: '2026-12-01'
+    }),
+    obraDePrueba({ id: 702, nombre: NOMBRE_REPETIDO, activo: true, spreadsheet_row_id: 'OPE_77' })
+];
+const pedidoConNombreRepetido = { ...PEDIDO, proyecto: NOMBRE_REPETIDO };
+
+// TAL-01 (10-dic-2026): sin una llave única, el servidor espera antes de preparar o subir el ticket.
+test('el servidor espera si una obra de Operación comparte nombre con una de 2026', async (t) => {
+    ponerEnv({ ...ENV, TALLER_CARPETA_ESTABLE: '1' });
+    const [vieja, nueva] = obrasConNombreRepetido();
+    t.mock.method(ProduccionProyecto, 'findAll', async () => [vieja, nueva]);
+    const buscarEnDrive = t.mock.method(ProduccionProyecto, 'findOne', async () => vieja);
+    const escrituraConfigurada = t.mock.fn(() => true);
+    const subir = t.mock.fn(async (carpetaId) => ({ id: 'archivo-drive-de-prueba', name: ARCHIVO, carpetaId }));
+    const generarPDF = t.mock.fn(async () => PDF);
+    const avisarYAnotar = t.mock.fn(async () => {});
+    const guardarEnB2 = t.mock.fn(sinLlamar);
+
+    const resultado = await T.subirTicketADrive(PEDIDO.id, {
+        cargarPedido: async () => pedidoConNombreRepetido,
+        escrituraConfigurada, subir, generarPDF, avisarYAnotar, guardarEnB2
+    });
+
+    assert.equal(resultado.estado, 'sin_carpeta', JSON.stringify(resultado));
+    assert.deepEqual(resultado, { estado: 'sin_carpeta', motivo: T.motivoNombreRepetido(NOMBRE_REPETIDO, 2) });
+    for (const pieza of [buscarEnDrive, escrituraConfigurada, subir, generarPDF, avisarYAnotar, guardarEnB2]) {
+        assert.equal(pieza.mock.callCount(), 0);
+    }
+    assert.deepEqual(vieja.archivos_ticket, []);
+    assert.equal(T.llaveParaTicket([vieja, nueva]), null);
+});
+
+// TAL-01 (10-dic-2026): con la bandera apagada se conserva la consulta y la carpeta de Drive de siempre.
+test('el servidor apagado sube a la carpeta de 2026 sin consultar por obras repetidas', async (t) => {
+    const [vieja] = obrasConNombreRepetido();
+    const buscarObras = t.mock.method(ProduccionProyecto, 'findAll', sinLlamar);
+    const buscarCarpetaGuardada = t.mock.method(ProduccionProyecto, 'findOne', async () => vieja);
+    const archivo = { id: 'archivo-drive-de-prueba', name: ARCHIVO };
+    const subir = t.mock.fn(async () => archivo);
+
+    for (const env of [{ TALLER_PRODUCCION_B2: '1' }, {}]) {
+        ponerEnv(env);
+        assert.deepEqual(await T.subirTicketADrive(PEDIDO.id, {
+            cargarPedido: async () => pedidoConNombreRepetido, generarPDF: async () => PDF,
+            escrituraConfigurada: () => true, subir, avisarYAnotar: async () => {}, guardarEnB2: sinLlamar
+        }), { estado: 'subido', archivo });
+    }
+
+    assert.equal(buscarObras.mock.callCount(), 0);
+    assert.deepEqual(buscarCarpetaGuardada.mock.calls.map((c) => c.arguments[0].where),
+        Array(2).fill({ nombre: NOMBRE_REPETIDO, activo: true }));
+    assert.deepEqual(subir.mock.calls.map((c) => c.arguments), Array(2).fill(['carpeta-2026', PDF, ARCHIVO]));
+});
+
+// TAL-01 (10-dic-2026): una tercera obra de 2027 hace esperar al ticket; con solo las de 2026 se usa Drive.
+test('el servidor revisa si la tercera obra con el mismo nombre es de 2027', async (t) => {
+    ponerEnv(ENV);
+    const [vieja, nueva] = obrasConNombreRepetido();
+    const otraVieja = obraDePrueba({
+        id: 703, nombre: NOMBRE_REPETIDO, activo: true, spreadsheet_row_id: 'DICIEMBRE_5', fecha_entrada: '2026-12-02'
+    });
+    let obras = [vieja, otraVieja, nueva];
+    t.mock.method(ProduccionProyecto, 'findAll', async ({ limit }) => obras.slice(0, limit));
+    const buscarCarpetaGuardada = t.mock.method(ProduccionProyecto, 'findOne', async () => vieja);
+    const archivo = { id: 'archivo-drive-de-prueba', name: ARCHIVO };
+    const subir = t.mock.fn(async () => archivo);
+    const intentar = () => T.subirTicketADrive(PEDIDO.id, {
+        cargarPedido: async () => pedidoConNombreRepetido, generarPDF: async () => PDF,
+        escrituraConfigurada: () => true, subir, avisarYAnotar: async () => {}, guardarEnB2: sinLlamar
+    });
+
+    assert.deepEqual(await intentar(), { estado: 'sin_carpeta', motivo: T.motivoNombreRepetido(NOMBRE_REPETIDO, 3) });
+    assert.equal(buscarCarpetaGuardada.mock.callCount(), 0);
+    assert.equal(subir.mock.callCount(), 0);
+
+    obras = [vieja, otraVieja];
+    assert.deepEqual(await intentar(), { estado: 'subido', archivo });
+    assert.equal(buscarCarpetaGuardada.mock.callCount(), 1);
+    assert.deepEqual(subir.mock.calls.map((c) => c.arguments), [['carpeta-2026', PDF, ARCHIVO]]);
 });
 
 // TAL-01 (10-dic-2026): la cola reintenta si falta configuración, con un motivo que solo dice nombres.
@@ -273,8 +362,8 @@ test('si la lectura después de guardar falla, avisa sin detalles y devuelve id 
 });
 
 // TAL-01 (10-dic-2026): el camino viejo respeta el destino y cede el ticket si el servidor ya lo tomó.
-const llamarControlador = async () => {
-    const req = { body: { ticket_id: PEDIDO.ticket_id, proyecto: NOMBRE, pdf_base64: PDF.toString('base64') } };
+const llamarControlador = async (proyecto = NOMBRE) => {
+    const req = { body: { ticket_id: PEDIDO.ticket_id, proyecto, pdf_base64: PDF.toString('base64') } };
     const res = { codigo: 200, status(n) { this.codigo = n; return this; }, json(cuerpo) { this.cuerpo = cuerpo; return this; } };
     await uploadTicketToDrive(req, res);
     return [res.codigo, res.cuerpo];
@@ -288,6 +377,40 @@ test('el controlador apagado conserva el 404 previo para una obra sin carpeta', 
     assert.deepEqual(await llamarControlador(), [404, { success: false, message: `Carpeta del proyecto "${NOMBRE}" no encontrada en Drive` }]);
     assert.deepEqual(buscar.mock.calls[0].arguments[0].where, { nombre: NOMBRE, activo: true });
     assert.equal(buscarParaB2.mock.callCount(), 0);
+});
+
+// TAL-01 (10-dic-2026): la pantalla recibe el motivo del conflicto sin escribir en Drive ni en B2.
+test('el controlador encendido devuelve 409 si una obra de 2027 comparte nombre', async (t) => {
+    ponerEnv({ ...ENV, TICKET_DRIVE_DESDE_SERVIDOR: '0' });
+    const obras = obrasConNombreRepetido();
+    t.mock.method(ProduccionProyecto, 'findAll', async () => obras);
+    const buscarCarpetaGuardada = t.mock.method(ProduccionProyecto, 'findOne', sinLlamar);
+    const clienteDrive = t.mock.method(google, 'drive', sinLlamar);
+
+    assert.deepEqual(await llamarControlador(NOMBRE_REPETIDO), [409, {
+        success: false, message: T.motivoNombreRepetido(NOMBRE_REPETIDO, 2)
+    }]);
+    assert.equal(buscarCarpetaGuardada.mock.callCount(), 0);
+    assert.equal(clienteDrive.mock.callCount(), 0);
+});
+
+// TAL-01 (10-dic-2026): con la bandera apagada la pantalla sigue subiendo a la carpeta guardada.
+test('el controlador apagado sube el nombre repetido a la carpeta de 2026', async (t) => {
+    ponerEnv({ ...DRIVE, TICKET_DRIVE_DESDE_SERVIDOR: '0' });
+    const [vieja] = obrasConNombreRepetido();
+    const buscarObras = t.mock.method(ProduccionProyecto, 'findAll', sinLlamar);
+    const buscarCarpetaGuardada = t.mock.method(ProduccionProyecto, 'findOne', async () => vieja);
+    const archivo = { id: 'archivo-drive-de-prueba', name: ARCHIVO };
+    const crear = t.mock.fn(async () => ({ data: archivo }));
+    t.mock.method(google, 'drive', () => ({ files: { list: async () => ({ data: { files: [] } }), create: crear } }));
+
+    assert.deepEqual(await llamarControlador(NOMBRE_REPETIDO), [200, {
+        success: true, message: `Ticket ${PEDIDO.ticket_id} subido a la carpeta del proyecto`, data: { archivo }
+    }]);
+    assert.equal(buscarObras.mock.callCount(), 0);
+    assert.deepEqual(buscarCarpetaGuardada.mock.calls.map((c) => c.arguments[0].where),
+        [{ nombre: NOMBRE_REPETIDO, activo: true }]);
+    assert.deepEqual(crear.mock.calls.map((c) => c.arguments[0].requestBody.parents), [['carpeta-2026']]);
 });
 
 test('el controlador encendido guarda el PDF del navegador y anota el aviso', async (t) => {
