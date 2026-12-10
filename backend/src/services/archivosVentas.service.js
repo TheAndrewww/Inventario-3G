@@ -5,8 +5,8 @@
  *
  * La puerta se usa por HTTPS con `Authorization: Bearer {LLAVE_HACIA_VENTAS}` y `X-3G-Origen: planta`.
  * La llave debe tener el alcance `archivos.leer` para las dos rutas.
- * - `GET /api/sistemas/v1/archivos/obra` busca por `id3g` si la obra tiene ID 3G. Si no, busca por
- *   `proyecto` (nombre) y `anio`. Si no hay coincidencia, prueba el año anterior.
+ * - `GET /api/sistemas/v1/archivos/obra` busca por `id3g` si la obra tiene ID 3G. Si falta el ID o no encuentra
+ *   la obra, busca por `proyecto` (nombre) y `anio`. Si no hay coincidencia, prueba el año anterior.
  * - `GET /api/sistemas/v1/archivos/:id/contenido` descarga el archivo.
  *
  * Se enseñan solo Fotos del espacio, Medidas y Diseño, dejando fuera los nombres que parezcan de dinero,
@@ -104,7 +104,16 @@ const cache = new Map();
 const permitidos = new Map();
 let ultimaFalla = null;
 
-export const _olvidarCacheVentas = () => { cache.clear(); ultimaFalla = null; };
+// TAL-06 (10-dic-2026): una caída de la lista pausa las consultas de todas las obras.
+const PAUSA_LISTA_MS = 15000;
+let pausaLista = null;
+const fallaEnPausa = (momento) => pausaLista?.hasta > momento ? pausaLista.codigo : null;
+
+export const _olvidarCacheVentas = () => {
+    cache.clear();
+    ultimaFalla = null;
+    pausaLista = null;
+};
 export const _olvidarPermitidos = () => permitidos.clear();
 
 export const permitirArchivosVentas = (archivos) => {
@@ -122,6 +131,9 @@ export const permitirArchivosVentas = (archivos) => {
 const resultado = (estado = 'ok', aviso = null) => ({ estado, obra: null, archivos: [], ocultos: 0, hayMas: false, aviso });
 const AVISO_CONFIG = 'El Taller no tiene configurada la conexión con Ventas (VENTAS_URL y LLAVE_HACIA_VENTAS).';
 const AVISO_VARIAS = 'Ventas tiene varias obras con ese nombre; hace falta el ID 3G de la obra para saber cuál.';
+// TAL-06 (10-dic-2026): el respaldo avisa si falta la obra o si el nombre no basta.
+const AVISO_SIN_OBRA = 'Ventas no tiene archivos ligados a esta obra.';
+const AVISO_VARIAS_CON_ID = 'Ventas no encontró esta obra por su ID 3G y tiene varias con ese nombre; no se puede saber cuál.';
 // TAL-06 (10-dic-2026): ambas ventanas muestran el mismo aviso cuando Ventas no responde.
 const avisoDeFalla = (codigo) => `No se pudieron leer los archivos de Ventas (${codigo}). Intenta en un momento.`;
 export const ventasSinRespuesta = () => resultado('error', avisoDeFalla('sin respuesta'));
@@ -136,10 +148,11 @@ const pedirVentas = (pedir, config, ruta, signal, extra) => pedir(config.url + R
     signal
 });
 
-// TAL-06 (10-dic): el tiempo de la lista incluye leer su JSON, y los errores externos no salen al Taller.
+// TAL-06 (10-dic-2026): se acota la espera de cada petición, incluida la lectura de su JSON.
+export const TOPE_LISTA_MS = 4000;
 const pedirLista = async (pedir, config, consulta) => {
     const control = new AbortController();
-    const tope = setTimeout(() => control.abort(), 8000);
+    const tope = setTimeout(() => control.abort(), TOPE_LISTA_MS);
     try {
         const res = await pedirVentas(pedir, config, `/obra?${consulta}`, control.signal, { Accept: 'application/json' });
         if (!res.ok) return { codigo: res.status };
@@ -155,27 +168,35 @@ const pedirLista = async (pedir, config, consulta) => {
     }
 };
 
-// TAL-06 (10-dic): cuando falta el ID, la venta puede ser del año anterior a la instalación.
-const buscarLista = async ({ campo, valor, anio, pedir, config }) => {
-    const consulta = new URLSearchParams({ [campo]: valor });
-    if (campo === 'proyecto') consulta.set('anio', anio);
-    let lectura = await pedirLista(pedir, config, consulta);
-    anotarRespuesta(lectura.codigo);
-    if (campo === 'proyecto' && lectura.cuerpo?.obra === null && anio > 2018) {
-        consulta.set('anio', anio - 1);
-        lectura = await pedirLista(pedir, config, consulta);
-        anotarRespuesta(lectura.codigo);
+// TAL-06 (10-dic-2026): buscar pedidos sueltos por nombre admite el año anterior y descarta otros IDs.
+const buscarLista = async ({ obraId, nombre, anio, consultar }) => {
+    const buscarPorNombre = async (anioBusqueda) => {
+        const lectura = await consultar(new URLSearchParams({ proyecto: nombre, anio: anioBusqueda }));
+        const obra = lectura.cuerpo?.obra;
+        if (obraId && obra && obra.id3g !== null && obra.id3g !== obraId) {
+            return { codigo: null, cuerpo: { obra: null, archivos: [] } };
+        }
+        return lectura;
+    };
+
+    let porNombre = !obraId;
+    let lectura = obraId ? await consultar(new URLSearchParams({ id3g: obraId })) : null;
+    if (nombre && (!lectura || lectura.cuerpo?.obra === null)) {
+        porNombre = true;
+        lectura = await buscarPorNombre(anio);
+        if (lectura.cuerpo?.obra === null && anio > 2018) lectura = await buscarPorNombre(anio - 1);
     }
-    if (lectura.codigo === 409) return resultado('varias', AVISO_VARIAS);
+
+    if (lectura.codigo === 409) return resultado('varias', obraId && porNombre ? AVISO_VARIAS_CON_ID : AVISO_VARIAS);
     if (lectura.codigo !== null) {
-        console.warn('[Archivos de Ventas]', lectura.codigo, campo);
+        if (!lectura.enPausa) console.warn('[Archivos de Ventas]', lectura.codigo, porNombre ? 'proyecto' : 'id3g');
         return resultado('error', avisoDeFalla(lectura.codigo));
     }
 
     const { obra, hayMas, archivos } = lectura.cuerpo;
+    if (!obra) return resultado('ok', AVISO_SIN_OBRA);
     const salida = { ...resultado(), obra, hayMas: hayMas === true };
     if (salida.hayMas) salida.aviso = 'Se enseñan los 200 archivos más nuevos de Ventas.';
-    if (!obra) return salida;
     for (const a of archivos) {
         if (typeof a?.id !== 'string' || !ID_VENTAS.test(a.id)) continue;
         if (!TIPOS_VISIBLES.includes(a.tipo) || esExcluido(String(a.nombre ?? ''))) {
@@ -195,11 +216,13 @@ export const listarArchivosObraVentas = async ({ obraId, nombre, anio }, {
     const config = configArchivosVentas(env);
     if (!config.completa) return resultado('sin-configurar', AVISO_CONFIG);
 
-    const porId = ID3G.test(obraId);
-    const campo = porId ? 'id3g' : 'proyecto';
-    const valor = porId ? obraId : String(nombre ?? '').trim().slice(0, 200).trim();
-    if (!porId && (valor.length < 3 || !Number.isInteger(Number(anio)) || anio < 2018 || anio > 2100)) return resultado();
-    const clave = porId ? `id3g:${valor}` : `proyecto:${normalizar(valor)}:${anio}`;
+    // TAL-06 (10-dic-2026): el nombre se prepara también cuando la clave de la caché es el ID.
+    const idValido = ID3G.test(obraId) ? obraId : null;
+    const nombreRecortado = String(nombre ?? '').trim().slice(0, 200).trim();
+    const nombreValido = nombreRecortado.length >= 3 && Number.isInteger(Number(anio)) && anio >= 2018 && anio <= 2100
+        ? nombreRecortado : null;
+    if (!idValido && !nombreValido) return resultado();
+    const clave = idValido ? `id3g:${idValido}` : `proyecto:${normalizar(nombreValido)}:${anio}`;
 
     const momento = ahora();
     for (const [key, entrada] of cache) {
@@ -207,11 +230,33 @@ export const listarArchivosObraVentas = async ({ obraId, nombre, anio }, {
     }
     let entrada = cache.get(clave);
     if (!entrada) {
+        // TAL-06 (10-dic-2026): la pausa deja usar la caché e impide también los respaldos pendientes.
+        const fallo = fallaEnPausa(momento);
+        if (fallo !== null) return resultado('error', avisoDeFalla(fallo));
+
+        const quitarEntrada = () => {
+            if (cache.get(clave) === entrada) cache.delete(clave);
+        };
+        const consultar = async (consulta) => {
+            const fallo = fallaEnPausa(ahora());
+            if (fallo !== null) {
+                quitarEntrada();
+                return { codigo: fallo, enPausa: true };
+            }
+            const lectura = await pedirLista(pedir, config, consulta);
+            const { codigo } = lectura;
+            anotarRespuesta(codigo === 409 ? null : codigo);
+            if (codigo === 'sin respuesta' || codigo === 429 || (codigo >= 500 && codigo < 600)) {
+                pausaLista = { codigo, hasta: ahora() + PAUSA_LISTA_MS };
+            }
+            return lectura;
+        };
+
         // TAL-06 (10-dic-2026): compartir el aviso y quitar la entrada fallida permite reintentar de inmediato.
         entrada = {
             hasta: Infinity,
-            promesa: buscarLista({ campo, valor, anio, pedir, config }).catch(() => {
-                if (cache.get(clave) === entrada) cache.delete(clave);
+            promesa: buscarLista({ obraId: idValido, nombre: nombreValido, anio, consultar }).catch(() => {
+                quitarEntrada();
                 anotarRespuesta('sin respuesta');
                 return ventasSinRespuesta();
             })

@@ -124,6 +124,45 @@ const servidor = async (t) => {
     return (ruta) => local.pedir('GET', ruta);
 };
 
+// TAL-06 (10-dic-2026): las pruebas de orden controlan cada espera sin usar sockets ni demoras reales.
+const aplazar = () => {
+    let resolver;
+    let rechazar;
+    const promesa = new Promise((resolve, reject) => {
+        resolver = resolve;
+        rechazar = reject;
+    });
+    return { promesa, resolver, rechazar };
+};
+
+const llamarControlador = async (controlador, req) => {
+    const salida = { status: 200 };
+    await controlador(req, {
+        status(codigo) { salida.status = codigo; return this; },
+        json(cuerpo) { salida.json = cuerpo; return this; }
+    });
+    return salida;
+};
+
+// TAL-06 (10-dic-2026): se comprueba la bandera apagada aun donde no se pueden abrir sockets.
+test('Con la bandera apagada los controladores entregan Drive y producción sin llamadas a Ventas ni al ID 3G', async () => {
+    ponerCarpetaVentasDrive();
+    const calendario = await llamarControlador(obtenerCarpetaVentasProyecto, {
+        query: { nombre: NOMBRE, mes: 'ENERO', anio: '2027' }
+    });
+    const params = { id: String(PROYECTO.id) };
+    const tablero = await llamarControlador(obtenerCarpetaProduccion, { params, query: { ventas: '1' } });
+    assert.equal(calendario.status, 200);
+    assert.equal(calendario.json.data.carpeta.id, 'carpeta_drive_prueba');
+    assert.deepEqual(calendario.json.data.archivos.map((a) => a.id), ['archivo_drive_prueba']);
+    assert.equal('avisoVentas' in calendario.json.data, false);
+    assert.deepEqual(tablero, await llamarControlador(obtenerCarpetaProduccion, { params, query: {} }));
+    assert.equal(tablero.status, 200);
+    assert.deepEqual(tablero.json.data.archivos, []);
+    assert.deepEqual(consultas, []);
+    assert.deepEqual(solicitudes, []);
+});
+
 // TAL-06 (10-dic): la bandera apagada conserva las respuestas y tampoco cruza el ID de la obra.
 test('La bandera viene apagada y salud solo agrega la pieza al encenderla', async () => {
     assert.equal(S.archivosVentasEncendida(), false);
@@ -315,8 +354,9 @@ test('Varias obras y fallas se avisan sin usar textos de Ventas y se guardan 15 
         assert.match(r.aviso, codigo === 409 ? /varias obras.*ID 3G/ : new RegExp(String(codigo)));
         assert.equal(JSON.stringify(r).includes(LLAVE), false);
         assert.equal(solicitudes.length, antes + 1);
-        assert.equal(S.piezaArchivosVentas(ENV).estado, 'aviso');
-        assert.equal(S.piezaArchivosVentas(ENV).mensaje.includes(String(codigo)), true);
+        // TAL-06 (10-dic-2026): el 409 confirma que la conexión funciona.
+        assert.equal(S.piezaArchivosVentas(ENV).estado, codigo === 409 ? 'ok' : 'aviso');
+        assert.equal(S.piezaArchivosVentas(ENV).mensaje.includes(String(codigo)), codigo !== 409);
         momento += 14999;
         await S.listarArchivosObraVentas({ nombre: NOMBRE, anio: 2027 }, opciones);
         assert.equal(solicitudes.length, antes + 1);
@@ -326,8 +366,167 @@ test('Varias obras y fallas se avisan sin usar textos de Ventas y se guardan 15 
     }
     assert.equal(registros.includes('[Archivos de Ventas] 401 proyecto'), true);
     ponerPuerta(() => respuesta());
+    // TAL-06 (10-dic-2026): el último reintento también falló y abre otra pausa completa.
+    momento += 15000;
     await S.listarArchivosObraVentas(BUSQUEDA, opciones);
     assert.equal(S.piezaArchivosVentas(ENV).estado, 'ok');
+});
+
+// TAL-06 (10-dic-2026): los pedidos sueltos se pueden encontrar por nombre y quedan en la caché del ID.
+test('Si el ID no aparece, Ventas busca por el nombre recortado y el año, incluso el anterior', async () => {
+    const nombre = NOMBRE + ' '.repeat(160) + 'OBRA DE PRUEBA';
+    ponerPuerta((u) => u.searchParams.get('anio') === '2026'
+        ? respuesta(200, { ...LISTA, obra: { ...OBRA, id3g: null, anio: 2026 } })
+        : respuesta(200, { obra: null, archivos: [] }));
+
+    const r = await S.listarArchivosObraVentas({ ...BUSQUEDA, nombre }, { env: ENV });
+    assert.equal(r.estado, 'ok');
+    assert.equal(r.obra.id3g, null);
+    assert.equal(r.obra.anio, 2026);
+    assert.deepEqual(r.archivos.map((a) => a.id), [S.idEnPantalla(ID)]);
+    assert.deepEqual(solicitudes.map(({ direccion }) => [...direccion.searchParams]), [
+        [['id3g', ID3G]],
+        [['proyecto', nombre.slice(0, 200).trim()], ['anio', '2027']],
+        [['proyecto', nombre.slice(0, 200).trim()], ['anio', '2026']]
+    ]);
+    assert.strictEqual(await S.listarArchivosObraVentas({ obraId: ID3G }, { env: ENV }), r);
+    assert.equal(solicitudes.length, 3);
+});
+
+// TAL-06 (10-dic-2026): una obra con otro ID y una lista sin obra dejan el mismo aviso sin archivos.
+test('Una obra con otro ID queda fuera del respaldo y una búsqueda sin obra avisa', async () => {
+    const otraObra = { ...OBRA, id3g: '3G-27-000001' };
+    for (const [busqueda, obra, peticiones] of [
+        [BUSQUEDA, otraObra, 3],
+        [BUSQUEDA, null, 3],
+        [{ nombre: NOMBRE, anio: 2027 }, null, 2],
+        [{ ...BUSQUEDA, nombre: ' X ' }, null, 1],
+        [{ ...BUSQUEDA, anio: 2027.5 }, null, 1],
+        [{ ...BUSQUEDA, anio: 2017 }, null, 1],
+        [{ ...BUSQUEDA, anio: 2101 }, null, 1],
+        [{ ...BUSQUEDA, anio: 2018 }, null, 2]
+    ]) {
+        S._olvidarCacheVentas();
+        const antes = solicitudes.length;
+        ponerPuerta((u) => respuesta(200, { ...LISTA, obra: u.searchParams.has('id3g') ? null : obra }));
+        const r = await S.listarArchivosObraVentas(busqueda, { env: ENV });
+        assert.equal(solicitudes.length, antes + peticiones);
+        assert.deepEqual(r, {
+            estado: 'ok', obra: null, archivos: [], ocultos: 0, hayMas: false,
+            aviso: 'Ventas no tiene archivos ligados a esta obra.'
+        });
+        assert.equal(await S.abrirArchivoVentas(S.idEnPantalla(ID), { env: ENV }), null);
+    }
+});
+
+// TAL-06 (10-dic-2026): el 409 del año anterior o del respaldo es un caso de datos y deja salud en ok.
+test('El 409 deja salud en ok aunque llegue en el respaldo por nombre o en el año anterior', async () => {
+    for (const [busqueda, anioVarias] of [
+        [{ nombre: NOMBRE, anio: 2027 }, '2026'], [BUSQUEDA, '2027'], [BUSQUEDA, '2026']
+    ]) {
+        S._olvidarCacheVentas();
+        ponerPuerta(() => respuesta(401));
+        await S.listarArchivosObraVentas({ ...BUSQUEDA, obraId: '3G-27-000001' }, { env: ENV });
+        assert.equal(S.piezaArchivosVentas(ENV).estado, 'aviso');
+        ponerPuerta((u) => u.searchParams.get('anio') === anioVarias
+            ? respuesta(409)
+            : respuesta(200, { obra: null, archivos: [] }));
+        const r = await S.listarArchivosObraVentas(busqueda, { env: ENV });
+        assert.equal(r.estado, 'varias');
+        assert.equal(r.aviso, busqueda.obraId
+            ? 'Ventas no encontró esta obra por su ID 3G y tiene varias con ese nombre; no se puede saber cuál.'
+            : 'Ventas tiene varias obras con ese nombre; hace falta el ID 3G de la obra para saber cuál.');
+        assert.equal(solicitudes.at(-1).direccion.searchParams.get('anio'), anioVarias);
+        assert.equal(S.piezaArchivosVentas(ENV).estado, 'ok');
+    }
+});
+
+// TAL-06 (10-dic-2026): el límite de cuatro segundos cubre también la lectura de la lista.
+test('El tope de la lista aborta la lectura del JSON a los 4000 ms', async (t) => {
+    assert.equal(S.TOPE_LISTA_MS, 4000);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    ponerPuerta((_direccion, { signal }) => ({
+        ok: true,
+        json: () => new Promise((_resolver, rechazar) => {
+            signal.addEventListener('abort', () => rechazar(signal.reason), { once: true });
+        })
+    }));
+    const pendiente = S.listarArchivosObraVentas(BUSQUEDA, { env: ENV });
+    await siguienteVuelta();
+    const { signal } = solicitudes[0].opciones;
+    t.mock.timers.tick(3999);
+    assert.equal(signal.aborted, false);
+    t.mock.timers.tick(1);
+    assert.equal(signal.aborted, true);
+    assert.match((await pendiente).aviso, /sin respuesta/);
+});
+
+// TAL-06 (10-dic-2026): otra obra usa la caché si la tiene y puede volver a pedir justo al vencer la pausa.
+test('Una caída pausa obras distintas durante 15 segundos sin guardar sus avisos en caché', async () => {
+    for (const codigo of [503, 429, 'sin respuesta']) {
+        S._olvidarCacheVentas();
+        let momento = 1000;
+        const opciones = { env: ENV, ahora: () => momento };
+        const guardada = { ...BUSQUEDA, obraId: '3G-27-000001' };
+        const bloqueada = { ...BUSQUEDA, obraId: '3G-27-000002' };
+        ponerPuerta(() => respuesta());
+        const previa = await S.listarArchivosObraVentas(guardada, opciones);
+
+        ponerPuerta(() => {
+            if (codigo === 'sin respuesta') throw new Error('Red de prueba no disponible');
+            return respuesta(codigo);
+        });
+        const fallo = await S.listarArchivosObraVentas(BUSQUEDA, opciones);
+        const antes = solicitudes.length;
+        assert.equal(fallo.estado, 'error');
+        assert.match(fallo.aviso, new RegExp(String(codigo)));
+        momento += 14999;
+        assert.deepEqual(await S.listarArchivosObraVentas(bloqueada, opciones), fallo);
+        assert.strictEqual(await S.listarArchivosObraVentas(guardada, opciones), previa);
+        assert.equal(solicitudes.length, antes);
+
+        momento++;
+        ponerPuerta(() => respuesta());
+        assert.equal((await S.listarArchivosObraVentas(bloqueada, opciones)).estado, 'ok');
+        assert.equal(solicitudes.length, antes + 1);
+    }
+});
+
+// TAL-06 (10-dic-2026): los 4xx ajenos a cuota no frenan otras listas y limpiar la caché quita la pausa.
+test('Un 401, 403, 404, 409 o 421 deja pedir otra obra y el reinicio borra una pausa activa', async () => {
+    const otraObra = { ...BUSQUEDA, obraId: '3G-27-000001' };
+    const opciones = { env: ENV, ahora: () => 0 };
+    for (const codigo of [401, 403, 404, 409, 421, 503]) {
+        S._olvidarCacheVentas();
+        ponerPuerta(() => respuesta(codigo));
+        await S.listarArchivosObraVentas(BUSQUEDA, opciones);
+        if (codigo === 503) S._olvidarCacheVentas();
+        const antes = solicitudes.length;
+        ponerPuerta(() => respuesta());
+        assert.equal((await S.listarArchivosObraVentas(otraObra, opciones)).estado, 'ok');
+        assert.equal(solicitudes.length, antes + 1);
+    }
+});
+
+// TAL-06 (10-dic-2026): otra obra pudo empezar antes de la caída y llegar al respaldo durante la pausa.
+test('La pausa también detiene el respaldo pendiente de otra obra y deja reintentar al vencer', async () => {
+    let momento = 0;
+    const opciones = { env: ENV, ahora: () => momento };
+    const idPendiente = aplazar();
+    const otraObra = { ...BUSQUEDA, obraId: '3G-27-000001' };
+    ponerPuerta((u) => u.searchParams.get('id3g') === otraObra.obraId ? idPendiente.promesa : respuesta(503));
+    const pendiente = S.listarArchivosObraVentas(otraObra, opciones);
+    const fallo = await S.listarArchivosObraVentas(BUSQUEDA, opciones);
+    momento = 14999;
+    idPendiente.resolver(respuesta(200, { obra: null, archivos: [] }));
+    assert.deepEqual(await pendiente, fallo);
+    assert.equal(solicitudes.length, 2);
+
+    // Si el aviso de la pausa se guardara en caché, la obra seguiría sin poder pedir a los 15 s.
+    momento = 15000;
+    ponerPuerta(() => respuesta());
+    assert.equal((await S.listarArchivosObraVentas(otraObra, opciones)).estado, 'ok');
+    assert.equal(solicitudes.length, 3);
 });
 
 test('El filtro cuenta lo reservado y da a cada archivo visible la forma de Drive', async () => {
@@ -378,6 +577,116 @@ test('Con el mes de 2027 se usa obra_id y Ventas rescata la respuesta si Drive f
     const fallida = await get(rutaCalendario(2027));
     assert.equal(fallida.status, 500);
     assert.equal(fallida.texto, JSON.stringify({ success: false, message: FALLA_DRIVE }));
+});
+
+// TAL-06 (10-dic-2026): un cruce parecido sigue dando datos de producción, pero no presta su ID 3G.
+test('El calendario solo usa el ID 3G con un nombre exacto después de normalizar', async () => {
+    Object.assign(process.env, ENV);
+    ponerCarpetaVentasDrive();
+    const idAnterior = ID3G.replace('-27-', '-26-');
+    const nombreCalendario = NOMBRE + ' / MTO';
+    ponerProyecto(PROYECTO_2026, idAnterior);
+    ponerPuerta((u) => u.searchParams.has('id3g')
+        ? respuesta(200, {
+            obra: { ...OBRA, id3g: idAnterior, anio: 2026 },
+            archivos: [{ ...ARCHIVO, nombre: 'Diseño anterior.pdf' }]
+        })
+        : respuesta(200, { obra: { ...OBRA, nombre: nombreCalendario, id3g: null }, archivos: [] }));
+
+    const query = { nombre: nombreCalendario, mes: 'ENERO', anio: '2027' };
+    const parecida = await llamarControlador(obtenerCarpetaVentasProyecto, { query });
+    assert.equal(parecida.status, 200);
+    assert.equal(parecida.json.data.proyecto.nombre, PROYECTO_2026.nombre);
+    assert.equal(parecida.json.data.carpeta.id, 'carpeta_drive_prueba');
+    assert.deepEqual(parecida.json.data.archivos.map((a) => a.id), ['archivo_drive_prueba']);
+    assert.deepEqual(consultas, []);
+    assert.deepEqual(solicitudes.map(({ direccion }) => [...direccion.searchParams]), [
+        [['proyecto', nombreCalendario], ['anio', '2027']]
+    ]);
+
+    const exacta = await llamarControlador(obtenerCarpetaVentasProyecto, {
+        query: { ...query, nombre: NOMBRE.toLowerCase() }
+    });
+    assert.equal(exacta.status, 200);
+    assert.equal(consultas.length, 1);
+    assert.equal(consultas[0].opciones.replacements.id, PROYECTO_2026.id);
+    assert.deepEqual([...solicitudes.at(-1).direccion.searchParams], [['id3g', idAnterior]]);
+    assert.deepEqual(exacta.json.data.archivos.map((a) => a.id), ['archivo_drive_prueba', S.idEnPantalla(ID)]);
+});
+
+// TAL-06 (10-dic-2026): se deja avanzar la carpeta y su listado mientras Ventas sigue pendiente.
+test('El calendario empieza Ventas en paralelo con la búsqueda y el listado de Drive', async () => {
+    Object.assign(process.env, ENV);
+    const carpeta = aplazar();
+    const listado = aplazar();
+    const ventas = aplazar();
+    const arranques = [];
+    const carpetaDrive = { data: { files: [{
+        id: 'carpeta_drive_prueba', name: NOMBRE, mimeType: 'application/vnd.google-apps.folder'
+    }] } };
+    const listadoDrive = { data: { files: [] } };
+    ponerDrive(({ q }) => {
+        if (q.includes('raiz_drive_prueba')) {
+            arranques.push('buscar carpeta');
+            return carpeta.promesa;
+        }
+        arranques.push('listar archivos');
+        return listado.promesa;
+    });
+    ponerPuerta(() => {
+        arranques.push('pedir Ventas');
+        return ventas.promesa;
+    });
+
+    const query = { nombre: NOMBRE, mes: 'ENERO', anio: '2027' };
+    const pendiente = llamarControlador(obtenerCarpetaVentasProyecto, { query });
+    try {
+        await siguienteVuelta();
+        assert.deepEqual(arranques, ['buscar carpeta', 'pedir Ventas']);
+        carpeta.resolver(carpetaDrive);
+        await siguienteVuelta();
+        assert.deepEqual(arranques, ['buscar carpeta', 'pedir Ventas', 'listar archivos']);
+        listado.resolver(listadoDrive);
+        ventas.resolver(respuesta());
+        const r = await pendiente;
+        assert.equal(r.status, 200);
+        assert.equal(r.json.data.carpeta.id, 'carpeta_drive_prueba');
+        assert.deepEqual(r.json.data.archivos.map((a) => a.id), [S.idEnPantalla(ID)]);
+    } finally {
+        carpeta.resolver(carpetaDrive);
+        listado.resolver(listadoDrive);
+        ventas.resolver(respuesta());
+        await pendiente;
+    }
+});
+
+// TAL-06 (10-dic-2026): si producción tarda, Drive puede terminar sin esperar el cruce del proyecto.
+test('El calendario puede listar Drive antes de que producción entregue el proyecto', async () => {
+    Object.assign(process.env, ENV);
+    const proyecto = aplazar();
+    ProduccionProyecto.findAll = () => proyecto.promesa;
+    const carpetasLeidas = [];
+    ponerDrive(({ q }) => {
+        carpetasLeidas.push(q);
+        return { data: { files: q.includes('raiz_drive_prueba')
+            ? [{ id: 'carpeta_drive_prueba', name: NOMBRE, mimeType: 'application/vnd.google-apps.folder' }]
+            : [] } };
+    });
+
+    const query = { nombre: NOMBRE, mes: 'ENERO', anio: '2027' };
+    const pendiente = llamarControlador(obtenerCarpetaVentasProyecto, { query });
+    try {
+        await siguienteVuelta();
+        assert.equal(carpetasLeidas.length, 2);
+        assert.match(carpetasLeidas[1], /carpeta_drive_prueba/);
+        assert.deepEqual(consultas, []);
+        assert.deepEqual(solicitudes, []);
+    } finally {
+        proyecto.resolver([PROYECTO]);
+        await pendiente;
+    }
+    assert.equal((await pendiente).status, 200);
+    assert.equal(solicitudes.length, 1);
 });
 
 test('El año del calendario, la llave y la fecha de entrada deciden cuándo consultar a Ventas', async (t) => {
@@ -615,6 +924,70 @@ test('El tablero suma Ventas tanto a la rama de Drive como a la de B2', async (t
         assert.equal(extra.json.data.aviso, base.json.data.aviso);
         assert.deepEqual(extra.json.data.archivos.slice(0, -1), base.json.data.archivos);
         assert.equal(extra.json.data.archivos.at(-1).categoria, 'ventas');
+    }
+});
+
+// TAL-06 (10-dic-2026): una lista de Ventas adelantada solo habilita archivos si producción la entrega.
+test('El tablero pide Ventas durante el listado de producción y un 500 deja sus archivos sin permiso', async () => {
+    Object.assign(process.env, ENV);
+    ponerProyecto({ ...PROYECTO, drive_folder_id: 'carpeta_produccion_paralela_prueba' });
+    const listado = aplazar();
+    const ventas = aplazar();
+    const arranques = [];
+    ponerDrive(() => {
+        arranques.push('listar producción');
+        return listado.promesa;
+    });
+    ponerPuerta(() => {
+        arranques.push('pedir Ventas');
+        return ventas.promesa;
+    });
+
+    const params = { id: String(PROYECTO.id) };
+    const pendiente = llamarControlador(obtenerCarpetaProduccion, { params, query: { ventas: '1' } });
+    try {
+        await siguienteVuelta();
+        assert.deepEqual(new Set(arranques), new Set(['listar producción', 'pedir Ventas']));
+        assert.equal(solicitudes.length, 1);
+        ventas.resolver(respuesta());
+        await siguienteVuelta();
+        listado.rechazar(new Error(FALLA_DRIVE));
+        const r = await pendiente;
+        assert.equal(r.status, 500);
+        const archivo = await llamarControlador(obtenerArchivoCarpetaProduccion, {
+            params: { archivoId: S.idEnPantalla(ID) }
+        });
+        assert.deepEqual(archivo, { status: 404, json: NO_DISPONIBLE });
+        assert.equal(solicitudes.length, 1);
+    } finally {
+        ventas.resolver(respuesta());
+        listado.resolver({ data: { files: [] } });
+        await pendiente;
+    }
+});
+
+// TAL-06 (10-dic-2026): la lectura del ID puede fallar cuando la respuesta de producción ya salió.
+test('El tablero atiende un rechazo tardío de Ventas después del 500 de producción', async () => {
+    Object.assign(process.env, ENV);
+    const obraId = aplazar();
+    let inicioId = false;
+    sequelize.query = () => {
+        inicioId = true;
+        return obraId.promesa;
+    };
+    servicioDrive.sincronizarProyecto = async () => { throw new Error(FALLA_DRIVE); };
+
+    try {
+        const r = await llamarControlador(obtenerCarpetaProduccion, {
+            params: { id: String(PROYECTO.id) }, query: { ventas: '1' }
+        });
+        assert.equal(r.status, 500);
+        assert.equal(inicioId, true);
+        obraId.rechazar(new Error('Falló la lectura del ID 3G de prueba'));
+        await siguienteVuelta();
+        assert.deepEqual(solicitudes, []);
+    } finally {
+        obraId.resolver([[]]);
     }
 });
 
