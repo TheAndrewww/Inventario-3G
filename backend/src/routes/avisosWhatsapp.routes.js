@@ -22,6 +22,7 @@ import BitacoraAviso from '../models/BitacoraAviso.js';
 import { ORIGENES_BITACORA } from './sistemas/bitacora.js';
 import { anotarLatido } from './sistemas/latidos.js';
 import { llegadaConDatos } from '../models/OrdenSeguimiento.js';
+import { puedeCambiarDecision, ROLES_CANCELAN } from '../utils/ordenesWhatsapp.js';
 
 const router = express.Router();
 
@@ -295,6 +296,149 @@ router.post('/:id/resultado', async (req, res) => {
 /** Deja un teléfono en sus últimos 10 dígitos, para comparar sin importar el formato. */
 const soloDigitos = (valor) => (valor || '').toString().replace(/\D/g, '').slice(-10);
 
+/** Corrige la decisión de una orden ya autorizada o rechazada por WhatsApp (ver /:id/decision con `cambio`). */
+const cambiarDecision = async ({ orden, aprobado, autorizador, motivo }) => {
+    const recibido = (orden.detalles || []).reduce((s, d) => s + (parseFloat(d.cantidad_recibida) || 0), 0);
+    const v = puedeCambiarDecision({ estado: orden.estado, aprobado, fechaAprobacion: orden.fecha_aprobacion, recibido });
+    const palabra = orden.estado === 'enviada' ? 'autorizada' : orden.estado;
+    if (!v.ok) {
+        if (v.motivo === 'igual') return { body: { success: true, yaProcesada: true, message: `La orden ${orden.ticket_id} ya estaba ${palabra}` } };
+        const porque = v.motivo === 'tarde' ? (Number.isFinite(v.minutos) ? `desde hace ${v.minutos} min` : 'desde antes')
+            : v.motivo === 'recibida' ? 'y almacén ya recibió material' : `(${orden.estado})`;
+        return { status: 409, body: { success: false, fueraDeTiempo: true, message: `La orden ${orden.ticket_id} ya estaba ${palabra} ${porque}; para cambiarla hágalo desde el panel.` } };
+    }
+
+    if (!aprobado) {
+        await orden.update({
+            estado: 'rechazada', aprobado_por_id: autorizador.id, fecha_aprobacion: new Date(),
+            motivo_rechazo: motivo || `Corregida a rechazo por ${autorizador.nombre} desde WhatsApp`
+        });
+        await SolicitudCompra.update(
+            { estado: 'pendiente', orden_compra_id: null,
+              observaciones: `[Revertida automáticamente] La orden ${orden.ticket_id} fue rechazada desde WhatsApp. Solicitud vuelve a estado pendiente.` },
+            { where: { orden_compra_id: orden.id, estado: { [Op.in]: ['cancelada', 'en_orden'] } } }
+        ).catch(e => console.error('No se pudieron revertir las solicitudes:', e.message));
+        // El «se pidió» que todavía no recoge Julia ya no va.
+        await AvisoWhatsApp.update(
+            { estado: 'descartado', error: 'La orden se corrigió a rechazada antes de salir' },
+            { where: { referencia_id: orden.id, tipo: 'orden_aprobada', estado: 'pendiente' } }
+        ).catch(() => {});
+        console.log(`🛒 Orden ${orden.ticket_id} corregida a RECHAZADA por ${autorizador.nombre} desde WhatsApp`);
+        return { body: { success: true, cambiada: true, aprobado: false, avisarEnGrupo: true,
+            message: `Corregido: la orden ${orden.ticket_id} queda *rechazada* (${autorizador.nombre}).\nEl material vuelve a la lista para corregirlo:\n${urlSolicitudes()}` } };
+    }
+
+    // ❌ → ✅: las solicitudes que el rechazo devolvió a la lista regresan a esta orden (si nadie las tomó ya).
+    await SolicitudCompra.update(
+        { estado: 'en_orden', orden_compra_id: orden.id, observaciones: `La orden ${orden.ticket_id} se corrigió a autorizada desde WhatsApp.` },
+        { where: { estado: 'pendiente', orden_compra_id: null, observaciones: { [Op.like]: `%La orden ${orden.ticket_id} fue rechazada%` } } }
+    ).catch(e => console.error('No se pudieron religar las solicitudes:', e.message));
+    await orden.update({
+        estado: 'enviada', motivo_rechazo: null, aprobado_por_id: autorizador.id,
+        fecha_aprobacion: new Date(), fecha_envio: new Date()
+    });
+    import('../services/whatsapp.service.js')
+        .then(({ avisarRequisicionesOrdenAprobada }) => avisarRequisicionesOrdenAprobada(orden))
+        .catch(e => console.error('Error al avisar a Requisiciones:', e.message));
+    console.log(`🛒 Orden ${orden.ticket_id} corregida a AUTORIZADA por ${autorizador.nombre} desde WhatsApp`);
+    // La línea «✅ X autorizada…» la da Julia al recibir el 'orden_aprobada' (igual que una autorización normal).
+    return { body: { success: true, cambiada: true, aprobado: true, avisarEnGrupo: false,
+        message: `Orden ${orden.ticket_id} corregida a autorizada por ${autorizador.nombre}.` } };
+};
+
+/** Resumen de una orden para Julia: proveedor, quién la pidió y qué lleva. */
+const resumenOrden = (o, avisoId) => ({
+    id: o.id,
+    folio: o.ticket_id,
+    estado: o.estado,
+    creada: o.created_at,
+    proveedor: o.proveedor?.nombre || null,
+    pidio: o.creador ? { nombre: o.creador.nombre, telefono: soloDigitos(o.creador.telefono) || null } : null,
+    articulos: (o.detalles || []).map(d => ({
+        nombre: d.articulo?.nombre || 'Artículo',
+        cantidad: parseFloat(d.cantidad_solicitada) || 0,
+        unidad: d.articulo?.unidad || ''
+    })),
+    aviso_id: avisoId || null
+});
+
+/**
+ * GET /api/avisos-whatsapp/ordenes/abiertas?dias=3
+ * Órdenes por aprobar con al menos `dias` de vida, la más vieja primero. Julia las pregunta en Compras
+ * (¿siguen o se cancelan?) para que no se queden meses abiertas (10-dic-2026: 9 órdenes desde octubre).
+ * `aviso_id` es el aviso de autorización vigente (no reemplazado): con él se autoriza desde la lista.
+ */
+router.get('/ordenes/abiertas', async (req, res) => {
+    try {
+        const dias = Math.max(Number(req.query.dias ?? 3), 0);
+        const hasta = new Date(Date.now() - dias * 86400000);
+        const ordenes = await OrdenCompra.findAll({
+            where: { estado: 'pendiente_aprobacion', created_at: { [Op.lte]: hasta } },
+            include: [
+                { model: Usuario, as: 'creador', attributes: ['id', 'nombre', 'telefono'], required: false },
+                { model: Proveedor, as: 'proveedor', attributes: ['id', 'nombre'], required: false },
+                { model: DetalleOrdenCompra, as: 'detalles', include: [{ model: Articulo, as: 'articulo', attributes: ['id', 'nombre', 'unidad'] }] }
+            ],
+            order: [['created_at', 'ASC']]
+        });
+        const avisos = ordenes.length ? await AvisoWhatsApp.findAll({
+            where: { tipo: 'aprobacion_orden', referencia_id: ordenes.map(o => o.id), reemplazado_por_id: null },
+            attributes: ['id', 'referencia_id'], order: [['id', 'DESC']]
+        }) : [];
+        const avisoDe = new Map();
+        for (const a of avisos) if (!avisoDe.has(a.referencia_id)) avisoDe.set(a.referencia_id, a.id);
+        res.json({ success: true, data: ordenes.map(o => resumenOrden(o, avisoDe.get(o.id))) });
+    } catch (error) {
+        console.error('Error al listar órdenes abiertas:', error);
+        res.status(500).json({ success: false, message: 'Error al listar órdenes abiertas', error: error.message });
+    }
+});
+
+/**
+ * POST /api/avisos-whatsapp/ordenes/:id/cancelar   Body: { telefono, motivo? }
+ * Quien pidió la orden (o Compras, o un administrador) dice en el grupo que ya no hace falta: se CANCELA,
+ * no se rechaza. Sus solicitudes se cancelan también: si volvieran a «pendiente» el aviso de Compras las
+ * anunciaría otra vez como material por pedir. Solo órdenes que no se han autorizado (por aprobar o rechazadas).
+ */
+router.post('/ordenes/:id/cancelar', async (req, res) => {
+    try {
+        const digitos = soloDigitos(req.body?.telefono);
+        if (!digitos) return res.status(400).json({ success: false, message: 'No se recibió el teléfono de quien pide cancelar' });
+
+        const orden = await OrdenCompra.findByPk(req.params.id, {
+            include: [{ model: Proveedor, as: 'proveedor', attributes: ['id', 'nombre'], required: false }]
+        });
+        if (!orden) return res.status(404).json({ success: false, message: 'La orden ya no existe' });
+
+        const usuarios = await Usuario.findAll({ where: { activo: true }, attributes: ['id', 'nombre', 'rol', 'telefono'] });
+        const quien = usuarios.find(u => soloDigitos(u.telefono) === digitos);
+        if (!quien || !(quien.id === orden.usuario_creador_id || ROLES_CANCELAN.includes(quien.rol))) {
+            return res.status(403).json({ success: false, message: `Solo quien pidió la orden ${orden.ticket_id}, Compras o un administrador pueden cancelarla.` });
+        }
+
+        if (orden.estado === 'cancelada') return res.json({ success: true, yaProcesada: true, message: `La orden ${orden.ticket_id} ya estaba cancelada` });
+        if (!['pendiente_aprobacion', 'rechazada'].includes(orden.estado)) {
+            return res.status(409).json({ success: false, message: `La orden ${orden.ticket_id} ya está ${orden.estado === 'enviada' ? 'autorizada' : orden.estado}; esa se cancela desde el panel.` });
+        }
+
+        const motivo = String(req.body?.motivo || '').trim() || `${quien.nombre} dijo en Compras que ya no hace falta`;
+        await orden.update({
+            estado: 'cancelada',
+            observaciones: `${orden.observaciones ? orden.observaciones + '\n\n' : ''}[ANULADA] ${new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })}: ${motivo} (WhatsApp)`
+        });
+        const [solicitudes] = await SolicitudCompra.update(
+            { estado: 'cancelada', observaciones: `Cancelada: su orden ${orden.ticket_id} se canceló por WhatsApp (${quien.nombre}: ya no hace falta).` },
+            { where: { orden_compra_id: orden.id, estado: 'en_orden' } }
+        );
+        console.log(`🛒 Orden ${orden.ticket_id} cancelada por ${quien.nombre} desde WhatsApp (${solicitudes} solicitud(es))`);
+        res.json({ success: true, folio: orden.ticket_id, proveedor: orden.proveedor?.nombre || null, solicitudes,
+            message: `Orden ${orden.ticket_id} cancelada por ${quien.nombre}.` });
+    } catch (error) {
+        console.error('Error al cancelar la orden:', error);
+        res.status(500).json({ success: false, message: 'Error al cancelar la orden', error: error.message });
+    }
+});
+
 /**
  * POST /api/avisos-whatsapp/:id/decision
  * El bot reporta que alguien reaccionó sobre un aviso de autorización.
@@ -368,6 +512,13 @@ router.post('/:id/decision', async (req, res) => {
 
         if (!orden) {
             return res.status(404).json({ success: false, message: 'La orden ya no existe' });
+        }
+
+        // 10-dic-2026: el jefe palomeó por error y cambió la ✅ por ❌ en el mismo mensaje (FORMALASSER OC-101226-1517-03).
+        // Julia manda `cambio: true` cuando la reacción nueva contradice la que ya se aplicó: dentro de la ventana se corrige.
+        if (orden.estado !== 'pendiente_aprobacion' && req.body?.cambio && !aviso.reemplazado_por_id) {
+            const r = await cambiarDecision({ orden, aprobado: !!aprobado, autorizador, motivo });
+            return res.status(r.status || 200).json(r.body);
         }
 
         // Si ya se resolvió (por correo o desde el sistema), no se vuelve a mover.
