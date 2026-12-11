@@ -10,6 +10,10 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import VistaCarpeta from '../../rediseno2/produccion/VistaCarpeta';
+// TAL-06 (10-dic-2026): la cola se comparte entre todas las miniaturas de Ventas.
+import { crearCola, esArchivoDeVentas } from '../../rediseno2/produccion/colaMiniaturasVentas';
+
+const colaMiniaturasVentas = crearCola(2);
 
 const ICONOS = {
   imagen: ImageIcon,
@@ -26,7 +30,8 @@ const ICONOS = {
  * como object URL. Quien consulta no tiene acceso a Drive, por eso todo pasa
  * por aquí.
  */
-const useArchivoBlob = (ruta, activo = true) => {
+// TAL-06 (10-dic-2026): las descargas de Ventas se cancelan al salir de la cuadrícula o del visor.
+const useArchivoBlob = (ruta, activo = true, { ventas = false, miniatura = false } = {}) => {
   const [url, setUrl] = useState(null);
   const [error, setError] = useState(false);
 
@@ -35,10 +40,17 @@ const useArchivoBlob = (ruta, activo = true) => {
 
     let cancelado = false;
     let objectUrl = null;
+    const controlador = ventas ? new AbortController() : null;
+    const signal = controlador?.signal;
+    let liberar;
 
     (async () => {
       try {
-        const response = await api.get(ruta, { responseType: 'blob' });
+        if (signal && miniatura) {
+          liberar = await colaMiniaturasVentas.pedirTurno(signal);
+          if (cancelado) return;
+        }
+        const response = await api.get(ruta, signal ? { responseType: 'blob', signal } : { responseType: 'blob' });
         if (cancelado) return;
         const blob = new Blob([response.data], {
           type: response.headers['content-type'] || 'application/octet-stream'
@@ -47,25 +59,49 @@ const useArchivoBlob = (ruta, activo = true) => {
         setUrl(objectUrl);
       } catch {
         if (!cancelado) setError(true);
+      } finally {
+        liberar?.();
       }
     })();
 
     return () => {
       cancelado = true;
+      controlador?.abort();
+      liberar?.();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [ruta, activo]);
+  }, [ruta, activo, ventas, miniatura]);
 
   return { url, error };
 };
 
 const Miniatura = ({ archivo, ruta, onClick }) => {
   const esImagen = archivo.tipo === 'imagen';
-  const { url, error } = useArchivoBlob(ruta, esImagen);
+  // TAL-06 (10-dic-2026): espera a que la imagen de Ventas se acerque al área visible del cajón.
+  const ventas = esArchivoDeVentas(archivo);
+  const diferida = ventas && esImagen && typeof IntersectionObserver === 'function';
+  const refBoton = useRef(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!diferida) return;
+
+    const boton = refBoton.current;
+    const observador = new IntersectionObserver((entradas) => {
+      if (entradas.some((entrada) => entrada.isIntersecting)) {
+        setVisible(true);
+        observador.disconnect();
+      }
+    }, { root: boton.closest('.r2-cajon-cuerpo'), rootMargin: '200px' });
+    observador.observe(boton);
+    return () => observador.disconnect();
+  }, [diferida]);
+
+  const { url, error } = useArchivoBlob(ruta, esImagen && (!diferida || visible), { ventas, miniatura: true });
   const Icono = ICONOS[archivo.tipo] || File;
 
   return (
-    <button type="button" onClick={onClick} className="r2-prod-archivo" title={archivo.nombre}>
+    <button ref={diferida ? refBoton : null} type="button" onClick={onClick} className="r2-prod-archivo" title={archivo.nombre}>
       <span className="r2-prod-archivo-vista">
         {esImagen && url ? (
           <img src={url} alt="" />
@@ -84,7 +120,9 @@ const Miniatura = ({ archivo, ruta, onClick }) => {
 };
 
 const Visor = ({ archivo, ruta, onVolver }) => {
-  const { url, error } = useArchivoBlob(ruta);
+  // TAL-06 (10-dic-2026): el archivo abierto se pide directo para que no espere a las miniaturas.
+  const ventas = esArchivoDeVentas(archivo);
+  const { url, error } = useArchivoBlob(ruta, true, { ventas });
   return (
     <div className="r2-prod-visor">
       <div className="r2-prod-visor-cab">
@@ -150,7 +188,9 @@ const CarpetaProyectoModal = ({
   cargar,
   rutaArchivo,
   datosProyecto = null,
-  grupos = null,
+  grupos: gruposBase = null,
+  // TAL-06 (10-dic): el tablero puede agregar Ventas después de recibir sus archivos.
+  grupoVentas = null,
   onDatos = null,
   // 28-oct · algo propio de quien abre la carpeta, debajo de «Datos de la obra» (Producción: la hoja de calidad)
   extra = null
@@ -207,6 +247,11 @@ const CarpetaProyectoModal = ({
   if (!isOpen) return null;
 
   const archivos = datos?.archivos || [];
+
+  // TAL-06 (10-dic): sin archivos de Ventas se conservan los grupos de siempre.
+  const grupos = grupoVentas && gruposBase && archivos.some((a) => a.categoria === grupoVentas.clave)
+    ? [...gruposBase, grupoVentas]
+    : gruposBase;
 
   // Si la vista definió grupos, se reparten los archivos por categoría y se
   // deja al final lo que no cayó en ninguno.

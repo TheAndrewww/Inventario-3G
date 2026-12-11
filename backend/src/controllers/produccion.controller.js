@@ -3,6 +3,7 @@ import { Op } from 'sequelize';
 import produccionSheetsService from '../services/produccionSheets.service.js';
 import { festivosNegocio } from '../utils/calendarioLaboral.js';
 import { pronosticoParaTablero } from '../routes/sistemas/pronostico.js';
+// TAL-06 (10-dic): el tablero puede identificar una obra de 2027 en Ventas por su ID 3G.
 import { obraIdsDeProyectos } from '../services/obraId.service.js';
 import { clasificarCodigo, contarTerminal, revisarAreaDeEtapa } from '../middleware/codigoTerminal.middleware.js';
 import { calidadDetieneCierre, proyectoCerradoPorElAval, anotarPreparadoManual, correccionesParaArea } from '../services/calidad.service.js';
@@ -1019,8 +1020,14 @@ import {
 } from '../services/driveProduccion.service.js';
 // N.º 38 (junta del 5-dic) · la producción de las obras de 2027 en B2 (TALLER_PRODUCCION_B2, apagada = como hoy)
 import {
-    vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida
+    vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida, esObraDe2027
 } from '../services/produccionB2.service.js';
+// TAL-06 (10-dic): se comparte la lectura de Ventas con el calendario.
+import {
+    archivosVentasEncendida, anioDeObra, listarArchivosObraVentas, leerIdVentas, obraIdParaVentas, ventasSinRespuesta,
+    permitirArchivosVentas
+} from '../services/archivosVentas.service.js';
+import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
 
 /**
  * GET /api/produccion/:id/archivos
@@ -1204,6 +1211,31 @@ export const sincronizarTodosDrive = async (req, res) => {
     }
 };
 
+// TAL-06 (10-dic-2026): se pide Ventas mientras se lee producción y se permite abrir sus archivos al juntarlos.
+const pedirVentasDelTablero = async (proyecto) => {
+    const nombre = proyecto.nombre;
+    const anio = anioDeObra(proyecto);
+    const obraId = await obraIdParaVentas(proyecto.id);
+    return listarArchivosObraVentas({ obraId, nombre, anio }, { anotar: false });
+};
+
+const conVentasDelTablero = async (data, promesaVentas) => {
+    if (!promesaVentas) return data;
+    try {
+        const ventas = await promesaVentas;
+        const unida = {
+            ...data,
+            archivos: [...data.archivos, ...ventas.archivos],
+            ocultos: data.ocultos + ventas.ocultos,
+            ...(ventas.aviso ? { avisoVentas: ventas.aviso } : {})
+        };
+        permitirArchivosVentas(ventas.archivos);
+        return unida;
+    } catch {
+        return { ...data, avisoVentas: ventasSinRespuesta().aviso };
+    }
+};
+
 /**
  * GET /api/produccion/:id/carpeta
  * Contenido de la carpeta de PRODUCCION del proyecto: planos de manufactura y
@@ -1224,6 +1256,11 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                 message: 'Proyecto no encontrado'
             });
         }
+
+        // TAL-06 (10-dic-2026): atender la falla de Ventas aunque producción salga antes de juntar las listas.
+        const promesaVentas = archivosVentasEncendida() && req.query?.ventas === '1' && esObraDe2027(proyecto)
+            ? pedirVentasDelTablero(proyecto).catch(ventasSinRespuesta)
+            : null;
 
         // N.º 38 · obra de 2027 con TALLER_PRODUCCION_B2: su carpeta es la de B2 (no se busca en Drive)
         const enB2 = vaAB2(proyecto);
@@ -1259,7 +1296,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             const { archivos, ocultos, aviso } = await listarCarpetaB2(proyecto);
             return res.json({
                 success: true,
-                data: {
+                data: await conVentasDelTablero({
                     proyecto: datosProyecto,
                     carpeta: {
                         id: proyecto.drive_folder_id || null,
@@ -1270,20 +1307,20 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     archivos,
                     ocultos,
                     ...(aviso ? { aviso } : {})
-                }
+                }, promesaVentas)
             });
         }
 
         if (!proyecto.drive_folder_id) {
             return res.json({
                 success: true,
-                data: {
+                data: await conVentasDelTablero({
                     proyecto: datosProyecto,
                     carpeta: null,
                     archivos: [],
                     ocultos: 0,
                     mensaje: 'Este proyecto todavía no tiene carpeta en Drive'
-                }
+                }, promesaVentas)
             });
         }
 
@@ -1291,7 +1328,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         res.json({
             success: true,
-            data: {
+            data: await conVentasDelTablero({
                 proyecto: datosProyecto,
                 carpeta: {
                     id: proyecto.drive_folder_id,
@@ -1300,7 +1337,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                 },
                 archivos,
                 ocultos
-            }
+            }, promesaVentas)
         });
     } catch (error) {
         console.error('Error al obtener la carpeta de producción:', error);
@@ -1365,6 +1402,9 @@ export const verPlanoTerminal = async (req, res) => {
 export const obtenerArchivoCarpetaProduccion = async (req, res) => {
     try {
         const { archivoId } = req.params;
+
+        // TAL-06 (10-dic): esta ruta también abre los archivos de Ventas que mostró el tablero.
+        if (archivosVentasEncendida() && leerIdVentas(archivoId)) return responderArchivoVentas(archivoId, res);
 
         // N.º 38 · un id «b2_…» con TALLER_PRODUCCION_B2 es un PDF de B2 de una obra de 2027; lo demás, Drive como siempre
         const archivo = leerIdB2(archivoId) && produccionB2Encendida()

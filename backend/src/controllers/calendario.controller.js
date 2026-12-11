@@ -12,6 +12,12 @@ import { ProduccionProyecto } from '../models/index.js';
 // 6-nov-2026: cada cita lleva su tipo y la regla de retiro/cimentación que usa la agenda, para que el tablero diga lo mismo
 import { conVocabulario } from '../utils/vocabularioCalendario.js';
 import { anioProbableDelMes, anioValido } from '../utils/aniosTaller.js';
+// TAL-06 (10-dic): en las obras nuevas, los archivos también pueden venir de Ventas.
+import {
+  archivosVentasEncendida, esObraDe2027Calendario, anioDeObra, listarArchivosObraVentas,
+  juntarConDrive, permitirArchivosVentas, leerIdVentas, obraIdParaVentas, ventasSinRespuesta
+} from '../services/archivosVentas.service.js';
+import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
 
 /**
  * El año del libro CALENDARIO que se lee (frente 03, 3-dic-2026): el de `?anio=` si viene; si no, el probable de ese mes
@@ -188,14 +194,35 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
     const mesHint = mes ? mes.toUpperCase() : null;
     console.log(`📁 Carpeta de ventas solicitada: "${nombre}"${mesHint ? ` [${mesHint}]` : ''}`);
 
+    // TAL-06 (10-dic-2026): Ventas arranca en cuanto se conoce el cruce y solo usa su ID si el nombre es exacto.
+    const proyectoPendiente = buscarProyectoProduccion(nombre);
+    const promesaVentas = archivosVentasEncendida()
+      ? proyectoPendiente.catch(() => null).then(async (proyecto) => {
+        const proyectoExacto = proyecto && normalizarNombre(proyecto.nombre) === normalizarNombre(nombre) ? proyecto : null;
+        const anioConsulta = mesHint ? anioDeLaConsulta(req, mesHint) : null;
+        if (!esObraDe2027Calendario({ anioConsulta, proyecto: proyectoExacto })) return null;
+
+        const obraId = proyectoExacto ? await obraIdParaVentas(proyectoExacto.id) : null;
+        return listarArchivosObraVentas({
+          obraId,
+          nombre,
+          anio: anioConsulta ?? anioDeObra(proyectoExacto)
+        }, { anotar: false });
+      }).catch(ventasSinRespuesta)
+      : null;
+
+    // El año del mes del calendario (frente 03): primero la VENTAS de ese año y luego la del anterior. En 2026 da la
+    // misma búsqueda de siempre (2025 no está configurado).
+    const carpetaPendiente = buscarCarpetaVentas(nombre, mesHint, mesHint ? { anio: anioDeLaConsulta(req, mesHint) } : {});
+    // TAL-06 (10-dic-2026): con la bandera encendida, Drive puede listar en cuanto encuentra carpeta.
+    const listadoPendiente = promesaVentas
+      ? carpetaPendiente.then((carpeta) => carpeta ? listarArchivosVentas(carpeta.id) : null)
+      : null;
+    listadoPendiente?.catch(() => { /* El fallo se decide donde se arma la respuesta. */ });
+
     // Los datos del proyecto salen de producción; los archivos, de Drive.
     // Se piden en paralelo y ninguno tumba al otro si falla.
-    const [resProyecto, resCarpeta] = await Promise.allSettled([
-      buscarProyectoProduccion(nombre),
-      // El año del mes del calendario (frente 03): primero la VENTAS de ese año y luego la del anterior. En 2026 da la
-      // misma búsqueda de siempre (2025 no está configurado).
-      buscarCarpetaVentas(nombre, mesHint, mesHint ? { anio: anioDeLaConsulta(req, mesHint) } : {})
-    ]);
+    const [resProyecto, resCarpeta] = await Promise.allSettled([proyectoPendiente, carpetaPendiente]);
 
     if (resProyecto.status === 'rejected') {
       console.error('⚠️ No se pudo cruzar con producción:', resProyecto.reason?.message);
@@ -203,7 +230,9 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
 
     const proyecto = resProyecto.status === 'fulfilled' ? resProyecto.value : null;
 
-    if (resCarpeta.status === 'rejected') {
+    // TAL-06 (10-dic-2026): si falla la búsqueda en Drive, Ventas puede rescatar la respuesta.
+    let falloDrive = resCarpeta.status === 'rejected';
+    if (falloDrive && (!promesaVentas || !(await promesaVentas)?.archivos.length)) {
       return res.status(500).json({
         success: false,
         message: resCarpeta.reason?.message || 'Error al leer la carpeta de ventas'
@@ -238,24 +267,19 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
         }
       : null;
 
-    if (!carpeta) {
-      return res.json({
-        success: true,
-        data: {
-          proyecto: datosProyecto,
-          carpeta: null,
-          archivos: [],
-          ocultos: 0,
-          mensaje: 'Todavía no hay carpeta de ventas para este proyecto en Drive'
-        }
+    // TAL-06 (10-dic-2026): el listado de Drive también corre en paralelo y solo espera a Ventas si falla.
+    const listado = carpeta ? await (listadoPendiente ?? listarArchivosVentas(carpeta.id)).catch((error) => {
+      if (!promesaVentas) throw error;
+      return promesaVentas.then((ventas) => {
+        if (!ventas?.archivos.length) throw error;
+        console.error('Error en obtenerCarpetaVentasProyecto:', error);
+        falloDrive = true;
+        return null;
       });
-    }
+    }) : null;
 
-    const { archivos, ocultos } = await listarArchivosVentas(carpeta.id);
-
-    res.json({
-      success: true,
-      data: {
+    const data = listado
+      ? {
         proyecto: datosProyecto,
         carpeta: {
           id: carpeta.id,
@@ -263,10 +287,26 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
           ruta: carpeta.ruta,
           link: carpeta.link
         },
-        archivos,
-        ocultos
+        archivos: listado.archivos,
+        ocultos: listado.ocultos
       }
-    });
+      : {
+        proyecto: datosProyecto,
+        carpeta: null,
+        archivos: [],
+        ocultos: 0,
+        mensaje: 'Todavía no hay carpeta de ventas para este proyecto en Drive'
+      };
+
+    // TAL-06 (10-dic-2026): al juntar las listas, se permite abrir solo lo que salió en la respuesta.
+    const resultadoVentas = promesaVentas ? await promesaVentas : null;
+    if (!resultadoVentas) return res.json({ success: true, data });
+    const unida = juntarConDrive(data, { ...resultadoVentas, nombre });
+    if (falloDrive) {
+      unida.avisoVentas = ['No se pudo leer la carpeta de VENTAS en Drive.', unida.avisoVentas].filter(Boolean).join(' ');
+    }
+    permitirArchivosVentas(unida.archivos);
+    return res.json({ success: true, data: unida });
   } catch (error) {
     console.error('Error en obtenerCarpetaVentasProyecto:', error);
     res.status(500).json({
@@ -290,6 +330,9 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
 export const obtenerArchivoCarpetaVentas = async (req, res) => {
   try {
     const { archivoId } = req.params;
+
+    // TAL-06 (10-dic): los ids de Ventas se abren por la puerta, con los permisos de esta ruta.
+    if (archivosVentasEncendida() && leerIdVentas(archivoId)) return responderArchivoVentas(archivoId, res);
 
     const archivo = await obtenerArchivoVentas(archivoId);
 

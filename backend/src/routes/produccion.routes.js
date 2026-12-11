@@ -234,6 +234,7 @@ router.post('/sincronizar-drive', verificarRol('administrador'), sincronizarTodo
  * GET /api/produccion/carpeta/archivo/:archivoId
  * Ver un archivo de la carpeta de producción (proxy: almacén no tiene acceso
  * directo a Drive). Solo visualización, no se sirve como descarga.
+ * TAL-06 (10-dic): con la bandera, también abre ids de Ventas que mostró el Taller.
  * Acceso: los mismos roles que ven el dashboard.
  *
  * No choca con /:id/archivos ni con /:id/carpeta: son de dos segmentos y esta
@@ -247,6 +248,7 @@ router.get(
 
 /**
  * GET /api/produccion/:id/carpeta
+ * TAL-06 (10-dic): el tablero agrega ?ventas=1 para ver también los archivos de Ventas de la obra de 2027.
  * Contenido de la carpeta de PRODUCCION del proyecto (planos de manufactura y
  * herrería, tickets de almacén), sin el pedido, los importes ni los formatos
  * de cierre.
