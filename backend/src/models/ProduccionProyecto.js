@@ -1,6 +1,8 @@
 import { DataTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { esFestivoUTC } from '../utils/calendarioLaboral.js';
+// 11-dic-2026 · Aislar la limpieza cuando el cierre guarda también la corrección.
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
 
 /**
  * Modelo: ProduccionProyecto
@@ -310,12 +312,17 @@ ProduccionProyecto.addHook('afterUpdate', async (proyecto, options) => {
     if (previa === 'completado' || proyecto.etapa_actual !== 'completado') return;
     try {
         const { anularPedidosDeProyecto } = await import('../services/pedidosCleanup.service.js');
-        const resultado = await anularPedidosDeProyecto({
+        const limpiar = (transaction) => anularPedidosDeProyecto({
             proyectoNombre: proyecto.nombre,
             proyectoId: proyecto.id, // C1 · PLA-19: con EMPATE_POR_OBRA busca primero por el ID 3G de la obra
             motivo: `Proyecto "${proyecto.nombre}" marcado como completado`,
-            transaction: options?.transaction || null
+            transaction
         });
+        // 11-dic-2026 · Un error de SQL en pedidos revierte la limpieza, y el cierre puede guardarse.
+        const transaction = options?.transaction;
+        const resultado = transaction && respetarEdicionesManuales()
+            ? await sequelize.transaction({ transaction }, limpiar)
+            : await limpiar(transaction || null);
         if (resultado.anulados > 0) {
             console.log(`🧹 Auto-anulados ${resultado.anulados} pedido(s) del proyecto "${proyecto.nombre}": ${resultado.ticketIds.join(', ')}`);
         }
@@ -587,13 +594,15 @@ ProduccionProyecto.prototype.completarSubEtapaProduccion = async function (subEt
         // 28-oct · CALIDAD_AVAL_CIERRA: con la bandera la obra espera el aval de Calidad en producción («Espera
         // calidad») y la pasa el aval. Apagada, calidadDetieneCierre contesta false sin tocar la base: como hoy.
         const { calidadDetieneCierre, proyectoCerradoPorElAval } = await import('../services/calidad.service.js');
-        if (await calidadDetieneCierre(this)) {
+        // 11-dic-2026 · Si viene de la puerta o la terminal protegida, el candado se tomó antes que el renglón.
+        const consultaCalidad = { transaction: opcionesGuardar?.transaction };
+        if (await calidadDetieneCierre(this, consultaCalidad)) {
             esperaCalidad = true;
             if (this.etapa_actual !== 'produccion') {
                 this.etapa_actual = 'produccion';
                 await this.save(opcionesGuardar);
             }
-        } else if (await proyectoCerradoPorElAval(this)) {
+        } else if (await proyectoCerradoPorElAval(this, consultaCalidad)) {
             // 29-oct · el aval la pasó a Preparado mientras esta terminal esperaba: no se cierra ni se avisa otra vez
             await this.reload(opcionesGuardar);
         } else {

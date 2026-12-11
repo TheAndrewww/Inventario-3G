@@ -1,6 +1,6 @@
 // 11-dic-2026 · El Libro compara su marca de entrega con la corrección de etapa del Taller.
 import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
-import { conCorreccionTaller, compararFuenteEtapa } from './correccionesTaller.service.js';
+import { conCorreccionDeEtapa, compararFuenteEtapa } from './correccionesTaller.service.js';
 /**
  * Obras de 2027 desde los pedidos de Operación (frente 03, noche del 3-dic-2026).
  *
@@ -202,7 +202,7 @@ export const cambiosDeObra = (existente, obra) => {
  *  - desmarcado: si el libro la había cerrado, regresa a «diseño» como con la E (la recuperación de siempre la sube a
  *    Preparado si ya tenía manufactura y herrería). Si la cerró el Taller, el libro no la reabre.
  */
-export const cierreDesdeLibro = async (existente, libro, marcas = {}, comparacion = {}) => {
+export const cierreDesdeLibro = async (existente, libro, marcas = {}, comparacion = {}, transaction) => {
     const cambios = {};
     const nuevas = { completo: !!marcas.completo, desactivo: !!marcas.desactivo };
     if (libro.cancelado) {
@@ -228,7 +228,8 @@ export const cierreDesdeLibro = async (existente, libro, marcas = {}, comparacio
         if (existente.etapa_actual === 'completado' && (nuevas.completo || comparacion.transicion)) {
             cambios.etapa_actual = 'diseno';
             cambios.fecha_completado = null;
-            Object.assign(cambios, await recuperarPorSubetapas(existente, 'diseno', existente.nombre));
+            // 11-dic-2026 · Pasar a Calidad la misma transacción que ya bloqueó la obra.
+            Object.assign(cambios, await recuperarPorSubetapas(existente, 'diseno', existente.nombre, transaction));
         }
         nuevas.completo = false;
     }
@@ -340,8 +341,7 @@ export const guardarObraDePedido = async (obra, repo = repoObrasOperacion, cuent
         id = existente.id;
         // 11-dic-2026 · Preparar las columnas antes de bloquear la obra y volver a leerla para comparar.
         if (libro && respetarEdicionesManuales() && repo === repoObrasOperacion) await asegurarColumnasLibro();
-        const actualizar = async (registro, transaction) => {
-            if (registro) await existente.reload({ transaction, lock: transaction.LOCK.UPDATE });
+        const actualizar = async (_, registro, transaction) => {
             const cambios = cambiosDeObra(existente, obra);
             let marcas = null;
             let nuevas = null;
@@ -352,7 +352,7 @@ export const guardarObraDePedido = async (obra, repo = repoObrasOperacion, cuent
                     actualizado: libro.actualizado
                 });
                 if (comparacion.propuesta) sumar('diferencias');
-                const cierre = await cierreDesdeLibro(existente, libro, marcas, comparacion);
+                const cierre = await cierreDesdeLibro(existente, libro, marcas, comparacion, transaction);
                 Object.assign(cambios, cierre.cambios);
                 nuevas = cierre.marcas;
                 // Primero se anota lo que el libro va a hacer y después se hace (si la obra no se guarda, la siguiente vuelta
@@ -372,7 +372,8 @@ export const guardarObraDePedido = async (obra, repo = repoObrasOperacion, cuent
             } else resultado = 'iguales';
             if (libro && !mismasMarcas(nuevas, marcas)) await repo.guardarMarcasLibro(id, nuevas, transaction);
         };
-        if (libro) await conCorreccionTaller('etapa', id, actualizar);
+        // 11-dic-2026 · Bloquear el renglón antes de leer su corrección, como en el Índice.
+        if (libro) await conCorreccionDeEtapa(id, opciones => opciones ? existente.reload(opciones) : existente, actualizar);
         else await actualizar();
     }
     if (obra.obraId && id) {

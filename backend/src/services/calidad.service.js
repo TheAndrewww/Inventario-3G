@@ -29,7 +29,9 @@ import {
 // TAL-16 (10-dic-2026): la llave de Operación permite reconocer las obras con liga fija.
 import { panelCalidad, calidadAvalCierra, calidadDefectoReabre, calidad2027 } from '../utils/banderasCalidad.js';
 import { leerLlave } from '../utils/aniosTaller.js';
-import { obraIdsDeProyectos, ES_ID3G } from './obraId.service.js';
+import { obraIdDeProyecto, obraIdsDeProyectos, ES_ID3G } from './obraId.service.js';
+// 11-dic-2026 · Un aval que cierra la etapa resuelve también su reapertura.
+import { limpiarTrasAval } from './correccionesTaller.service.js';
 
 const MAX_NOTA = 1000;
 const MAX_NOMBRE = 120;
@@ -91,7 +93,10 @@ export const repoSequelize = {
         if (filas.length !== 1) return null; // ninguno, o dos activos con el mismo ID (el sync no lo permite): no se adivina
         return ProduccionProyecto.findByPk(filas[0].id, conTx());
     },
-    async obraIdDe(id) { return (await obraIdsDeProyectos([id])).get(id) || null; },
+    // 11-dic-2026 · Durante un cierre del Taller se usa su conexión para no agotar el pool.
+    async obraIdDe(id, transaction) {
+        return transaction ? obraIdDeProyecto(id, transaction) : (await obraIdsDeProyectos([id])).get(id) || null;
+    },
     async proyectoResumen(id) {
         const p = await ProduccionProyecto.findByPk(id, conTx({ attributes: ['id', 'nombre', 'activo'] }));
         return p ? { id: p.id, nombre: p.nombre, activo: p.activo } : null;
@@ -793,6 +798,8 @@ export const pasarAPreparadoPorAval = async (obra, { usuarioId = null, avisar = 
     const antes = p.etapa_actual;
     if (['instalacion', 'completado'].includes(antes)) return { cerro: false, etapa: antes };
     await p.marcarPreparado(usuarioId, conTx());
+    // 11-dic-2026 · Retirar las marcas dentro del aval, bajo el mismo bloqueo de la obra.
+    await limpiarTrasAval(p, txCalidad.getStore());
     if (hoja) await anotar(repo, { hoja_id: hoja.id, proyecto_id: obra.id, tipo: 'cerro_produccion', quien, origen, detalle: `Con el aval, la obra pasó de ${antes} a Preparado` });
     if (avisar) await avisarCompletado(avisar, p);
     return { cerro: true, etapaAntes: antes, etapa: p.etapa_actual };
@@ -803,14 +810,14 @@ export const pasarAPreparadoPorAval = async (obra, { usuarioId = null, avisar = 
  * la base, como hoy). Espera si su hoja no está avalada; la primera vez lo anota en la bitácora («Espera calidad»).
  * Si la revisión falla, no detiene nada (la obra cierra como hoy) y queda en el registro.
  */
-export const calidadDetieneCierre = async (proyecto, { repo = repoActivo } = {}) => {
+export const calidadDetieneCierre = async (proyecto, { repo = repoActivo, transaction } = {}) => {
     if (!calidadAvalCierra()) return false;
     // Mantenimiento y garantía no extensivos y los PREMIUM no pasan por producción: no esperan aval
     const tipo = String(proyecto?.tipo_proyecto || '').toUpperCase();
     if (((tipo === 'MTO' || tipo === 'GTIA') && !proyecto.es_extensivo) || proyecto?.es_premium) return false;
     try {
-        const obra = { proyecto, id: proyecto.id, nombre: proyecto.nombre, obraId: await repo.obraIdDe(proyecto.id) };
-        return await conCandado(`obra:${obra.id}`, async () => {
+        const obra = { proyecto, id: proyecto.id, nombre: proyecto.nombre };
+        const revisar = async () => {
             const hoja = await hojaDeObra(obra, { repo });
             if (hoja.avalada_en) return false;
             const ultimo = (await repo.eventos(hoja.id, 1))[0];
@@ -818,7 +825,14 @@ export const calidadDetieneCierre = async (proyecto, { repo = repoActivo } = {})
                 await anotar(repo, { hoja_id: hoja.id, proyecto_id: obra.id, tipo: 'espera_calidad', detalle: 'Manufactura y Herrería terminaron: la obra espera el aval de Calidad para pasar a Preparado' });
             }
             return true;
-        });
+        };
+        // 11-dic-2026 · El Taller ya tiene el candado. Un error de Calidad se deshace sin abortar el cierre.
+        if (transaction) return await sequelize.transaction({ transaction }, punto => txCalidad.run(punto, async () => {
+            obra.obraId = await repo.obraIdDe(proyecto.id, punto);
+            return revisar();
+        }));
+        obra.obraId = await repo.obraIdDe(proyecto.id);
+        return await conCandado(`obra:${obra.id}`, revisar);
     } catch (e) {
         console.error(`[calidad] no se pudo revisar el aval de «${proyecto?.nombre}» (la obra cierra como siempre):`, e.message);
         return false;
@@ -832,8 +846,10 @@ export const calidadDetieneCierre = async (proyecto, { repo = repoActivo } = {})
  * vez. → el proyecto como está en la base si ya está en Preparado (o cerrado), o null. Solo con CALIDAD_AVAL_CIERRA
  * (apagada: null sin tocar la base, como hoy). Si la lectura falla, null: cierra como siempre.
  */
-export const proyectoCerradoPorElAval = async (proyecto, { repo = repoActivo } = {}) => {
+export const proyectoCerradoPorElAval = async (proyecto, { repo = repoActivo, transaction } = {}) => {
     if (!calidadAvalCierra() || !proyecto?.id) return null;
+    // 11-dic-2026 · El cierre del Taller ya leyó la obra bajo el candado del aval y el bloqueo del renglón.
+    if (transaction) return null;
     if (['instalacion', 'completado'].includes(proyecto.etapa_actual)) return null;
     try {
         const enBase = await repo.proyectoPorId(proyecto.id);

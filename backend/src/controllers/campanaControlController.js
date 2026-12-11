@@ -3,6 +3,13 @@ import { conCorreccionTaller, claveCampana } from '../services/correccionesTalle
 import CampanaControl from '../models/CampanaControl.js';
 import { Op } from 'sequelize';
 
+// 11-dic-2026 · Guardar o borrar la calificación resuelve las propuestas anteriores de la celda.
+const anotarCeldaManual = (registro, quien, status) => {
+    if (!registro) return;
+    registro.manual = { quien: quien ?? null, fecha: new Date().toISOString(), status: status || null };
+    delete registro.propuestas;
+};
+
 // Obtener todos los datos del control de campaña
 export const getAllData = async (req, res) => {
     try {
@@ -74,7 +81,7 @@ export const updateCell = async (req, res) => {
         // 11-dic-2026 · Guardar el estado humano antes de que la puerta pueda volver a comparar.
         const donde = { year: yearNum, quarter: quarterNum, area, week: weekNum };
         const [record, created] = await conCorreccionTaller('campana', claveCampana(donde), async (registro, transaction) => {
-            if (registro) registro.manual = { quien: req.usuario?.id ?? null, fecha: new Date().toISOString(), status: status || null };
+            anotarCeldaManual(registro, req.usuario?.id, status);
             if (!status && !note) {
                 await CampanaControl.destroy({ where: donde, ...(transaction ? { transaction } : {}) });
                 return [null, false];
@@ -165,7 +172,7 @@ export const deleteCell = async (req, res) => {
         // 11-dic-2026 · El borrado manual también se ordena frente a una marca que llega por la puerta.
         const donde = { year: parseInt(year), quarter: parseInt(quarter), area, week: parseInt(week) };
         const deleted = await conCorreccionTaller('campana', claveCampana(donde), async (registro, transaction) => {
-            if (registro) registro.manual = { quien: req.usuario?.id ?? null, fecha: new Date().toISOString(), status: null };
+            anotarCeldaManual(registro, req.usuario?.id, null);
             return CampanaControl.destroy({ where: donde, ...(transaction ? { transaction } : {}) });
         });
 

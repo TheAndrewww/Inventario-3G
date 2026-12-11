@@ -15,7 +15,7 @@
  *     Lo mismo que «✓ COMPLETADO» del tablero (completarEtapaActual + el aviso al grupo de Producción), solo si la obra
  *     SIGUE en esa etapa. La forma de Carla ({ proyectoId, etapa: manufactura|herreria…, quien }) no pasa por aquí: va a
  *     juntaCierres.js como siempre.
- *     → { ok, mensaje, proyecto: { id, nombre, etapa }, cierre: { de, a, ...(anotado ? { origen } : {}) } }   ·  400 mal pedida · 404 sin obra · 409 no se puede
+ *     11-dic-2026 · El cierre devuelve de, a y el origen si quedó anotado. Una propuesta responde 409 con código PROPUESTA.
  */
 import { Op } from 'sequelize';
 import { ProduccionProyecto } from '../../models/index.js';
@@ -23,7 +23,7 @@ import { leerQ, palabrasDeBusqueda, ordenarPorCoincidencia, tipoDeCoincidencia }
 import { sinDatos } from './produccion.js';
 
 // 11-dic-2026 · Los cierres de Diseño y Compras también pasan por la revisión de la puerta.
-import { conCorreccionTaller, correccionParaCierre, dejarPropuesta } from '../../services/correccionesTaller.service.js';
+import { conCorreccionDeEtapa, correccionParaCierre, dejarPropuesta } from '../../services/correccionesTaller.service.js';
 
 export const ETAPAS_SOFIA = ['diseno', 'compras'];
 const NOMBRE_ETAPA = { pendiente: 'Pendiente', diseno: 'Diseño', compras: 'Compras', produccion: 'Producción', instalacion: 'Preparado', completado: 'Completado' };
@@ -109,8 +109,8 @@ async function avisarReal(datos) {
 export async function cerrarEtapaSofia(cuerpo, quien = 'Sofía', m = { ProduccionProyecto, avisar: avisarReal }, origen = 'puerta') {
     const d = leerCierreSofia(cuerpo);
     if (d.error) return { codigo: 400, cuerpo: { error: d.error } };
-    const cambio = await conCorreccionTaller('etapa', d.id, async (registro, transaction) => {
-        const p = await m.ProduccionProyecto.findByPk(d.id, transaction ? { transaction, lock: transaction.LOCK.UPDATE } : undefined);
+    const cambio = await conCorreccionDeEtapa(d.id,
+        opciones => m.ProduccionProyecto.findByPk(d.id, opciones), async (p, registro, transaction) => {
         if (!p || p.activo === false) return { codigo: 404, cuerpo: { error: `No hay una obra activa con el proyecto ${d.id}.` } };
         const nombre = nombreDe(p);
         if (p.etapa_actual !== d.etapa) {
@@ -120,15 +120,16 @@ export async function cerrarEtapaSofia(cuerpo, quien = 'Sofía', m = { Produccio
         if (no) return { codigo: 409, cuerpo: { error: `No se puede cerrar ${NOMBRE_ETAPA[d.etapa]} de «${nombre}»: ${no}.`, proyecto: { id: p.id, nombre, etapa: p.etapa_actual } } };
 
         // 11-dic-2026 · Si la persona dejó esta etapa abierta, guardar la petición de cierre como propuesta.
-        const correccion = correccionParaCierre(registro, d.etapa);
+        const correccion = correccionParaCierre(registro, p, d.etapa);
         if (correccion) {
             const propuesta = dejarPropuesta(registro, `puerta:${d.etapa}:${correccion.fecha}:${origen}`, { etapa: d.etapa, origen, quien, correccion });
-            return { codigo: 200, cuerpo: { ok: true, mensaje: 'El cierre quedó como propuesta.', propuesta } };
+            return { codigo: 409, cuerpo: { ok: false, codigo: 'PROPUESTA', mensaje: 'El cierre quedó para revisión en el tablero.', propuesta } };
         }
         const de = p.etapa_actual;
         await p.completarEtapaActual(null, null, transaction ? { transaction } : undefined);
         const a = p.etapa_actual;
         if (registro) {
+            if (registro.etapas) delete registro.etapas[de];
             registro.cierres ??= {};
             registro.cierres[de] = { origen, quien, fecha: new Date().toISOString() };
         }
@@ -145,7 +146,8 @@ export async function cerrarEtapaSofia(cuerpo, quien = 'Sofía', m = { Produccio
             ok: true,
             mensaje: `Listo: ${nombre} cerró ${NOMBRE_ETAPA[de]} y pasó a ${NOMBRE_ETAPA[a] ?? a}.`,
             proyecto: { id: p.id, nombre, etapa: a },
-            cierre: { de, a }
+            // 11-dic-2026 · Mostrar el origen solo si quedó guardado con el cierre.
+            cierre: { de, a, ...(anotado ? { origen } : {}) }
         }
     };
 }

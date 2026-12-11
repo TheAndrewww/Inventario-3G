@@ -1,5 +1,6 @@
 // 11-dic-2026 · Los cambios humanos de etapa se guardan con su origen.
-import { conCorreccionTaller, anotarEtapaManual } from '../services/correccionesTaller.service.js';
+import { conCorreccionDeEtapa, anotarEtapaManual } from '../services/correccionesTaller.service.js';
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
 import { ProduccionProyecto, Usuario, sequelize } from '../models/index.js';
 import { Op } from 'sequelize';
 import produccionSheetsService from '../services/produccionSheets.service.js';
@@ -102,7 +103,9 @@ export const obtenerDashboard = async (req, res) => {
                 estadisticas: resultado.estadisticas,
                 coloresAreas: COLORES_AREAS,
                 ...(negocio.length ? { calendarioLaboral: { festivosNegocio: negocio } } : {}),
-                ...(taller2027SinDrive() ? { taller2027SinDrive: true } : {})
+                ...(taller2027SinDrive() ? { taller2027SinDrive: true } : {}),
+                // 11-dic-2026 · Solo administración ve la revisión y la pide cuando está encendida.
+                ...(respetarEdicionesManuales() && req.usuario?.rol === 'administrador' ? { correccionesTaller: true } : {})
             }
         });
     } catch (error) {
@@ -218,17 +221,17 @@ export const obtenerPorArea = async (req, res) => {
 // 11-dic-2026 · Guardar la etapa y su corrección juntas. Si cambió durante la espera, se pide volver a leer.
 const cambiarEtapaManual = (proyecto, req, guardar, regresa = false) => {
     const previa = proyecto.etapa_actual;
-    return conCorreccionTaller('etapa', proyecto.id, async (registro, transaction) => {
+    return conCorreccionDeEtapa(proyecto.id,
+        opciones => opciones ? proyecto.reload(opciones) : proyecto, async (_, registro, transaction) => {
         if (!registro) {
             await guardar();
             return true;
         }
-        await proyecto.reload({ transaction, lock: transaction.LOCK.UPDATE });
         if (previa !== proyecto.etapa_actual) return false;
         const quien = req.usuario?.id ?? (req.terminal?.area ? `Terminal de ${req.terminal.area}` : 'Terminal');
         await guardar({ transaction }, () => {
             const etapa = regresa ? proyecto.etapa_actual : (previa === 'pendiente' ? 'diseno' : previa);
-            anotarEtapaManual(registro, proyecto, previa, quien, etapa);
+            anotarEtapaManual(registro, proyecto, previa, quien, etapa, !regresa);
         });
         return true;
     });
@@ -470,7 +473,11 @@ export const completarSubEtapa = async (req, res) => {
             usuarioId = req.usuario.id;
         }
 
-        const resultado = await proyecto.completarSubEtapaProduccion(subEtapa, usuarioId);
+        // 11-dic-2026 · Un cierre desde la terminal también resuelve la reapertura de esa etapa.
+        const resultado = await conCorreccionDeEtapa(proyecto.id, opciones => opciones ? proyecto.reload(opciones) : proyecto,
+            (obra, registro, transaction) => transaction
+                ? obra.completarSubEtapaProduccion(subEtapa, usuarioId, { transaction })
+                : obra.completarSubEtapaProduccion(subEtapa, usuarioId));
 
         const nombresSubEtapa = {
             manufactura: 'Manufactura',
@@ -730,9 +737,8 @@ export const toggleEtapa = async (req, res) => {
         }
 
         // 11-dic-2026 · La marca del tablero y sus sellos se guardan en la misma transacción.
-        const { etapaPrevia, nuevaEtapa, esperaCalidad, cerroElAval } = await conCorreccionTaller(
-            'etapa', proyecto.id, async (registro, transaction) => {
-                if (registro) await proyecto.reload({ transaction, lock: transaction.LOCK.UPDATE });
+        const { etapaPrevia, nuevaEtapa, esperaCalidad, cerroElAval } = await conCorreccionDeEtapa(
+            proyecto.id, opciones => opciones ? proyecto.reload(opciones) : proyecto, async (_, registro, transaction) => {
                 const etapaPrevia = proyecto.etapa_actual;
 
                 // Actualizar timestamps/flags
@@ -797,13 +803,13 @@ export const toggleEtapa = async (req, res) => {
                     nuevaEtapa = 'instalacion';
                     // 28-oct · CALIDAD_AVAL_CIERRA: si llegó ahí sola (sin «Preparado» marcado), espera el aval de Calidad en
                     // producción. Apagada, calidadDetieneCierre contesta false sin tocar la base: como hoy.
-                    if (!proyecto.instalacion_completado_en && await calidadDetieneCierre(proyecto)) {
+                    if (!proyecto.instalacion_completado_en && await calidadDetieneCierre(proyecto, { transaction })) {
                         nuevaEtapa = 'produccion';
                         esperaCalidad = true;
                     } else if (!proyecto.instalacion_completado_en) {
                         // 29-oct · El aval la pasó a Preparado mientras tanto: se queda con su sello y «Proyecto completado» no
                         // sale otra vez (apagada, proyectoCerradoPorElAval contesta null sin tocar la base)
-                        const enBase = await proyectoCerradoPorElAval(proyecto);
+                        const enBase = await proyectoCerradoPorElAval(proyecto, { transaction });
                         if (enBase) {
                             proyecto.instalacion_completado_en = enBase.instalacion_completado_en;
                             proyecto.instalacion_completado_por = enBase.instalacion_completado_por;

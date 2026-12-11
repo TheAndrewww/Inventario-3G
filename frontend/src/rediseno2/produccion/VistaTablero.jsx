@@ -3,11 +3,13 @@
 // 19-oct-2026 (a pedido del usuario: «mantén la estructura anterior con el diseño nuevo»), la tarjeta de siempre por obra
 // (botones de etapa ahí mismo, fecha máxima, cita del calendario) agrupada por lo que se decide y con color por urgencia.
 // Todo lo que pinta sale de la página: mismos datos, mismos filtros, mismos manejadores.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
-  Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, Boton, plural, numero, clases, useEsCelular,
+  Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, Boton, Nota, Seccion, plural, numero, clases, useEsCelular,
 } from '../fundacion';
+import configuracionService from '../../services/configuracion.service';
 import ProyectoCarpetaModal from '../../components/produccion/ProyectoCarpetaModal';
 import ProyectoTimeline from '../../components/produccion/ProyectoTimeline';
 import { atrasoDe, grupoDe, agrupar, GRUPOS_TABLERO, horaDe } from './obras';
@@ -47,12 +49,64 @@ function ResumenEtapas({ estadisticas, className }) {
   );
 }
 
+// 11-dic-2026 · Mostrar las peticiones pendientes y dónde resolverlas con los controles de siempre.
+const NOMBRE_ETAPA = {
+  diseno: 'Diseño', compras: 'Compras', manufactura: 'Manufactura', herreria: 'Herrería',
+  herreria_armado: 'Soldadura', herreria_pintado: 'Pintura',
+};
+const nombreEtapa = clave => NOMBRE_ETAPA[clave] ?? clave.replaceAll('_', ' ');
+
+function PropuestasTaller({ alBuscar }) {
+  const [pagina, setPagina] = useState({ despues: 0 });
+  const [resultado, setResultado] = useState(null);
+  const datos = resultado?.pagina === pagina ? resultado.datos : null;
+  const error = resultado?.pagina === pagina && resultado.error;
+  useEffect(() => {
+    let vigente = true;
+    configuracionService.propuestasTaller(pagina.despues)
+      .then(datos => { if (vigente) setResultado({ pagina, datos }); })
+      .catch(() => { if (vigente) setResultado({ pagina, error: true }); });
+    return () => { vigente = false; };
+  }, [pagina]);
+
+  return (
+    <Seccion titulo="Propuestas pendientes" accion={<Boton nivel="contorno" tamano="chico" alHacer={() => setPagina({ despues: 0 })}>Actualizar propuestas</Boton>}>
+      {error ? <Nota tono="mal">No se pudieron cargar las propuestas.</Nota>
+        : !datos ? <Nota>Cargando propuestas…</Nota>
+          : !datos.registros.length ? <Nota>No hay propuestas en esta página.</Nota>
+            : <ul>
+              {datos.registros.map(fila => {
+                const [tipo, id] = fila.clave.split(':');
+                const [anio, trimestre, area, semana] = id.split('-');
+                const campana = tipo === 'campana';
+                return (
+                  <li key={fila.clave}>
+                    <strong>{campana ? `Campaña · ${nombreEtapa(area)} · semana ${semana}, trimestre ${trimestre} de ${anio}`
+                      : fila.nombre ?? `Obra ${id}`}</strong>
+                    {' · '}{campana ? <Link to="/control-campana">Revisar campaña</Link>
+                      : fila.nombre && <Boton nivel="fantasma" tamano="chico" alHacer={() => alBuscar(fila.nombre)}>Buscar obra</Boton>}
+                    {fila.propuestas.map(p => (
+                      <Nota key={p.clave}>
+                        {campana ? 'Marcar mal' : p.etapa && p.entregado === undefined ? `Cerrar ${nombreEtapa(p.etapa)}`
+                          : `${p.entregado ? 'Marcar' : 'Desmarcar'} Entregado en ${p.origen === 'indice' ? 'el Índice' : 'el Libro'}`}
+                        {p.nota && ` · ${p.nota}`}
+                      </Nota>
+                    ))}
+                  </li>
+                );
+              })}
+            </ul>}
+      {datos?.siguiente && <Boton nivel="contorno" tamano="chico" alHacer={() => setPagina({ despues: datos.siguiente })}>Más propuestas</Boton>}
+    </Seccion>
+  );
+}
+
 export default function VistaTablero({
   usuario, esAlmacen, proyectos, proyectosVisibles, proyectosFiltrados, estadisticas, loading, sincronizando, ultimaSync,
   cargarDatos, sincronizarSheets, sincronizarDrive, completarEtapa, completarSubEtapa, regresarEtapa, reabrirManufactura, crearProyecto, togglePausa, toggleEtapa,
   filtro, setFiltro, busqueda, setBusqueda, opciones, modalOpen, setModalOpen, proyectoCarpeta, setProyectoCarpeta,
   claveOrdenFiltros, ordenarOpciones,
-  traerDesdeOperacion,
+  traerDesdeOperacion, correccionesTaller,
 }) {
   const celular = useEsCelular();
   const [ordenando, setOrdenando] = useState(false);
@@ -127,6 +181,9 @@ export default function VistaTablero({
           ? <Boton nivel="contorno" icono={Upload} alHacer={() => setSubiendoArriba(true)} aria-label="Subir producción">Subir</Boton>
           : undefined}
         principal={esAlmacen ? null : { texto: 'Nuevo proyecto', corto: 'Nuevo', icono: Plus, alHacer: () => setModalOpen(true) }} />
+
+      {/* 11-dic-2026 · La consulta y la sección existen solo con la bandera del servidor. */}
+      {correccionesTaller && <PropuestasTaller alBuscar={nombre => { setFiltro('todos'); setBusqueda(nombre); }} />}
 
       {!esAlmacen && proyectos.length > 0 && (
         <TiraFiltrosObras orden={orden} guardar={guardarOrden} personalizado={personalizado} alOrdenOriginal={ordenOriginal}

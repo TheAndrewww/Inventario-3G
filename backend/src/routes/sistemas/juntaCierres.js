@@ -1,5 +1,5 @@
 // 11-dic-2026 · La puerta conserva lo que corrigió una persona y deja el origen de su petición.
-import { conCorreccionTaller, correccionParaCierre, dejarPropuesta, huellaCorreccion, claveCampana } from '../../services/correccionesTaller.service.js';
+import { conCorreccionDeEtapa, conCorreccionTaller, correccionParaCierre, dejarPropuesta, huellaCorreccion, claveCampana } from '../../services/correccionesTaller.service.js';
 import { ProduccionProyecto, CampanaControl } from '../../models/index.js';
 
 /**
@@ -65,8 +65,8 @@ export async function cerrarEtapa(cuerpo, m = { ProduccionProyecto, avisar: avis
     const avisos = [];
     const avisar = (datos) => m.avisar(datos)
         .catch((err) => console.error('⚠️ No se pudo avisar el cierre de la junta:', err.message));
-    const respuesta = await conCorreccionTaller('etapa', d.proyectoId, async (registro, transaction) => {
-        const p = await m.ProduccionProyecto.findByPk(d.proyectoId, transaction ? { transaction, lock: transaction.LOCK.UPDATE } : undefined);
+    const respuesta = await conCorreccionDeEtapa(d.proyectoId,
+        opciones => m.ProduccionProyecto.findByPk(d.proyectoId, opciones), async (p, registro, transaction) => {
         if (!p || p.activo === false) return { codigo: 404, cuerpo: { error: `No hay una obra activa con el proyectoId ${d.proyectoId}.` } };
         const plan = planDeCierre(p, d.etapa);
         if (plan.noLleva.length && d.etapa !== 'todo') {
@@ -81,7 +81,7 @@ export async function cerrarEtapa(cuerpo, m = { ProduccionProyecto, avisar: avis
         for (const s of plan.cerrar) {
             const previa = p.etapa_actual;
             // 11-dic-2026 · Pedir el cierre de una etapa que una persona dejó abierta solo genera una propuesta.
-            const correccion = correccionParaCierre(registro, s);
+            const correccion = correccionParaCierre(registro, p, s);
             if (correccion) {
                 propuestas.push(dejarPropuesta(registro, `puerta:${s}:${correccion.fecha}:${origen}`, {
                     etapa: s, origen, quien: d.quien, motivo: d.motivo, correccion
@@ -99,8 +99,13 @@ export async function cerrarEtapa(cuerpo, m = { ProduccionProyecto, avisar: avis
             if (transaction) avisos.push(aviso);
             else await avisar(aviso);
         }
+        // 11-dic-2026 · Una petición con etapas pendientes avisa al asistente aunque se haya cerrado otra etapa.
+        if (propuestas.length) return { codigo: 409, cuerpo: {
+            ok: false, codigo: 'PROPUESTA', mensaje: 'El cierre de las etapas pendientes quedó para revisión en el tablero.',
+            cerradas, propuestas
+        } };
         console.log(`[puerta] ${d.quien} cerró ${cerradas.join(', ') || 'nada (ya estaba)'} de "${p.nombre}"${d.motivo ? ` (${d.motivo})` : ''}`);
-        return { codigo: 200, cuerpo: { ok: true, proyectoId: p.id, proyecto: p.nombre, cerradas, yaEstaban: plan.yaEstaban, etapa: p.etapa_actual, ...(propuestas.length ? { propuestas } : {}), ...(registro ? { origen } : {}), ...(esperaCalidad ? { esperaCalidad: true } : {}) } };
+        return { codigo: 200, cuerpo: { ok: true, proyectoId: p.id, proyecto: p.nombre, cerradas, yaEstaban: plan.yaEstaban, etapa: p.etapa_actual, ...(registro ? { origen } : {}), ...(esperaCalidad ? { esperaCalidad: true } : {}) } };
     });
     for (const aviso of avisos) await avisar(aviso);
     return respuesta;
@@ -149,7 +154,7 @@ export async function marcarCampana(cuerpo, m = { CampanaControl }, origen = 'pu
             const propuesta = dejarPropuesta(registro, huellaCorreccion([origen, d.nota.toLocaleUpperCase('es-MX')]), {
                 origen, quien: d.quien, status: 'bad', nota: d.nota.toLocaleUpperCase('es-MX')
             });
-            return { codigo: 200, cuerpo: { ok: true, ...c, area: d.area, status: 'good', nota: previa.note, propuesta } };
+            return { codigo: 409, cuerpo: { ok: false, codigo: 'PROPUESTA', mensaje: 'La marca quedó para revisión en el tablero.', propuesta } };
         }
         const notaPrevia = String(previa?.note ?? '').trim();
         // 24-nov (jefe): en el control de campaña se escribe en MAYÚSCULAS. Si la misma nota ya estaba en minúsculas, se

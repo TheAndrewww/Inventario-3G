@@ -51,6 +51,9 @@ const STUBS = {
     export const Pagina = ({ children }) => h('main', null, children);
     export const EncabezadoPagina = (p) => { globalThis.__enc = p; return h('header', null, (p.secundarias || []).map((s) => h('button', { key: s.texto }, s.texto)), p.extra || null); };
     export const Boton = (p) => h('button', { 'aria-label': p['aria-label'], 'data-nivel': p.nivel }, p.children);
+    // 11-dic-2026 · Mostrar la revisión en el mismo montaje del tablero.
+    export const Seccion = ({ titulo, accion, children }) => h('section', null, h('h2', null, titulo), accion, children);
+    export const Nota = ({ children }) => h('p', null, children);
     export const BarraFiltros = () => null; export const Cargando = () => null; export const Vacio = () => null; export const ErrorCarga = () => null;
     export const plural = (n, a, b) => (n === 1 ? '1 ' + a : n + ' ' + b); export const numero = (n) => String(n);
     export const clases = (...c) => c.filter(Boolean).join(' '); export const useEsCelular = () => globalThis.__celular === true;`,
@@ -122,6 +125,15 @@ const tablero = (subida, extra = {}, celular = false) => {
   globalThis.__cajon = null;
   return pintarTablero({ ...TABLERO, ...extra });
 };
+
+// 11-dic-2026 · La sección aparece únicamente cuando el servidor habilita la revisión.
+it('Muestra las propuestas pendientes solo con la bandera del servidor', () => {
+  const subida = { activo: false };
+  assert.doesNotMatch(tablero(subida), /Propuestas pendientes/);
+  const html = tablero(subida, { correccionesTaller: true });
+  assert.match(html, /<h2>Propuestas pendientes<\/h2>/);
+  assert.match(html, /Actualizar propuestas/);
+});
 
 describe('el tablero con el botón de arriba APAGADO queda como hoy', () => {
   it('sin «Subir producción» en el encabezado (secundarias vacías, como hoy) y sin el cajón', () => {
