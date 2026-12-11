@@ -3,6 +3,10 @@ import authService from '../services/auth.service';
 
 const AuthContext = createContext();
 
+// 10-dic-2026 · Vercel habilita la consulta del menú. Apagada, la sesión hace las mismas peticiones de siempre.
+const CONSULTAR_MENU_TALLER = ['1', 'true', 'si', 'sí', 'on', 'encendida']
+  .includes(String(import.meta.env.VITE_TALLER_MENU_LIMPIO ?? '').trim().toLowerCase());
+
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
@@ -15,6 +19,18 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  // 10-dic-2026 · La selección del menú es de la sesión actual y no se guarda en el navegador.
+  const [preferenciaMenu, setPreferenciaMenu] = useState(null);
+  useEffect(() => {
+    if (!CONSULTAR_MENU_TALLER || !user) return undefined;
+    let vigente = true;
+    authService.menuTaller().then((estado) => {
+      if (vigente) setPreferenciaMenu({ user, estado });
+    }).catch(() => {
+      if (vigente) setPreferenciaMenu(null);
+    });
+    return () => { vigente = false; };
+  }, [user]);
 
   // Verificar si hay un usuario logueado al cargar la app
   useEffect(() => {
@@ -78,6 +94,8 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated,
     login,
     logout,
+    // 10-dic-2026 · Una respuesta vieja no se aplica a otra sesión.
+    menuTaller: preferenciaMenu?.user === user ? preferenciaMenu?.estado : null,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -115,7 +115,7 @@ const esNumero = (v) => typeof v === 'number' && Number.isFinite(v);
  *   avisos:    [{ id, texto, valor, tono }] lo que no tiene pantalla (números sin ruta mayores que cero y textos).
  * Un número de una pantalla que la persona no ve (o que ocultó en su menú) no sale: Inicio nunca enseña más que el menú.
  */
-export function armarInicio({ rol, grupos = [], cifras = [], avisos = [] } = {}) {
+export function armarInicio({ rol, grupos = [], cifras = [], avisos = [], menuLimpio = false } = {}) {
   const orden = ORDEN_AREAS[rol] || [];
   const posicion = (id, i) => { const p = orden.indexOf(id); return p === -1 ? orden.length + i : p; };
 
@@ -132,7 +132,8 @@ export function armarInicio({ rol, grupos = [], cifras = [], avisos = [] } = {})
         return pantallas.map((p) => ({
           clave: p.clave,
           ruta: p.ruta,
-          nombre: PANTALLAS[p.ruta]?.[0] || p.etiqueta,
+          // 10-dic-2026 · Este acceso también reúne Stock bajo y Consumo en Inicio.
+          nombre: menuLimpio && p.ruta === '/stock-bajo' ? p.etiqueta : PANTALLAS[p.ruta]?.[0] || p.etiqueta,
           descripcion: PANTALLAS[p.ruta]?.[1] || '',
           icono: it.icono,
           cifras: [],

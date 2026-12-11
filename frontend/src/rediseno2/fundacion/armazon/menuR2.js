@@ -11,7 +11,7 @@
 import { ShoppingBag, Package, ClipboardList, CalendarDays, Factory, UserRound, Flag, ArrowUpDown, PackageCheck, AlertCircle, FileText, Truck } from 'lucide-react';
 import { rutaInicialPorRol } from '../../../components/layout/Sidebar';
 import {
-  rielParaRol, pestanasDeSeccion, seccionDeRuta, SECCIONES, TITULOS,
+  rielParaRol, pestanasDeSeccion, seccionDeRuta, SECCIONES, TITULOS, tituloDeSeccion, RUTA_CALIDAD_OBRA,
   claveOcultosG3, claveOrdenG3, guardarSubOrdenG3, EVENTO_SUBORDEN_G3, heredarAjustesDelMenu, EVENTO_PANEL_CALIDAD,
 } from '../../../diseno-3g/menuPlanta';
 
@@ -32,40 +32,53 @@ const PESTANA = {
 /** Nombre claro de la pantalla (barra del celular). */
 export const tituloDeRutaR2 = (ruta) => TITULOS[ruta] || (ruta?.startsWith('/produccion/avisos') ? 'Avisos a Producción' : 'Taller');
 
+// 10-dic-2026 · La liga a Calidad se distingue del Tablero en el menú, dentro de la misma pantalla.
+export const rutaDeMenuR2 = (ruta, search, menu) => (
+  menu?.activo && menu.calidad && ruta === '/produccion' && new URLSearchParams(search).get('vista') === 'calidad'
+    ? RUTA_CALIDAD_OBRA : ruta
+);
+
+// 10-dic-2026 · Las secciones nuevas ya traen sus nombres de pestaña, incluido «Stock bajo y consumo» en Compras.
+const nombrePestana = (p, menu) => (menu?.activo && p.path === '/stock-bajo' ? p.etiqueta : PESTANA[p.path] || p.etiqueta);
+
 /** Pestañas de la sección de esa ruta para el rol, con el orden guardado del usuario: [{ruta, texto, activa}]. */
-export function pestanasDeRuta(ruta, rol, userId) {
-  const seccion = seccionDeRuta(ruta);
+export function pestanasDeRuta(ruta, rol, userId, menu) {
+  const seccion = seccionDeRuta(ruta, menu);
   if (!seccion) return { seccion: null, titulo: null, pestanas: [] };
-  const lista = pestanasDeSeccion(seccion, rol, userId).map((p) => ({ ruta: p.path, texto: PESTANA[p.path] || p.etiqueta, activa: p.path === ruta }));
-  return { seccion, titulo: SECCIONES[seccion].titulo, pestanas: lista };
+  const lista = pestanasDeSeccion(seccion, rol, userId, menu).map((p) => ({ ruta: p.path, texto: nombrePestana(p, menu), activa: p.path === ruta }));
+  return { seccion, titulo: tituloDeSeccion(seccion), pestanas: lista };
 }
 
 /** Riel del rol: grupos [{id, titulo, mostrarTitulo, items:[{clave, etiqueta, icono, destino, rutas, oculto, subitems?}]}]. */
 // Submenú del riel (19-oct-2026, a pedido del usuario): las pantallas de una sección con pestañas también salen en el riel,
 // debajo de su entrada; las que el usuario ocultó no salen.
-const subitemsDe = (seccion, rol, userId, ocultos) => pestanasDeSeccion(seccion, rol, userId)
-  .map((p) => ({ clave: p.path, destino: p.path, etiqueta: PESTANA[p.path] || p.etiqueta, oculto: ocultos.has(p.path) }));
+const subitemsDe = (seccion, rol, userId, ocultos, menu) => pestanasDeSeccion(seccion, rol, userId, menu)
+  .map((p) => ({ clave: p.path, destino: p.path, etiqueta: nombrePestana(p, menu), oculto: ocultos.has(p.path) }));
 
-export function rielR2(rol, userId, ocultos = new Set()) {
-  const grupos = rielParaRol(rol, userId, ocultos);
+export function rielR2(rol, userId, ocultos = new Set(), menu) {
+  const grupos = rielParaRol(rol, userId, ocultos, menu);
   return grupos.map((g) => {
     if (g.id !== 'compras') {
       return {
         ...g,
-        mostrarTitulo: g.items.length > 1 && g.id !== 'calendario',
-        items: g.items.map((it) => (it.seccion ? { ...it, subitems: subitemsDe(it.seccion, rol, userId, ocultos) } : it)),
+        mostrarTitulo: g.id === 'direccion' || (g.items.length > 1 && g.id !== 'calendario'),
+        // 10-dic-2026 · Avance se encuentra como pestaña del Tablero; el riel muestra una sola entrada.
+        items: g.items.map((it) => (it.seccion && it.seccion !== 'tablero' ? { ...it, subitems: subitemsDe(it.seccion, rol, userId, ocultos, menu) } : it)),
       };
     }
-    const pestanas = pestanasDeSeccion('compras', rol, userId);
+    const pestanas = pestanasDeSeccion('compras', rol, userId, menu);
     if (!pestanas.length) return null;
     const oculto = ocultos.has('compras') || pestanas.every((p) => ocultos.has(p.path));
+    // 10-dic-2026 · Consumo activa la misma entrada de Compras que Stock bajo.
+    const rutas = pestanas.map((p) => p.path);
+    if (menu?.activo && rutas.includes('/stock-bajo')) rutas.push('/reportes');
     return {
       ...g,
       mostrarTitulo: false,
       items: [{
         clave: 'compras', seccion: 'compras', etiqueta: 'Compras', icono: ShoppingBag,
-        destino: pestanas[0].path, rutas: pestanas.map((p) => p.path), oculto,
-        subitems: subitemsDe('compras', rol, userId, ocultos),
+        destino: pestanas[0].path, rutas, oculto,
+        subitems: subitemsDe('compras', rol, userId, ocultos, menu),
       }],
     };
   }).filter(Boolean).filter((g) => g.items.length);
@@ -93,10 +106,17 @@ const INFERIOR = {
 const RUTAS_PRODUCCION = ['/produccion', '/avance-produccion', '/produccion/avisos'];
 
 /** Destinos de la barra inferior del rol (solo los que el rol ya ve): [{clave, texto, icono, destino, rutas}]. */
-export function inferiorR2(rol, grupos) {
+export function inferiorR2(rol, grupos, menu) {
   const todos = grupos.flatMap((g) => g.items);
   const porClave = (c) => todos.find((it) => it.clave === c);
   return (INFERIOR[rol] || []).map(([clave, texto, icono]) => {
+    // 10-dic-2026 · Se conservan los botones de Tablero y Recepción del celular con sus nuevas ubicaciones.
+    if (menu?.activo && clave === 'compras:/recepcion-mercancia') clave = '/recepcion-mercancia';
+    if (menu?.activo && clave === '/produccion') {
+      const it = porClave('tablero');
+      const rutas = [...(it?.rutas || []), ...(porClave('calidad')?.rutas || []), ...(porClave('/produccion/avisos')?.rutas || [])];
+      return it ? { clave, texto, icono, destino: it.destino, rutas } : null;
+    }
     if (clave.includes(':')) {
       // Una pantalla dentro de una sección (tickets o compras): solo si el rol la ve como pestaña
       const [seccion, ruta] = clave.split(':');

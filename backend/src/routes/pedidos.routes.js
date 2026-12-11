@@ -14,11 +14,6 @@ import {
   aprobarPedido,
   rechazarPedido,
   listarPedidosPendientesAprobacion,
-  marcarPedidoListo,
-  listarPedidosListosParaRecibir,
-  recibirPedido,
-  rechazarPedidoListoParaEntrega,
-  listarSupervisores,
   marcarPedidoEntregadoDirecto,
   uploadTicketToDrive,
   previewAnulacionMasiva,
@@ -126,18 +121,6 @@ router.post(
   verificarToken,
   verificarRol('administrador'),
   reabrirAnulacionMasiva
-);
-
-/**
- * @route   GET /api/pedidos/supervisores
- * @desc    Obtener lista de supervisores disponibles
- * @access  Almacén, Supervisor, Administrador
- */
-router.get(
-  '/supervisores',
-  verificarToken,
-  accesoInventario,
-  listarSupervisores
 );
 
 /**
@@ -282,54 +265,6 @@ router.put(
   verificarToken,
   verificarRol('encargado', 'administrador'),
   rechazarPedido
-);
-
-/**
- * @route   PUT /api/pedidos/:pedido_id/marcar-listo
- * @desc    Marcar pedido como listo para entrega (100% dispersado) y asignar supervisor
- * @access  Almacén, Supervisor, Administrador
- */
-router.put(
-  '/:pedido_id/marcar-listo',
-  verificarToken,
-  accesoInventario,
-  marcarPedidoListo
-);
-
-/**
- * @route   GET /api/pedidos/recepcion/pendientes
- * @desc    Listar pedidos listos para recibir (asignados al supervisor)
- * @access  Supervisor, Administrador
- */
-router.get(
-  '/recepcion/pendientes',
-  verificarToken,
-  verificarRol('encargado', 'administrador'),
-  listarPedidosListosParaRecibir
-);
-
-/**
- * @route   PUT /api/pedidos/:pedido_id/recibir
- * @desc    Recibir y aprobar un pedido listo para entrega
- * @access  Supervisor asignado, Administrador
- */
-router.put(
-  '/:pedido_id/recibir',
-  verificarToken,
-  verificarRol('encargado', 'administrador'),
-  recibirPedido
-);
-
-/**
- * @route   PUT /api/pedidos/:pedido_id/rechazar-entrega
- * @desc    Rechazar un pedido listo para entrega (vuelve a pendientes)
- * @access  Supervisor asignado, Administrador
- */
-router.put(
-  '/:pedido_id/rechazar-entrega',
-  verificarToken,
-  verificarRol('encargado', 'administrador'),
-  rechazarPedidoListoParaEntrega
 );
 
 /**

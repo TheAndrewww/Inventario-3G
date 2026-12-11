@@ -22,7 +22,7 @@ import { Boton } from './Boton';
 import { MenuAcciones } from './MenuAcciones';
 import { acomodarActiva } from '../acomodarActiva';
 import { useArmazon, usePagina } from '../contexto';
-import { pestanasDeRuta } from '../armazon/menuR2';
+import { pestanasDeRuta, rutaDeMenuR2 } from '../armazon/menuR2';
 import { useAnchoR2 } from '../useDiseno3G';
 import { useAltoFijo } from '../useAltoFijo';
 import { clases } from '../formato';
@@ -39,7 +39,7 @@ function AccionPrincipal({ principal, corta = false }) {
 }
 
 export function EncabezadoPagina({ titulo, dato, ayuda, pestanas, principal, secundarias = [], masAcciones = [], extra, className }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const armazon = useArmazon();
   const pagina = usePagina();
   const ancho = useAnchoR2();
@@ -47,13 +47,21 @@ export function EncabezadoPagina({ titulo, dato, ayuda, pestanas, principal, sec
   const refPestanas = useRef(null);
   const celular = ancho === 'celular';
 
-  const seccion = pestanas === 'seccion' ? pestanasDeRuta(pathname, armazon?.usuario?.rol, armazon?.usuario?.id) : null;
+  // 10-dic-2026 · Las vistas agrupadas usan las pestañas del menú limpio en su encabezado de siempre.
+  const menu = armazon?.menu;
+  const ruta = rutaDeMenuR2(pathname, search, menu);
+  const seccion = pestanas === 'seccion' || (menu?.activo && !pestanas)
+    ? pestanasDeRuta(ruta, armazon?.usuario?.rol, armazon?.usuario?.id, menu) : null;
   const lista = (seccion ? seccion.pestanas : Array.isArray(pestanas) ? pestanas : []);
   const conPestanas = lista.length > 1;
   const activa = lista.find((p) => p.activa);
-  const tituloReal = titulo || activa?.texto || seccion?.titulo || '';
+  // 10-dic-2026 · En Calidad se indica dónde abrir la hoja y Recepción conserva su título al salir de Compras.
+  const calidadDeObra = seccion?.seccion === 'calidad' && ruta !== pathname;
+  const tituloReal = (calidadDeObra || seccion?.seccion === 'consumo' ? activa?.texto : titulo) || activa?.texto || seccion?.titulo ||
+    (menu?.activo && pathname === '/recepcion-mercancia' ? 'Recepción' : '');
+  const ayudaVisible = calidadDeObra ? 'Abre una obra para ver su hoja de calidad.' : ayuda;
   useAltoFijo(ref, pagina?.setAltoEnc, conPestanas);
-  useEffect(() => { acomodarActiva(refPestanas.current); }, [pathname, ancho, conPestanas]);
+  useEffect(() => { acomodarActiva(refPestanas.current); }, [ruta, ancho, conPestanas]);
 
   const secundariasVisibles = (secundarias || []).filter(Boolean).slice(0, 2);
   const acciones = (
@@ -95,7 +103,7 @@ export function EncabezadoPagina({ titulo, dato, ayuda, pestanas, principal, sec
         {hayAcciones && enRanura && createPortal(acciones, pagina.ranura)}
       </div>
       {conPestanas && dato && <p className="r2-encabezado-dato r2-encabezado-dato--debajo">{dato}</p>}
-      {ayuda && <p className="r2-encabezado-ayuda">{ayuda}</p>}
+      {ayudaVisible && <p className="r2-encabezado-ayuda">{ayudaVisible}</p>}
     </header>
   );
 }

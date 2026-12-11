@@ -64,7 +64,7 @@ function Cambio({ s, describir }) {
   return <span className="r2-inv-cambio"><span className="r2-inv-cambio-valor"><strong>{texto || '—'}</strong></span></span>;
 }
 
-export default function VistaSolicitudesCambio({ s: v }) {
+export default function VistaSolicitudesCambio({ s: v, menuLimpio }) {
   const [ajusteAbierto, setAjusteAbierto] = useState(false);
   const cuenta = (estado) => v.solicitudes.filter((x) => x.estado === estado).length;
   const tipos = [...new Set(v.filtradas.map((x) => x.tipo))];
@@ -73,9 +73,11 @@ export default function VistaSolicitudesCambio({ s: v }) {
   const pendientes = v.tabActivo === 'pendiente';
   const sinDatos = Boolean(v.errorCargaR2) && !v.solicitudes.length; // si la carga falló no se pintan ceros que no son ciertos
 
+  // 10-dic-2026 · El encabezado, las pestañas y el estado vacío usan el mismo nombre que el menú.
   const ayuda = v.esAdmin ? 'Aprueba o rechaza los cambios que pide Almacén.'
-    : v.esCompras ? 'Aprueba o rechaza las solicitudes para reactivar artículos.'
-      : 'Estado de las solicitudes que enviaste al administrador.';
+    : v.esCompras ? (menuLimpio ? 'Aprueba o rechaza los cambios para reactivar artículos.' : 'Aprueba o rechaza las solicitudes para reactivar artículos.')
+      : (menuLimpio ? 'Estado de los cambios que pediste al administrador.' : 'Estado de las solicitudes que enviaste al administrador.');
+  const esperaCambios = menuLimpio ? 'Los cambios que pidas aparecerán aquí.' : 'Las solicitudes que envíes aparecerán aquí.';
 
   const acciones = (x) => (v.puedeResolver(x) && x.estado === 'pendiente' ? (
     <>
@@ -126,7 +128,7 @@ export default function VistaSolicitudesCambio({ s: v }) {
           Ajuste directo activo: Almacén registra entradas y salidas sin tu aprobación. Quedan aquí como aprobadas.
         </Nota>
       )}
-      <Pestanas etiqueta="Solicitudes por estado" valor={v.tabActivo} alCambiar={v.setTabActivo} className="r2-inv-pestanas"
+      <Pestanas etiqueta={menuLimpio ? 'Cambios por estado' : 'Solicitudes por estado'} valor={v.tabActivo} alCambiar={v.setTabActivo} className="r2-inv-pestanas"
         pestanas={PESTANAS.map((p) => ({ ...p, cuenta: sinDatos ? undefined : cuenta(p.id) }))} />
       <Tabla etiqueta="Cambios" className="r2-inv-cambios r2-inv-acciones-abajo" columnas={columnas} grupos={grupos} clave="id"
         cargando={v.loading && !v.solicitudes.length} accion={acciones}
@@ -138,7 +140,7 @@ export default function VistaSolicitudesCambio({ s: v }) {
         })}
         vacio={(
           <Vacio titulo={`No hay cambios ${PESTANAS.find((p) => p.id === v.tabActivo)?.texto.toLowerCase()}`}
-            texto={pendientes ? (v.esAdmin ? 'Cuando Almacén pida un cambio aparecerá aquí para que lo apruebes.' : 'Las solicitudes que envíes aparecerán aquí.') : 'Cambia de pestaña para ver las demás.'} />
+            texto={pendientes ? (v.esAdmin ? 'Cuando Almacén pida un cambio aparecerá aquí para que lo apruebes.' : esperaCambios) : 'Cambia de pestaña para ver las demás.'} />
         )} />
 
       <Cajon abierto={ajusteAbierto} alCerrar={() => setAjusteAbierto(false)} etiqueta="Ajuste directo de almacén">

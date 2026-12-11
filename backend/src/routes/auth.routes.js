@@ -16,6 +16,8 @@ import {
 } from '../middleware/auth.middleware.js';
 import { limiteLogin, limiteCuentas3g } from '../middleware/limiteLogin.middleware.js';
 import { soloConCuentas3g } from '../services/cuentas3g.service.js';
+// 10-dic-2026 · El menú limpio consulta la preferencia con la sesión de siempre.
+import { soloConMenuTallerLimpio, responderMenuTaller } from '../utils/menuTaller.js';
 
 const router = express.Router();
 
@@ -75,6 +77,9 @@ router.get('/verify', verificarToken, verify);
  * @access  Private
  */
 router.get('/me', verificarToken, getMe);
+
+// 10-dic-2026 · La bandera y la selección de cuenta solo se leen para pintar el menú.
+router.get('/menu-taller', soloConMenuTallerLimpio, verificarToken, responderMenuTaller);
 
 /**
  * @route   PUT /api/auth/cambiar-password
