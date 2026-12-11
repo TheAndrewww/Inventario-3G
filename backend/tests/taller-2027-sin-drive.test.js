@@ -206,7 +206,7 @@ test('la agenda tiene un encendido y un apagado independientes del corte', async
     }
 });
 
-// 11-dic-2026 · Seguir cualquiera de las dos guías conserva los flujos de una obra 2027 sin carpeta de Drive.
+// 11-dic-2026 · Ambas guías conservan los flujos de una obra 2027 sin carpeta de Drive, incluido su aval.
 test('la reversa documentada conserva la agenda, el importador, el Libro y los PDF de B2', async t => {
     const banderas2027 = ['TALLER_AGENDA_OPERACION', 'TALLER_OBRAS_DESDE_OPERACION', 'TALLER_LIBRO_OBRAS',
         'TALLER_PRODUCCION_B2', 'TALLER_TICKETS_B2'];
@@ -214,7 +214,9 @@ test('la reversa documentada conserva la agenda, el importador, el Libro y los P
     const ejemplo = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
     const paso = readme.match(/\*\*Cómo revertir el corte\*\*\s+1\. ([\s\S]*?)\n2\./)?.[1];
     const bloque = ejemplo.match(/# Corte del Taller[\s\S]*?\nTALLER_2027_SIN_DRIVE=/)?.[0];
-    configurar(t, { ...envB2, [bandera]: '1', ...Object.fromEntries(banderas2027.map(nombre => [nombre, '0'])) });
+    // 11-dic-2026 · Cada guía tiene que aportar las dos banderas de calidad por su cuenta.
+    const calidadInicial = { PANEL_CALIDAD: '0', TALLER_CALIDAD_2027: '' };
+    configurar(t, { ...envB2, [bandera]: '1', ...calidadInicial, ...Object.fromEntries(banderas2027.map(nombre => [nombre, '0'])) });
     const drive = t.mock.fn(prohibido);
     _ponerDriveParaPrueba({ files: { get: drive, list: drive } });
     t.mock.method(globalThis, 'fetch', async entrada => {
@@ -224,11 +226,12 @@ test('la reversa documentada conserva la agenda, el importador, el Libro y los P
     });
     for (const [guia, instrucciones] of [['README', paso], ['.env.example', bloque]]) {
         assert.ok(instrucciones, guia);
-        const valores = Object.fromEntries([...instrucciones.matchAll(/\b(TALLER_[A-Z0-9_]+)=([01])\b/g)]
+        // 11-dic-2026 · Se toma también el encendido del panel que necesita la bandera de calidad.
+        const valores = Object.fromEntries([...instrucciones.matchAll(/\b(TALLER_[A-Z0-9_]+|PANEL_CALIDAD)=([01])\b/g)]
             .map(([, nombre, valor]) => [nombre, valor]));
         assert.equal(valores[bandera], '0', guia);
         for (const nombre of banderas2027) assert.equal(valores[nombre], '1', `${guia}: ${nombre}`);
-        Object.assign(process.env, valores);
+        Object.assign(process.env, calidadInicial, valores);
         const estado = await banderasPlanta();
         for (const nombre of banderas2027) assert.equal(estado.find(b => b.nombre === nombre)?.encendida, true, nombre);
         // 11-dic-2026 · Solo se aíslan los horarios del importador una vez cargadas las demás piezas de salud.
@@ -244,8 +247,32 @@ test('la reversa documentada conserva la agenda, el importador, el Libro y los P
         assert.equal((await sincronizarProyecto(proyecto)).success, true);
         assert.equal(proyecto.archivos_herreria[0].almacen, 'b2');
         assert.equal(vaAB2(historica()), false);
+
+        // 11-dic-2026 · El aval de una obra de Operación aún se archiva en B2 después de apagar el corte.
+        const hoja = {
+            id: 12, proyecto_id: proyecto.id, avalada_en: '2027-01-08',
+            proyecto_nombre: proyecto.nombre, proyecto_clave: claveNombre(proyecto.nombre)
+        };
+        const nombreArchivo = 'CALIDAD - Prueba.pdf';
+        const guardarEnB2 = t.mock.fn(async () => ({ id: 'aval-ficticio' }));
+        const buscarCarpeta = t.mock.fn(async () => ({ carpetaId: null }));
+        const reporte = await subirReporteCalidad(hoja.id, {
+            repo: { proyectoPorId: async () => proyecto, obraIdDe: async () => null, hojasPorProyectoId: async () => [hoja] },
+            cargarHoja: async () => hoja, generar: async () => ({ pdf, nombreArchivo }),
+            guardarEnB2, escrituraConfigurada: () => true, buscarCarpeta, subir: prohibido
+        });
+        assert.equal(reporte.estado, 'subido', `${guia}: ${reporte.motivo ?? ''}`);
+        assert.equal(reporte.almacen, 'b2', guia);
+        assert.equal(guardarEnB2.mock.callCount(), 1, guia);
+        assert.deepEqual(guardarEnB2.mock.calls[0].arguments, [proyecto, nombreArchivo, pdf]);
+        assert.equal(buscarCarpeta.mock.callCount(), 0, guia);
     }
     assert.equal(drive.mock.callCount(), 0);
+
+    // 11-dic-2026 · El README pide estas banderas también antes del encendido.
+    const encendido = readme.match(/Antes de encender el corte, deja explícitas [\s\S]*?(?=\n\n)/)?.[0];
+    assert.match(encendido ?? '', /\bTALLER_CALIDAD_2027=1\b/);
+    assert.match(encendido ?? '', /\bPANEL_CALIDAD=1\b/);
 });
 
 // 11-dic-2026 · Salud avisa si se enciende el corte sin una agenda que sirva a las pantallas.

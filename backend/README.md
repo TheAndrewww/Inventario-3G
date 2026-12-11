@@ -63,9 +63,10 @@ Configura el almacén privado con `TALLER_B2_KEY_ID`, `TALLER_B2_KEY`, `TALLER_B
 Las rutas de subida de planos siguen dependiendo de `TALLER_SUBIR_PRODUCCION`, el panel de `PANEL_CALIDAD` y los planos
 de terminal necesitan `TERMINAL_CODIGOS`. La configuración es del backend y reutiliza el esquema actual.
 
-<!-- 11-dic-2026 · Dejar explícitas las banderas desde el encendido permite revertir el corte sin interrumpir 2027. -->
+<!-- 11-dic-2026 · Dejar explícitas las banderas desde el encendido conserva también los avales de 2027 al revertir. -->
 Antes de encender el corte, deja explícitas `TALLER_OBRAS_DESDE_OPERACION=1`, `TALLER_LIBRO_OBRAS=1`,
 `TALLER_PRODUCCION_B2=1` y `TALLER_TICKETS_B2=1`, con las variables `TALLER_B2_*` del mismo almacén.
+Activa también `PANEL_CALIDAD=1` y `TALLER_CALIDAD_2027=1` para seguir guardando en B2 los PDF de aval de 2027 al revertir.
 
 <!-- 11-dic-2026 · El ensayo de agenda precede al corte y los tickets ambiguos tienen dos caminos. -->
 Pon `TALLER_AGENDA_OPERACION=ensayo` y espera al menos una pasada de 5 minutos. Confirma que el registro muestre una
@@ -83,14 +84,15 @@ El botón «Traer obras» y `/api/avisos-whatsapp/produccion/agenda?fresco=1` in
 pedidos, Libro y agenda. La ruta del bot también requiere `desde` y `hasta`. Si falla la lectura de Google, revisa el
 registro para saber qué parte histórica faltó.
 
-<!-- 11-dic-2026 · La reversión conserva los flujos de 2027 y explica qué pasa con los archivos históricos. -->
+<!-- 11-dic-2026 · La reversión conserva los flujos de 2027, incluidos los PDF de aval, y explica qué pasa con 2026. -->
 **Cómo revertir el corte**
 
 1. Antes de apagar el corte, confirma que estén explícitas `TALLER_OBRAS_DESDE_OPERACION=1`, `TALLER_LIBRO_OBRAS=1`,
-   `TALLER_PRODUCCION_B2=1` y `TALLER_TICKETS_B2=1`. Conserva las variables `TALLER_B2_*` del mismo almacén y
-   `TALLER_AGENDA_OPERACION=1`. Luego pon `TALLER_2027_SIN_DRIVE=0` y reinicia el backend. Así siguen llegando los pedidos
-   y los cambios del Libro, las obras de 2027 sin carpeta de Drive conservan sus planos y tickets en B2 y la agenda
-   sigue dando las citas sin disparar avisos de que dejaron de instalarse.
+   `TALLER_PRODUCCION_B2=1`, `TALLER_TICKETS_B2=1`, `PANEL_CALIDAD=1` y `TALLER_CALIDAD_2027=1`. Conserva las
+   variables `TALLER_B2_*` del mismo almacén y `TALLER_AGENDA_OPERACION=1`. Luego pon `TALLER_2027_SIN_DRIVE=0` y
+   reinicia el backend. Así siguen llegando los pedidos y los cambios del Libro, las obras de 2027 sin carpeta de Drive
+   siguen guardando sus planos, tickets y PDF de aval en B2 y la agenda sigue dando las citas sin disparar avisos de que
+   dejaron de instalarse.
 2. Si también necesitas apagar la agenda, cambia primero `TALLER_AGENDA_OPERACION=ensayo`. Espera una pasada exitosa de
    5 minutos y comprueba en el registro que cambió la fuente. Puede salir un resumen al grupo de PRODUCCIÓN. Después
    puedes vaciar la variable. Vaciarla directamente puede generar avisos por obra.
