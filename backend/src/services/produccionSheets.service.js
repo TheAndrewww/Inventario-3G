@@ -8,7 +8,7 @@ import {
     obraIdsDeMes
 } from './obraId.service.js';
 import { calidadDetieneCierre, proyectoCerradoPorElAval } from './calidad.service.js';
-import { idDelAnio, avisarSinConfigurar, llaveDeRenglon, prefijoDePestana } from '../utils/aniosTaller.js';
+import { idDelAnio, avisarSinConfigurar, llaveDeRenglon, prefijoDePestana, ANIO_BASE } from '../utils/aniosTaller.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -493,9 +493,13 @@ const sincronizarMes = async (mes, anio = anioDeHoy()) => {
  *     siguen vivas (es lo mismo que ya recorre diciembre). En 2026 no hay 2025 configurado: todo queda igual.
  * Cada par lleva su etiqueta: el mes solo si es del año actual (como siempre) y «MES AAAA» si es de otro año.
  */
-export const paresDeLaSincronizacion = (ahora = new Date()) => {
+export const paresDeLaSincronizacion = (ahora = new Date(), { soloHistorico = false } = {}) => {
     const anio = ahora.getFullYear();
     const pares = [];
+    // 10-dic-2026 · El barrido del corte conserva el Índice de 2026 incluso en años posteriores.
+    if (soloHistorico && anio > ANIO_BASE) {
+        return MESES.map(mes => ({ anio: ANIO_BASE, mes, etiqueta: `${mes} ${ANIO_BASE}` }));
+    }
     if (libroDelAnio(anio - 1)) for (const m of MESES) pares.push({ anio: anio - 1, mes: m, etiqueta: `${m} ${anio - 1}` });
     if (libroDelAnio(anio)) for (const m of MESES.slice(0, ahora.getMonth() + 1)) pares.push({ anio, mes: m, etiqueta: m });
     else avisarSinConfigurar('indice', anio, 'Las obras de ese año llegan de los pedidos de Operación (TALLER_OBRAS_DESDE_OPERACION).');
@@ -509,9 +513,9 @@ export const paresDeLaSincronizacion = (ahora = new Date()) => {
  *   de modo que los proyectos rezagados de meses anteriores también se actualizan (y, desde el frente 03, las del año
  *   pasado si su ÍNDICE está configurado: ver paresDeLaSincronizacion).
  * @param {string} mes - Mes específico a sincronizar (opcional)
- * @param {{ anio?: number, ahora?: Date }} [opciones]
+ * @param {{ anio?: number, ahora?: Date, soloHistorico?: boolean }} [opciones]
  */
-export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Date() } = {}) => {
+export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Date(), soloHistorico = false } = {}) => {
     try {
         // Mes específico solicitado → una sola pestaña
         if (mes) {
@@ -531,7 +535,7 @@ export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Da
         }
 
         // Sin mes → iterar desde enero hasta el mes actual (y el año pasado, si tiene ÍNDICE configurado)
-        const pares = paresDeLaSincronizacion(ahora);
+        const pares = paresDeLaSincronizacion(ahora, { soloHistorico });
 
         console.log(`🔄 Sincronizando meses: ${pares.map((p) => p.etiqueta).join(', ')}...`);
 

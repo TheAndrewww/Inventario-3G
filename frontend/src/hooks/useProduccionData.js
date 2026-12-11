@@ -23,6 +23,8 @@ export const useProduccionData = ({
     const [loading, setLoading] = useState(true);
     const [sincronizando, setSincronizando] = useState(false);
     const [ultimaSync, setUltimaSync] = useState(null);
+    // 10-dic-2026 · El texto de «Traer obras» sigue la bandera del servidor.
+    const [traerDesdeOperacion, setTraerDesdeOperacion] = useState(false);
 
     const mountedRef = useRef(true);
 
@@ -33,26 +35,30 @@ export const useProduccionData = ({
     const aplicarCalendarioAProyectos = useCallback(async (proys) => {
         try {
             const calResponse = await obtenerCalendarioActualPublico();
-            if (calResponse?.success && calResponse?.data?.proyectos?.length) {
+            const operativo = calResponse?.mesOperativo;
+            if (calResponse?.success && (operativo || calResponse?.data?.proyectos?.length)) {
                 const now = new Date();
                 const mexicoOffset = -6 * 60;
                 const mexicoTime = new Date(now.getTime() + (now.getTimezoneOffset() + mexicoOffset) * 60 * 1000);
-                const anio = mexicoTime.getFullYear();
-                const mes = mexicoTime.getMonth() + 1;
+                // 10-dic-2026 · Las pestañas vecinas se calculan desde el mes de México que leyó /actual.
+                const meses = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+                const mesIdx0 = operativo ? meses.indexOf(operativo.mes) : mexicoTime.getMonth();
+                const anio = operativo?.anio ?? mexicoTime.getFullYear();
+                const mes = mesIdx0 + 1;
+                const leerVecino = delta => obtenerCalendarioMesPublico(meses[(mesIdx0 + delta + 12) % 12],
+                    operativo ? { anio: anio + Math.floor((mesIdx0 + delta) / 12) } : undefined);
 
                 // Citas del mes actual + la cola cruzada que el sheet coloca al
                 // inicio de la pestaña del mes siguiente (ej. 29/30 de junio viven
                 // en la pestaña JULIO). Sin esto, las citas de fin de mes no se
                 // encuentran y producción muestra la fecha cruda de la hoja.
-                let citas = [...calResponse.data.proyectos];
+                let citas = [...(calResponse.data.proyectos || [])];
                 // Citas de meses futuros: se aplican SOLO a proyectos cuyo Índice
                 // no trae fecha máxima (col D = "-"), para que no queden con un
                 // residuo viejo cuando su cita real vive en un mes posterior.
                 let citasFuturas = [];
                 try {
-                    const MESES_NOMBRES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
-                    const mesIdx0 = mexicoTime.getMonth();
-                    const nextResp = await obtenerCalendarioMesPublico(MESES_NOMBRES[(mesIdx0 + 1) % 12]);
+                    const nextResp = await leerVecino(1);
                     const proysNext = nextResp?.data?.proyectos || [];
                     // Cola que pertenece al mes actual (mesIndex resuelto por el backend)
                     const extra = proysNext.filter(cp => cp.mesIndex === mesIdx0);
@@ -69,9 +75,7 @@ export const useProduccionData = ({
                 // perderían de vista).
                 let citasPasadas = [];
                 try {
-                    const MESES_NOMBRES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
-                    const mesIdx0 = mexicoTime.getMonth();
-                    const prevResp = await obtenerCalendarioMesPublico(MESES_NOMBRES[(mesIdx0 + 11) % 12]);
+                    const prevResp = await leerVecino(-1);
                     const proysPrev = prevResp?.data?.proyectos || [];
                     citasPasadas = proysPrev.filter(cp => cp.mesIndex !== mesIdx0);
                     // La semana que cruza de mes también puede vivir en la pestaña del mes
@@ -123,6 +127,7 @@ export const useProduccionData = ({
                 : await produccionService.obtenerDashboard();
 
             if (response.success && mountedRef.current) {
+                setTraerDesdeOperacion(response.data.taller2027SinDrive === true);
                 // C9 · PLA-07: festivos del negocio que manda el servidor (si no manda, solo los oficiales)
                 ponerFestivosNegocio(response.data.calendarioLaboral?.festivosNegocio);
                 let proys = flattenProyectos(response.data.resumen);
@@ -150,6 +155,22 @@ export const useProduccionData = ({
         try {
             setSincronizando(true);
             const response = await produccionService.sincronizarConSheets();
+            // 10-dic-2026 · Un fallo del Libro se muestra aunque los pedidos sí se hayan importado.
+            const lecturas = response.data?.lecturas;
+            if (lecturas && mountedRef.current) {
+                const estados = { fallo: 'sin leer', sin_meses: 'sin meses', parcial: 'lectura parcial' };
+                const estado = (valor) => estados[valor] || 'leído';
+                const historico = lecturas.indice === 'leido' ? ' · Índice histórico leído' : '';
+                const mensaje = `Pedidos ${estado(lecturas.pedidos)} · Libro ${estado(lecturas.libro)} · Agenda ${estado(lecturas.agenda)}${historico}`;
+                if (lecturas.pedidos === 'leido' && lecturas.libro === 'leido') {
+                    toast.success(`${mensaje}. ${response.data.creados} nuevas, ${response.data.actualizados} actualizadas.`);
+                    setUltimaSync(new Date());
+                } else {
+                    toast.error(mensaje);
+                }
+                await cargarDatos();
+                return;
+            }
             if (response.success && mountedRef.current) {
                 const mesesInfo = response.data.meses?.length > 1 ? ` (${response.data.meses.length} meses)` : '';
                 toast.success(
@@ -366,6 +387,7 @@ export const useProduccionData = ({
         loading,
         sincronizando,
         ultimaSync,
+        traerDesdeOperacion,
         cargarDatos,
         sincronizarSheets,
         sincronizarDrive,

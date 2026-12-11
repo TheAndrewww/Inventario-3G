@@ -121,7 +121,7 @@ function AgendaMovil({ dias, equipos }) {
 
 export default function VistaCalendarioPublico({
   meses, mesActual, calendario, calendarioSiguienteMes, calendarioMesAnterior, distribucionEquipos, loading,
-  ultimaActualizacion, horaActual, escala, mostrarControles,
+  ultimaActualizacion, horaActual, escala, mostrarControles, mesDeHoy,
   cargarCalendario, cambiarMes, aumentarEscala, reducirEscala, togglePantallaCompleta,
 }) {
   const tema = useTemaPiso('tv');
@@ -132,10 +132,12 @@ export default function VistaCalendarioPublico({
   const equiposCrudos = distribucionEquipos?.equipos || [];
   // Mes de hoy: hoy y lo que sigue (el cálculo de la pantalla de hoy). Otro mes (flechas): las semanas de ese mes.
   const iMesVisto = indiceMesCargado({ meses, mesActual, calendario });
-  const otroMes = iMesVisto !== horaActual.getMonth();
+  // 10-dic-2026 · La TV distingue la pestaña de hoy de una elegida con las flechas.
+  const otroMes = iMesVisto !== (mesDeHoy ? meses.indexOf(mesDeHoy.mes) : horaActual.getMonth());
+  const hoy = mesDeHoy ? new Date(`${mesDeHoy.hoy}T12:00:00`) : horaActual;
   const semanas = otroMes
     ? semanasDelMes({ meses, indiceMes: iMesVisto, calendario })
-    : tresSemanas({ meses, mesActual, calendario, calendarioSiguienteMes, calendarioMesAnterior, hoy: horaActual });
+    : tresSemanas({ meses, mesActual, calendario, calendarioSiguienteMes, calendarioMesAnterior, hoy });
   const dias = calendario ? diasDeSemanas(semanas, equiposCrudos) : [];
   const equipos = equiposDe(distribucionEquipos);
   const paginas = [

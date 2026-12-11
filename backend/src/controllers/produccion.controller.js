@@ -9,7 +9,10 @@ import { clasificarCodigo, contarTerminal, revisarAreaDeEtapa } from '../middlew
 import { calidadDetieneCierre, proyectoCerradoPorElAval, anotarPreparadoManual, correccionesParaArea } from '../services/calidad.service.js';
 import { panelCalidad } from '../utils/banderasCalidad.js';
 import { reabrirManufacturaPorFalla, ErrorReapertura } from '../services/reaperturaManufactura.service.js';
-import { anioValido } from '../utils/aniosTaller.js';
+import { anioValido, ANIO_BASE } from '../utils/aniosTaller.js';
+// 10-dic-2026 · El tablero usa el mismo interruptor y refresco que la agenda.
+import { taller2027SinDrive } from '../config/taller2027.js';
+import { sincronizarSheetsAutomatico } from '../jobs/sincronizarSheets.job.js';
 import {
     avisarArchivosNuevos,
     avisarTicketSubido,
@@ -96,7 +99,8 @@ export const obtenerDashboard = async (req, res) => {
                 resumen: resumenConColores,
                 estadisticas: resultado.estadisticas,
                 coloresAreas: COLORES_AREAS,
-                ...(negocio.length ? { calendarioLaboral: { festivosNegocio: negocio } } : {})
+                ...(negocio.length ? { calendarioLaboral: { festivosNegocio: negocio } } : {}),
+                ...(taller2027SinDrive() ? { taller2027SinDrive: true } : {})
             }
         });
     } catch (error) {
@@ -935,11 +939,21 @@ export const obtenerEstadisticas = async (req, res) => {
 export const sincronizarConSheets = async (req, res) => {
     try {
         const { mes } = req.body; // Opcional; sin valor sincroniza todos los meses hasta el actual
+        const anio = anioValido(req.body?.anio);
+        // 10-dic-2026 · «Traer obras» lee pedidos y Libro. Una petición histórica explícita conserva su pestaña.
+        if (taller2027SinDrive() && (!mes || !anio || anio > ANIO_BASE)) {
+            const data = await sincronizarSheetsAutomatico();
+            return res.json({
+                success: data.lecturas.pedidos === 'leido',
+                message: 'Refresco de obras de Operación',
+                data
+            });
+        }
 
         console.log(`🔄 Iniciando sincronización con Google Sheets ${mes ? `(mes: ${mes})` : '(todos los meses hasta el actual)'}...`);
 
         // Frente 03: `anio` (opcional) dice de qué libro es el mes; sin él, el del año actual, como siempre
-        const resultado = await produccionSheetsService.sincronizarConDB(mes, { anio: anioValido(req.body?.anio) });
+        const resultado = await produccionSheetsService.sincronizarConDB(mes, { anio });
 
         res.json({
             success: true,
@@ -1019,8 +1033,9 @@ import {
     obtenerArchivoProduccion
 } from '../services/driveProduccion.service.js';
 // N.º 38 (junta del 5-dic) · la producción de las obras de 2027 en B2 (TALLER_PRODUCCION_B2, apagada = como hoy)
+// 11-dic-2026 · Las dos rutas pueden comprobar la liga de Drive en obras históricas que usan B2.
 import {
-    vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida, esObraDe2027
+    vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida, esObraDe2027, carpetaDriveViva
 } from '../services/produccionB2.service.js';
 // TAL-06 (10-dic): se comparte la lectura de Ventas con el calendario.
 import {
@@ -1028,6 +1043,29 @@ import {
     permitirArchivosVentas
 } from '../services/archivosVentas.service.js';
 import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
+
+// 11-dic-2026 · Las ventanas dan un segundo a la comprobación extra de la liga histórica.
+const faltaCarpetaHistorica = async (proyecto) => {
+    if (!proyecto.drive_folder_id) return true;
+    const control = new AbortController();
+    let espera;
+    const tope = new Promise((_, rechazar) => {
+        espera = setTimeout(() => {
+            control.abort();
+            rechazar(new Error('La comprobación de la liga histórica tardó demasiado.'));
+        }, 1000);
+    });
+    try {
+        return !(await Promise.race([
+            carpetaDriveViva(proyecto.drive_folder_id, { aceptar404: true, signal: control.signal }), tope
+        ]));
+    } catch {
+        console.warn('⚠️ [Producción B2] No se pudo revisar la liga histórica de Drive.');
+        return false;
+    } finally {
+        clearTimeout(espera);
+    }
+};
 
 /**
  * GET /api/produccion/:id/archivos
@@ -1048,9 +1086,12 @@ export const obtenerArchivosDrive = async (req, res) => {
 
         // Si no tiene carpeta de Drive, intentar buscarla. N.º 38: una obra de 2027 con TALLER_PRODUCCION_B2 no se busca en
         // Drive; sus listas las guarda la revisión de cada 10 minutos (y la subida, en el momento).
-        if (!proyecto.drive_folder_id && !vaAB2(proyecto)) {
+        // 11-dic-2026 · Los PDF guardados siguen visibles mientras se intenta recuperar la liga histórica.
+        const enB2 = vaAB2(proyecto);
+        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto);
+        if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
             const resultado = await googleDriveService.sincronizarProyecto(proyecto);
-            if (!resultado.success) {
+            if (!resultado.success && !enB2) {
                 return res.json({
                     success: true,
                     data: {
@@ -1061,7 +1102,7 @@ export const obtenerArchivosDrive = async (req, res) => {
                     }
                 });
             }
-            await proyecto.reload();
+            if (resultado.success) await proyecto.reload();
         }
 
         res.json({
@@ -1266,7 +1307,9 @@ export const obtenerCarpetaProduccion = async (req, res) => {
         const enB2 = vaAB2(proyecto);
 
         // Si todavía no se le conoce carpeta, se intenta ubicar en Drive.
-        if (!proyecto.drive_folder_id && !enB2) {
+        // 11-dic-2026 · Una obra antigua puede mostrar Drive y B2 aunque su liga se haya perdido.
+        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto);
+        if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
             const resultado = await googleDriveService.sincronizarProyecto(proyecto);
             if (resultado.success) await proyecto.reload();
         }

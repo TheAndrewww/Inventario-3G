@@ -8,11 +8,61 @@
 import produccionSheetsService from '../services/produccionSheets.service.js';
 import { revisarAdelantos } from '../services/fechaInstalacion.service.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
+// 10-dic-2026 · El Índice histórico y la agenda de Operación tienen resultados independientes.
+import { taller2027SinDrive } from '../config/taller2027.js';
+import { vueltaObrasOperacion } from '../services/obrasOperacion.service.js';
+
+export const refrescarTaller2027 = async ({
+    leerIndice = () => produccionSheetsService.sincronizarConDB(null, { soloHistorico: true }),
+    leerObras = vueltaObrasOperacion,
+    revisarFechas = revisarAdelantos
+} = {}) => {
+    const indice = async () => {
+        try {
+            const r = await leerIndice();
+            return r ?? null;
+        } catch {
+            console.warn('⚠️ [Taller] No se pudo actualizar el Índice histórico.');
+            return null;
+        }
+    };
+    const operacion = async () => {
+        const obras = await leerObras().catch(() => {
+            console.warn('⚠️ [Taller] No se pudieron actualizar los pedidos de Operación.');
+            return null;
+        });
+        // Primero los pedidos, para que la agenda ya encuentre las altas de esta vuelta.
+        const agenda = await revisarFechas().catch(() => {
+            console.warn('⚠️ [Taller] No se pudieron actualizar las fechas de la agenda.');
+            return null;
+        });
+        return { obras, agenda };
+    };
+    const [historico, { obras, agenda }] = await Promise.all([indice(), operacion()]);
+    return {
+        lecturas: {
+            indice: historico?.meses?.length ? 'leido' : historico ? 'sin_meses' : 'fallo',
+            pedidos: obras ? 'leido' : 'fallo',
+            libro: !obras || obras.libroFalta !== false ? 'fallo' : obras.sinBloque ? 'parcial' : 'leido',
+            agenda: agenda?.agendaLeida ? 'leida' : agenda ? 'sin_meses' : 'fallo'
+        },
+        creados: obras?.nuevas ?? 0,
+        actualizados: obras?.actualizadas ?? 0
+    };
+};
+
+let refrescoEnCurso = null;
 
 /**
  * Sincronizar proyectos desde Google Sheets a la base de datos
  */
 export const sincronizarSheetsAutomatico = async () => {
+    // 10-dic-2026 · Las peticiones simultáneas esperan la misma vuelta completa.
+    if (taller2027SinDrive()) {
+        anotarCorrida('pla-calendario-5min');
+        refrescoEnCurso ||= refrescarTaller2027().finally(() => { refrescoEnCurso = null; });
+        return refrescoEnCurso;
+    }
     console.log('📊 [Sheets Job] Sincronizando con Google Sheets...');
     anotarCorrida('pla-calendario-5min'); // D3 · PLA-13: la agenda dice cuándo corrió
 

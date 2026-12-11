@@ -14,6 +14,8 @@ import {
   ZoomOut
 } from 'lucide-react';
 import { obtenerCalendarioMesPublico, obtenerDistribucionEquiposPublico } from '../services/calendario.service';
+// 10-dic-2026 · El calendario y los equipos arrancan en el mes de hoy que devuelve el servidor.
+import { cargarMesCalendario } from '../utils/cargarMesCalendario';
 import { toast, Toaster } from 'react-hot-toast';
 
 const MESES = [
@@ -41,7 +43,11 @@ const COLORES_EQUIPO = {
 };
 
 const CalendarioPublicoPage = () => {
-  const [mesActual, setMesActual] = useState(MESES[new Date().getMonth()]);
+  // 10-dic-2026 · Las flechas eligen una pestaña explícita; al arrancar se sigue «hoy».
+  const [mesInicial] = useState(() => MESES[new Date().getMonth()]);
+  const [mesElegido, setMesActual] = useState(null);
+  const [mesDeHoy, setMesDeHoy] = useState(null);
+  const mesActual = mesElegido || mesDeHoy?.mes || mesInicial;
   const [calendario, setCalendario] = useState(null);
   const [calendarioSiguienteMes, setCalendarioSiguienteMes] = useState(null);
   const [calendarioMesAnterior, setCalendarioMesAnterior] = useState(null);
@@ -72,29 +78,15 @@ const CalendarioPublicoPage = () => {
     try {
       setLoading(true);
 
-      // Mes anterior y siguiente: la semana que cruza de mes (ej. 27-sep → 3-oct)
-      // puede vivir en la pestaña del mes anterior, y la pantalla completa la necesita.
-      const indiceActual = MESES.indexOf(mesActual);
-      const mesAnterior = MESES[indiceActual === 0 ? 11 : indiceActual - 1];
-      const mesSiguiente = MESES[indiceActual === 11 ? 0 : indiceActual + 1];
-
-      const [calendarioData, calendarioSiguienteData, calendarioAnteriorData, distribucionData] = await Promise.all([
-        obtenerCalendarioMesPublico(mesActual),
-        obtenerCalendarioMesPublico(mesSiguiente),
-        obtenerCalendarioMesPublico(mesAnterior).catch(() => ({ data: null })),
-        obtenerDistribucionEquiposPublico(mesActual)
-      ]);
-
-      setCalendario(calendarioData.data);
-      setCalendarioSiguienteMes(calendarioSiguienteData.data);
-      setCalendarioMesAnterior(calendarioAnteriorData.data);
-      // Al arrancar el mes la pestaña aún no trae la tabla de equipos: se usa la
-      // del mes anterior, que sigue vigente hasta que la capturen.
-      let distribucion = distribucionData.data;
-      if (!distribucion?.equipos?.length) {
-        const anterior = await obtenerDistribucionEquiposPublico(mesAnterior).catch(() => null);
-        if (anterior?.data?.equipos?.length) distribucion = anterior.data;
-      }
+      // 10-dic-2026 · Equipos y semanas vecinas se piden desde la misma pestaña de hoy.
+      const { actual, calendarioSiguiente, calendarioAnterior, distribucion, operativo } = await cargarMesCalendario({
+        meses: MESES, mes: mesElegido || mesInicial, automatico: !mesElegido,
+        leerMes: obtenerCalendarioMesPublico, leerEquipos: obtenerDistribucionEquiposPublico
+      });
+      if (!mesElegido) setMesDeHoy(operativo || null);
+      setCalendario(actual.data);
+      setCalendarioSiguienteMes(calendarioSiguiente.data);
+      setCalendarioMesAnterior(calendarioAnterior.data);
       setDistribucionEquipos(distribucion);
       setUltimaActualizacion(new Date());
 
@@ -113,7 +105,7 @@ const CalendarioPublicoPage = () => {
   useEffect(() => {
     cargarCalendario(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mesActual]);
+  }, [mesElegido]);
 
   // Auto-actualización configurable
   useEffect(() => {
@@ -124,7 +116,7 @@ const CalendarioPublicoPage = () => {
     }, intervaloActualizacion * 60 * 1000);
 
     return () => clearInterval(intervalo);
-  }, [mesActual, intervaloActualizacion, actualizacionAutomatica]);
+  }, [mesElegido, intervaloActualizacion, actualizacionAutomatica]);
 
   // Navegación entre meses
   const cambiarMes = (direccion) => {
@@ -591,7 +583,7 @@ const CalendarioPublicoPage = () => {
               {modoPantallaCompleta ? (
                 // Vista Pantalla Completa: Semana actual grande + 2 semanas siguientes
                 (() => {
-                  const hoy = new Date();
+                  const hoy = mesDeHoy ? new Date(`${mesDeHoy.hoy}T12:00:00`) : new Date();
                   const diaHoy = hoy.getDate();
                   const mesHoy = hoy.getMonth();
 
@@ -799,7 +791,7 @@ const CalendarioPublicoPage = () => {
                 // Vista Normal: Todas las semanas en 2 columnas
                 <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-hidden">
                   {calendario.semanas.map((semana, semanaIndex) => {
-                    const hoy = new Date();
+                    const hoy = mesDeHoy ? new Date(`${mesDeHoy.hoy}T12:00:00`) : new Date();
                     const diaHoy = hoy.getDate();
 
                     return (

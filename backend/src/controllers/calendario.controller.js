@@ -11,7 +11,9 @@ import {
 import { ProduccionProyecto } from '../models/index.js';
 // 6-nov-2026: cada cita lleva su tipo y la regla de retiro/cimentación que usa la agenda, para que el tablero diga lo mismo
 import { conVocabulario } from '../utils/vocabularioCalendario.js';
-import { anioProbableDelMes, anioValido } from '../utils/aniosTaller.js';
+import { anioProbableDelMes, anioValido, hoyMexicoDe, mesOperativoDe, MESES, fuenteDelMes } from '../utils/aniosTaller.js';
+// 10-dic-2026 · El servidor resuelve «hoy» para todas las pantallas con una sola bandera.
+import { taller2027SinDrive } from '../config/taller2027.js';
 // TAL-06 (10-dic): en las obras nuevas, los archivos también pueden venir de Ventas.
 import {
   archivosVentasEncendida, esObraDe2027Calendario, anioDeObra, listarArchivosObraVentas,
@@ -26,12 +28,34 @@ import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
  */
 export const anioDeLaConsulta = (req, mes, ahora = new Date()) => anioValido(req?.query?.anio) ?? anioProbableDelMes(mes, ahora);
 
+// 10-dic-2026 · Los días de cierre de una semana pertenecen al mes de su miércoles en México.
+export const mesParaHoy = (ahora = new Date(), env = process.env) => {
+  if (!taller2027SinDrive(env)) return { mes: MESES[ahora.getMonth()], anio: ahora.getFullYear() };
+  const hoy = hoyMexicoDe(ahora);
+  const { mes, anio } = mesOperativoDe(hoy);
+  return { mes: MESES[mes - 1], anio, hoy };
+};
+
+// 10-dic-2026 · Una pantalla en el cierre histórico puede seguir cargando sus meses vecinos.
+const leerHoy = async ({ mes, anio }, leer, vacio) => {
+  try {
+    return await leer(mes, anio);
+  } catch (error) {
+    if (fuenteDelMes(anio, mes) !== 'hoja') throw error;
+    console.warn(`⚠️ [Calendario] No se pudo leer ${mes} ${anio} del histórico.`);
+    // 11-dic-2026 · Las pantallas conservan su última lectura cuando falta el histórico.
+    return { success: true, avisoHistorico: `No se pudo leer el calendario histórico de ${mes} ${anio}.`, data: { mes, anio, ...vacio } };
+  }
+};
+
 /**
  * Obtener calendario completo del mes
  * GET /api/calendario/mes/:mes
  */
 export const obtenerCalendarioMes = async (req, res) => {
   try {
+    // 10-dic-2026 · Solo el arranque automático pide «hoy». La navegación envía su mes.
+    if (taller2027SinDrive() && req.query?.hoy === '1') return obtenerCalendarioActual(req, res);
     const { mes } = req.params;
     const mesNormalizado = mes.toUpperCase();
 
@@ -86,7 +110,11 @@ export const obtenerDistribucionEquiposMes = async (req, res) => {
 
     console.log(`👥 Obteniendo distribución de equipos para ${mesNormalizado}`);
 
-    const resultado = await obtenerDistribucionEquipos(mesNormalizado, anioDeLaConsulta(req, mesNormalizado));
+    const anio = anioDeLaConsulta(req, mesNormalizado);
+    // 10-dic-2026 · El arranque usa el año y mes ya resueltos por el calendario de hoy.
+    const resultado = taller2027SinDrive() && req.query?.hoy === '1'
+      ? await leerHoy({ mes: mesNormalizado, anio }, obtenerDistribucionEquipos, { equipos: [], total: 0 })
+      : await obtenerDistribucionEquipos(mesNormalizado, anio);
 
     res.json(resultado);
   } catch (error) {
@@ -105,20 +133,17 @@ export const obtenerDistribucionEquiposMes = async (req, res) => {
  */
 export const obtenerCalendarioActual = async (req, res) => {
   try {
-    const meses = [
-      'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
-      'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'
-    ];
+    // 10-dic-2026 · La respuesta operativa incluye el mes elegido para consultar sus equipos.
+    const mesActual = mesParaHoy();
 
-    const ahora = new Date();
-    const mesActual = meses[ahora.getMonth()];
-
-    console.log(`📅 Leyendo calendario del mes actual: ${mesActual}`);
+    console.log(`📅 Leyendo calendario del mes actual: ${mesActual.mes}`);
 
     // El año de la misma fecha que el mes (antes, el mismo valor por omisión dentro de leerCalendarioMes)
-    const resultado = await leerCalendarioMes(mesActual, ahora.getFullYear());
+    const resultado = mesActual.hoy
+      ? await leerHoy(mesActual, leerCalendarioMes, { semanas: [], proyectos: [] })
+      : await leerCalendarioMes(mesActual.mes, mesActual.anio);
 
-    res.json(conVocabulario(resultado));
+    res.json(conVocabulario(mesActual.hoy ? { ...resultado, mesOperativo: mesActual } : resultado));
   } catch (error) {
     console.error('Error en obtenerCalendarioActual:', error);
     res.status(500).json({

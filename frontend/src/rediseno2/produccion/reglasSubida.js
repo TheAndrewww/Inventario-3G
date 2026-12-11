@@ -107,7 +107,9 @@ export function cuentaComo(nombre = '') {
 export function opcionesReemplazo(archivos = [], area) {
   if (!area) return [];
   return (Array.isArray(archivos) ? archivos : [])
-    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && a.almacen !== 'drive' && a.categoria === area && cuentaComo(a.nombre) === area)
+    // 10-dic-2026 · El servidor indica qué planos históricos admite pasar a Anteriores desde B2.
+    .filter((a) => a && a.tipo === 'pdf' && !a.subcarpeta && (a.almacen !== 'drive' || a.reemplazable === true)
+      && a.categoria === area && cuentaComo(a.nombre) === area)
     .map((a) => ({ valor: a.id, texto: a.nombre }));
 }
 

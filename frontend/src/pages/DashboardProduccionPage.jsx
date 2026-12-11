@@ -33,6 +33,8 @@ const DashboardProduccionPage = () => {
         sincronizando,
         ultimaSync,
         cargarDatos,
+        // 10-dic-2026 · El tablero toma del servidor el origen del refresco.
+        traerDesdeOperacion,
         sincronizarSheets,
         sincronizarDrive,
         completarEtapa,
@@ -69,6 +71,7 @@ const DashboardProduccionPage = () => {
             usuario={user} esAlmacen={esAlmacen} proyectos={proyectos} proyectosVisibles={proyectosVisibles}
             proyectosFiltrados={proyectosFiltrados} estadisticas={estadisticas} loading={loading}
             sincronizando={sincronizando} ultimaSync={ultimaSync} cargarDatos={cargarDatos}
+            traerDesdeOperacion={traerDesdeOperacion}
             sincronizarSheets={sincronizarSheets} sincronizarDrive={sincronizarDrive} regresarEtapa={regresarEtapa}
             reabrirManufactura={reabrirManufactura}
             completarEtapa={completarEtapa} completarSubEtapa={completarSubEtapa}
