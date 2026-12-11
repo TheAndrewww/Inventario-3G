@@ -143,12 +143,10 @@ import limpiezaHerramientasRoutes from './src/routes/limpiezaHerramientas.routes
 import ubicacionesRoutes from './src/routes/ubicaciones.routes.js';
 import pedidosRoutes from './src/routes/pedidos.routes.js';
 import proveedoresRoutes from './src/routes/proveedores.routes.js';
-import equiposRoutes from './src/routes/equipos.routes.js';
 import camionetasRoutes from './src/routes/camionetas.routes.js';
 import usuariosRoutes from './src/routes/usuarios.routes.js';
 import ordenesCompraRoutes from './src/routes/ordenesCompra.routes.js';
 import notificacionesRoutes from './src/routes/notificaciones.routes.js';
-import proyectosRoutes from './src/routes/proyectos.routes.js';
 import calendarioRoutes from './src/routes/calendario.routes.js';
 import herramientasRentaRoutes from './src/routes/herramientasRenta.routes.js';
 import anunciosRoutes from './src/routes/anuncios.routes.js';
@@ -181,13 +179,11 @@ app.get('/', (req, res) => {
             ubicaciones: '/api/ubicaciones',
             pedidos: '/api/pedidos',
             proveedores: '/api/proveedores',
-            equipos: '/api/equipos',
             camionetas: '/api/camionetas',
             usuarios: '/api/usuarios',
             ordenesCompra: '/api/ordenes-compra',
             solicitudesCompra: '/api/solicitudes-compra',
             notificaciones: '/api/notificaciones',
-            proyectos: '/api/proyectos',
             calendario: '/api/calendario',
             herramientasRenta: '/api/herramientas-renta',
             anuncios: '/api/anuncios',
@@ -306,10 +302,8 @@ app.use('/api/admin', limpiezaHerramientasRoutes);
 app.use('/api/ubicaciones', ubicacionesRoutes);
 app.use('/api/pedidos', pedidosRoutes);
 app.use('/api/proveedores', proveedoresRoutes);
-app.use('/api/equipos', equiposRoutes);
 app.use('/api/camionetas', camionetasRoutes);
 app.use('/api/usuarios', usuariosRoutes);
-app.use('/api/proyectos', proyectosRoutes);
 app.use('/api/calendario', calendarioRoutes);
 app.use('/api/herramientas-renta', herramientasRentaRoutes);
 app.use('/api/anuncios', anunciosRoutes);

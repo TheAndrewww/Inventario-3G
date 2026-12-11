@@ -243,7 +243,8 @@ const runMigrations = async () => {
     console.log('═══════════════════════════════════════════════════════');
     console.log('\n💡 Próximos pasos:');
     console.log('   1. Reiniciar el servidor backend');
-    console.log('   2. Verificar endpoint: GET /api/proyectos');
+    // 10-dic-2026 · La migración conserva la tabla para sus lectores, aunque la ruta vieja ya no se use.
+    console.log('   2. Verificar la tabla proyectos');
     console.log('   3. Probar autocomplete en frontend\n');
 
     process.exit(0);

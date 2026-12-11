@@ -17,7 +17,11 @@ const TIPO_LABEL = {
 };
 
 const SolicitudesCambioPage = () => {
-  const { user } = useAuth();
+  const { user, menuTaller } = useAuth();
+  // 10-dic-2026 · «Cambios» distingue esta pantalla de las solicitudes de compra.
+  const menuLimpio = menuTaller?.activo === true;
+  const errorAlCargar = menuLimpio ? 'Error al cargar los cambios' : 'Error al cargar solicitudes';
+  const rechazarTitulo = menuLimpio ? 'Rechazar cambio' : 'Rechazar solicitud';
   const esAdmin = user?.rol === 'administrador';
   const esCompras = user?.rol === 'compras';
   // Quién puede resolver una solicitud: admin todas; compras solo reactivaciones.
@@ -45,8 +49,8 @@ const SolicitudesCambioPage = () => {
       setErrorCargaR2(null);
     } catch (e) {
       console.error(e);
-      if (!silent) setErrorCargaR2(e?.response?.data?.message || e?.message || 'Error al cargar solicitudes');
-      if (!silent) toast.error('Error al cargar solicitudes');
+      if (!silent) setErrorCargaR2(e?.response?.data?.message || e?.message || errorAlCargar);
+      if (!silent) toast.error(errorAlCargar);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -105,7 +109,7 @@ const SolicitudesCambioPage = () => {
     // Vista previa armada solo con la solicitud que ya está en pantalla (sin pedir nada al servidor)
     const s = solicitudes.find(x => x.id === id);
     if (!(await confirmarG3({
-      titulo: '¿Aprobar esta solicitud?',
+      titulo: menuLimpio ? '¿Aprobar este cambio?' : '¿Aprobar esta solicitud?',
       aviso: 'El cambio se aplicará inmediatamente.',
       datos: s ? [
         ['Tipo', TIPO_LABEL[s.tipo] || s.tipo],
@@ -121,7 +125,7 @@ const SolicitudesCambioPage = () => {
       const actualizada = res?.data?.solicitud;
       // Actualización local — sin refetch ni perder scroll
       setSolicitudes(prev => prev.map(s => s.id === id ? (actualizada || { ...s, estado: 'aprobada' }) : s));
-      toast.success('Solicitud aprobada y aplicada');
+      toast.success(menuLimpio ? 'Cambio aprobado y aplicado' : 'Solicitud aprobada y aplicada');
     } catch (e) {
       console.error(e);
       toast.error(e.response?.data?.message || 'Error al aprobar');
@@ -136,7 +140,7 @@ const SolicitudesCambioPage = () => {
     let motivo;
     const s = solicitudes.find(x => x.id === id);
     motivo = await pedirTextoG3({
-      titulo: 'Rechazar solicitud',
+      titulo: rechazarTitulo,
       datos: s ? [
         ['Tipo', TIPO_LABEL[s.tipo] || s.tipo],
         ...(s.articulo ? [['Artículo', s.articulo.nombre]] : []),
@@ -144,7 +148,7 @@ const SolicitudesCambioPage = () => {
       ] : [],
       etiqueta: 'Motivo del rechazo',
       ayuda: 'Será notificado al solicitante.',
-      confirmar: 'Rechazar solicitud', cancelar: 'Regresar', peligro: true,
+      confirmar: rechazarTitulo, cancelar: 'Regresar', peligro: true,
     });
     if (!motivo || !motivo.trim()) return;
     try {
@@ -152,7 +156,7 @@ const SolicitudesCambioPage = () => {
       const res = await solicitudesCambioService.rechazar(id, motivo.trim());
       const actualizada = res?.data?.solicitud;
       setSolicitudes(prev => prev.map(s => s.id === id ? (actualizada || { ...s, estado: 'rechazada', motivo_rechazo: motivo.trim() }) : s));
-      toast.success('Solicitud rechazada y solicitante notificado');
+      toast.success(menuLimpio ? 'Cambio rechazado y solicitante notificado' : 'Solicitud rechazada y solicitante notificado');
     } catch (e) {
       console.error(e);
       toast.error(e.response?.data?.message || 'Error al rechazar');
@@ -188,7 +192,7 @@ const SolicitudesCambioPage = () => {
   };
 
   return (
-    <VistaSolicitudesCambio s={{
+    <VistaSolicitudesCambio menuLimpio={menuLimpio} s={{
       esAdmin, esCompras, puedeResolver, solicitudes, filtradas, tabActivo, setTabActivo, loading, procesandoId,
       ajusteDirecto, cambiandoAjuste, toggleAjusteDirecto, cargar, aprobar, rechazar, describirCambio, TIPO_LABEL, errorCargaR2,
     }} />

@@ -14,6 +14,8 @@ import { rielR2, claveOcultosG3 } from '../fundacion/armazon/menuR2';
 import { nombreRol } from '../gestion/comunes';
 import { resumenVistaUnica } from '../../services/vistaUnica.service';
 import { armarInicio } from './vistaUnica';
+// 10-dic-2026 · Inicio usa la misma selección del menú que el armazón.
+import { useArmazon } from '../fundacion/contexto';
 import './inicio.css';
 
 const leerOcultos = (userId) => {
@@ -61,10 +63,12 @@ export default function VistaInicio() {
   }, []);
   useEffect(() => { cargar(); }, [cargar]);
 
-  const grupos = useMemo(() => rielR2(user?.rol, user?.id, leerOcultos(user?.id)), [user?.rol, user?.id]);
+  // 10-dic-2026 · También se quita de aquí el acceso al calendario para la cuenta seleccionada.
+  const menu = useArmazon()?.menu;
+  const grupos = useMemo(() => rielR2(user?.rol, user?.id, leerOcultos(user?.id), menu), [user?.rol, user?.id, menu]);
   const inicio = useMemo(
-    () => armarInicio({ rol: user?.rol, grupos, cifras: datos?.cifras || [], avisos: datos?.avisos || [] }),
-    [user?.rol, grupos, datos],
+    () => armarInicio({ rol: user?.rol, grupos, cifras: datos?.cifras || [], avisos: datos?.avisos || [], menuLimpio: menu?.activo }),
+    [user?.rol, grupos, datos, menu?.activo],
   );
   const nombre = (user?.nombre || '').replace(/\s*\(.*$/, '').split(/\s+/)[0];
 

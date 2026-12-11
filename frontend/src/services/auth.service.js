@@ -41,6 +41,12 @@ const authService = {
     }
   },
 
+  // 10-dic-2026 · Una consulta opcional del menú; si falta, se usa el menú de siempre.
+  async menuTaller() {
+    const { data } = await api.get('/auth/menu-taller', { validateStatus: (estado) => estado < 500 });
+    return data?.data?.activo === true ? data.data : null;
+  },
+
   // Obtener usuario actual
   getCurrentUser() {
     const userStr = localStorage.getItem('user');

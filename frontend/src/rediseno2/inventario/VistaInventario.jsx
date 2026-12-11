@@ -9,8 +9,11 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Plus, ScanLine, Tags, SlidersHorizontal, Lock, Unlock, Warehouse, Columns3, PackagePlus, PackageMinus, Eye, MapPin,
-  Ban, RotateCcw, Trash2, ChevronDown, Settings2, Wrench, Package,
+  Ban, RotateCcw, Trash2, ChevronDown, Settings2, Wrench, Package, Wand2,
 } from 'lucide-react';
+// 10-dic-2026 · El botón de fotos usa el mismo rol que tenía la liga del riel.
+import { rolPuedeVer } from '../../components/layout/Sidebar';
+import { useArmazon } from '../fundacion/contexto';
 import { Pagina } from '../fundacion/piezas/Pagina';
 import { EncabezadoPagina } from '../fundacion/piezas/EncabezadoPagina';
 import { TiraCifras } from '../fundacion/piezas/TiraCifras';
@@ -54,6 +57,9 @@ const delAlmacen = (a, id) => a.ubicacion && (String(a.ubicacion.almacen_id) ===
 const bajoMinimo = (a) => a.es_herramienta === false && num(a.stock_minimo) > 0 && num(a.stock_actual) <= num(a.stock_minimo);
 
 export default function VistaInventario({ p }) {
+  // 10-dic-2026 · Fotos con IA vive en Inventario cuando está encendido el menú limpio.
+  const armazon = useArmazon();
+  const mostrarFotosIA = armazon?.menu?.activo && rolPuedeVer(armazon.usuario?.rol, '/procesamiento-masivo');
   const navegar = useNavigate();
   const ancho = useAnchoR2();
   const celular = ancho === 'celular';
@@ -290,7 +296,12 @@ export default function VistaInventario({ p }) {
     <Pagina titulo="Inventario" densidad="compacta" espacioInferior={ajuste} className="r2-inv r2-inv-inventario">
       <BarcodeScannerIndicator isScanning={p.isScanning} />
       <EncabezadoPagina titulo="Inventario" dato={dato} principal={principal} secundarias={secundarias} masAcciones={mas}
-        extra={!celular ? <IndicadorPistola activa /> : null} />
+        extra={mostrarFotosIA ? <>
+          {!celular && <IndicadorPistola activa />}
+          <Boton nivel="contorno" icono={Wand2} href="/procesamiento-masivo" aria-label="Fotos de artículos con IA">
+            {celular ? 'Fotos con IA' : 'Fotos de artículos con IA'}
+          </Boton>
+        </> : !celular ? <IndicadorPistola activa /> : null} />
       {p.esAdministrador && p.permisosAlmacenAbiertos && !enInicio && (
         <Nota tono="aviso" className="r2-inv-aviso-permisos">Permisos de almacén abiertos: Almacén puede crear y editar artículos por completo.</Nota>
       )}

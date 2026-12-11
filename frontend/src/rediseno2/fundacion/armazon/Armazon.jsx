@@ -16,10 +16,12 @@ import { Riel } from './Riel';
 import { BarraSuperior } from './BarraSuperior';
 import { BarraInferior } from './BarraInferior';
 import {
-  rielR2, areaDeRuta, tituloDeRutaR2, inferiorR2, inicioDeRol, pestanasDeRuta,
+  rielR2, areaDeRuta, tituloDeRutaR2, inferiorR2, inicioDeRol, pestanasDeRuta, rutaDeMenuR2,
   claveOcultosG3, claveOrdenG3, guardarSubOrdenG3, EVENTO_SUBORDEN_G3, heredarAjustesDelMenu, EVENTO_PANEL_CALIDAD,
 } from './menuR2';
-import { usePanelCalidad } from '../../calidad/usePanelCalidad';
+import { ROLES_CALIDAD, usePanelCalidad } from '../../calidad/usePanelCalidad';
+// 10-dic-2026 · La barra del celular distingue Calidad cuando abre el Tablero desde esa liga.
+import { RUTA_CALIDAD_OBRA } from '../../../diseno-3g/menuPlanta';
 // 28-nov · Vista única: con PLANTA_VISTA_UNICA encendida para el rol, «Inicio» va primero en el riel y el logo lleva ahí.
 // Apagada (o mientras se pregunta), el riel y el logo son los de siempre.
 import { House } from 'lucide-react';
@@ -32,9 +34,9 @@ const leerJSON = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k
 const guardarJSON = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
 
 export default function Armazon() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navegar = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, menuTaller } = useAuth();
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(false);
   // La primera vez se heredan los paneles ocultos y el orden del menú de siempre (una vez por usuario y navegador)
@@ -56,7 +58,7 @@ export default function Armazon() {
     };
   }, []);
   // Pregunta una vez si el panel de calidad está encendido (solo administración y almacén; apagado no cambia nada)
-  usePanelCalidad();
+  const panelCalidad = usePanelCalidad();
   const vistaUnica = useVistaUnica();
   useEffect(() => { setAbierto(false); }, [pathname]);
 
@@ -66,30 +68,38 @@ export default function Armazon() {
     setPaginas((p) => [...p, marca]);
     return () => setPaginas((p) => p.filter((x) => x !== marca));
   }, []);
-  const contexto = useMemo(() => ({ usuario: user, registrarPagina }), [user, registrarPagina]);
+  // 10-dic-2026 · Encabezados, Inicio y riel pintan el mismo menú y respetan el panel de Calidad.
+  const calidad = !!panelCalidad.activo && ROLES_CALIDAD.includes(user?.rol);
+  const menu = useMemo(() => (menuTaller?.activo ? { ...menuTaller, calidad } : undefined), [menuTaller, calidad]);
+  const rutaMenu = rutaDeMenuR2(pathname, search, menu);
+  const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu }), [user, registrarPagina, menu]);
 
   const grupos = useMemo(() => {
-    const riel = rielR2(user?.rol, user?.id, ocultos).map((g) => {
+    const riel = rielR2(user?.rol, user?.id, ocultos, menu).map((g) => {
       const pos = (it) => { const i = orden.indexOf(it.clave); return i === -1 ? 999 : i; };
       return { ...g, items: [...g.items].sort((a, b) => pos(a) - pos(b) || g.items.indexOf(a) - g.items.indexOf(b)) };
     });
     return vistaUnica.activo ? [grupoInicioRiel(House, ocultos), ...riel] : riel;
-  }, [user?.rol, user?.id, ocultos, orden, versionSub, vistaUnica.activo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.rol, user?.id, ocultos, orden, versionSub, vistaUnica.activo, menu]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const inicio = vistaUnica.activo ? RUTA_INICIO : inicioDeRol(user?.rol);
-  const area = areaDeRuta(grupos, pathname);
+  const area = areaDeRuta(grupos, rutaMenu);
   const tituloPagina = paginas.length ? paginas[paginas.length - 1].titulo : null;
-  const titulo = tituloPagina || tituloDeRutaR2(pathname);
-  const destinos = inferiorR2(user?.rol, grupos);
+  // 10-dic-2026 · El celular muestra los mismos nombres que las pestañas nuevas.
+  const tituloMenu = rutaMenu === RUTA_CALIDAD_OBRA ? 'Calidad de la obra' : menu?.activo && pathname === '/reportes' ? 'Consumo' : null;
+  const titulo = tituloMenu || tituloPagina || tituloDeRutaR2(pathname);
+  const destinos = inferiorR2(user?.rol, grupos, menu);
   const heredada = paginas.length === 0;
-  const seccion = heredada ? pestanasDeRuta(pathname, user?.rol, user?.id) : null;
+  const seccion = heredada ? pestanasDeRuta(rutaMenu, user?.rol, user?.id, menu) : null;
 
   const alternarOculto = (clave) => setOcultos((prev) => {
     const n = new Set(prev);
     // Compras y Tickets son una sola entrada, pero también se ven ocultas cuando lo están todas las pestañas que el rol ve
     // (así las deja la herencia del menú de siempre: Compras guarda las cinco y Tickets, si el rol solo ve una o dos, esas
     // rutas). «Mostrar» la destapa completa; si no, el ojo no la podría regresar.
-    const seccion = (clave === 'compras' || clave === 'tickets') && grupos.flatMap((g) => g.items).find((it) => it.clave === clave);
+    // 10-dic-2026 · Mostrar una sección nueva también destapa sus pestañas.
+    const seccionDeSiempre = (clave === 'compras' || clave === 'tickets') && grupos.flatMap((g) => g.items).find((it) => it.clave === clave);
+    const seccion = seccionDeSiempre || (menu?.activo && grupos.flatMap((g) => g.items).find((it) => it.seccion === clave));
     if (seccion && seccion.oculto) { n.delete(clave); seccion.rutas.forEach((r) => n.delete(r)); }
     else if (n.has(clave)) n.delete(clave); else n.add(clave);
     guardarJSON(claveOcultosG3(user?.id), [...n]);
@@ -128,7 +138,7 @@ export default function Armazon() {
     <ContextoArmazon.Provider value={contexto}>
       <div className="r2-marco">
         <a href="#r2-contenido" className="r2-saltar">Saltar al contenido</a>
-        <Riel grupos={grupos} rutaActual={pathname} usuario={user} inicio={inicio}
+        <Riel grupos={grupos} rutaActual={rutaMenu} usuario={user} inicio={inicio}
           abierto={abierto} alAbrir={() => setAbierto(true)} alCerrar={() => { setAbierto(false); setEditando(false); }}
           editando={editando} alEditar={() => setEditando(true)} alTerminarEdicion={() => setEditando(false)}
           alternarOculto={alternarOculto} mostrarTodos={mostrarTodos} ordenOriginal={ordenOriginal} hayOcultos={ocultos.size > 0}
@@ -146,7 +156,7 @@ export default function Armazon() {
             <Outlet />
           </main>
         </div>
-        <BarraInferior destinos={destinos} rutaActual={pathname} masAbierto={abierto} alMas={() => setAbierto(true)} />
+        <BarraInferior destinos={destinos} rutaActual={rutaMenu} masAbierto={abierto} alMas={() => setAbierto(true)} />
       </div>
     </ContextoArmazon.Provider>
   );

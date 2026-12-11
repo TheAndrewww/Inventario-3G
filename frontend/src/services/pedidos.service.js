@@ -154,46 +154,6 @@ const pedidosService = {
   },
 
   /**
-   * Marcar pedido como listo para entrega y asignar encargado
-   */
-  marcarListo: async (pedidoId, encargadoId) => {
-    const response = await api.put(`/pedidos/${pedidoId}/marcar-listo`, { encargado_id: encargadoId });
-    return response.data;
-  },
-
-  /**
-   * Listar pedidos listos para recibir (encargados)
-   */
-  listarPendientesRecepcion: async () => {
-    const response = await api.get('/pedidos/recepcion/pendientes');
-    return response.data;
-  },
-
-  /**
-   * Recibir y aprobar pedido
-   */
-  recibir: async (pedidoId) => {
-    const response = await api.put(`/pedidos/${pedidoId}/recibir`);
-    return response.data;
-  },
-
-  /**
-   * Rechazar entrega de pedido (vuelve a pendientes)
-   */
-  rechazarEntrega: async (pedidoId, motivo_rechazo) => {
-    const response = await api.put(`/pedidos/${pedidoId}/rechazar-entrega`, { motivo_rechazo });
-    return response.data;
-  },
-
-  /**
-   * Listar supervisores disponibles
-   */
-  listarSupervisores: async () => {
-    const response = await api.get('/pedidos/supervisores');
-    return response.data;
-  },
-
-  /**
    * Marcar pedido como entregado directamente (solo admin)
    */
   entregarDirecto: async (pedidoId) => {

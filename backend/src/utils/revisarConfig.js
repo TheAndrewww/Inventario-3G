@@ -145,6 +145,8 @@ export const banderasPlanta = async () => {
     const { subirProduccionEncendida, subirProduccionArriba } = await import('../services/subirProduccion.service.js');
     const { produccionB2Encendida } = await import('../services/produccionB2.service.js');
     const { calendarioSoloVer } = await import('./calendarioSoloVer.js');
+    // 10-dic-2026 · Usa la misma bandera que la consulta del menú.
+    const { menuTallerLimpio } = await import('./menuTaller.js');
     const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
@@ -197,6 +199,8 @@ export const banderasPlanta = async () => {
         { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
         // Junta con Isa del 5-dic, n.º 3: el calendario del Taller dice que es solo para ver (se mueve en la agenda de Operación)
         { nombre: 'TALLER_CALENDARIO_SOLO_VER', encendida: calendarioSoloVer() },
+        // 10-dic-2026 · Etapa 1: muestra el estado de la bandera del menú en /salud.
+        { nombre: 'TALLER_MENU_LIMPIO', encendida: menuTallerLimpio() },
         // TAL-06 (10-dic): archivos de Ventas de las obras de 2027 por la puerta de Ventas
         { nombre: BANDERA_ARCHIVOS_VENTAS, encendida: archivosVentasEncendida() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
