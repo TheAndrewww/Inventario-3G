@@ -14,6 +14,10 @@
  *
  * Bandera TICKET_DRIVE_DESDE_SERVIDOR: viene ENCENDIDA (lo pidió el dueño); con `0` se regresa a como era: el servidor
  * no sube nada y la pantalla lo vuelve a subir desde el navegador (lo sabe por `ticket_drive` en la respuesta).
+ *
+ * TAL-01 (10-dic-2026): con TALLER_TICKETS_B2 y TALLER_PRODUCCION_B2, los tickets de obras de 2027 se guardan en B2
+ * y se abren con sesión desde la ventana de la obra. Los tickets de obras de 2026 siguen en Drive.
+ * Con nombre repetido y alguna obra de 2027, el ticket espera «sin carpeta» en vez de adivinar la carpeta de Drive.
  */
 import { Op } from 'sequelize';
 import { Movimiento, DetalleMovimiento, Articulo, Usuario, Categoria, Ubicacion, ProduccionProyecto } from '../models/index.js';
@@ -25,6 +29,8 @@ import { mismosProyectos } from './pedidosCleanup.service.js';
 import { avisarTicketSubido } from './avisosProduccion.service.js';
 import { generarTicketPDF } from '../utils/ticketPDF.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
+// TAL-01 (10-dic-2026): los tickets de 2027 usan el mismo almacén que sus planos.
+import { configB2, esObraDe2027, guardarPDFEnObraB2, produccionB2Encendida } from './produccionB2.service.js';
 
 const MINUTOS_ENTRE_VUELTAS = 10;
 const DIAS_REINTENTANDO = 7;
@@ -36,6 +42,12 @@ const MINUTOS_PARA_AVISAR = 60;
 /** Encendida salvo que diga 0 (o no / false / off). */
 export const ticketDriveDesdeServidor = () =>
     !['0', 'no', 'false', 'off'].includes(String(process.env.TICKET_DRIVE_DESDE_SERVIDOR ?? '').trim().toLowerCase());
+
+// TAL-01 (10-dic-2026): solo se guarda en B2 si la ventana de la obra también lo puede leer.
+export const BANDERA_TICKETS_B2 = 'TALLER_TICKETS_B2';
+export const ticketsB2Encendida = (env = process.env) =>
+    ['1', 'true', 'si', 'sí', 'on', 'encendida'].includes(String(env[BANDERA_TICKETS_B2] ?? '').trim().toLowerCase())
+    && produccionB2Encendida(env);
 
 /** Desde cuándo se reintenta tras `intentos` fallidos: 10, 20, 40, 80, 160 minutos y luego cada 3 horas. */
 export const siguienteIntento = (intentos, ahora = new Date()) => {
@@ -134,6 +146,35 @@ export const obraPorLlave = (llave) => ProduccionProyecto.findOne({
     attributes: ['id', 'nombre', 'drive_folder_id', 'archivos_ticket']
 });
 
+// TAL-01 (10-dic-2026): para B2 se busca la obra en la base, con los datos que indican su año.
+const atributosObraDelTicket = ['id', 'nombre', 'drive_folder_id', 'archivos_ticket', 'spreadsheet_row_id', 'fecha_entrada'];
+export const obraDelTicket = async (proyecto, {
+    obraLlave = null,
+    buscarPorLlave = (llave) => ProduccionProyecto.findOne({ where: { spreadsheet_row_id: llave }, attributes: atributosObraDelTicket }),
+    buscarPorNombre = (nombre) => ProduccionProyecto.findAll({ where: { nombre, activo: true }, attributes: atributosObraDelTicket, limit: 2 })
+} = {}) => {
+    if (obraLlave) {
+        const obra = await buscarPorLlave(obraLlave);
+        const origen = leerLlave(obraLlave)?.origen;
+        if (obra && (origen === 'operacion' || (origen === 'indice' && mismosProyectos(proyecto, obra.nombre)))) return obra;
+    }
+    const obras = await buscarPorNombre(proyecto);
+    return obras.length === 1 ? obras[0] : null;
+};
+
+// TAL-01 (10-dic-2026): con nombres repetidos se revisan más de dos obras porque una de 2027 puede venir después.
+export const homonimosCon2027 = async (proyecto, {
+    buscarPorNombre = (nombre) => ProduccionProyecto.findAll({ where: { nombre, activo: true }, attributes: atributosObraDelTicket, limit: 20 })
+} = {}) => {
+    const obras = await buscarPorNombre(proyecto);
+    return obras.length >= 2 && obras.some(esObraDe2027) ? obras.length : 0;
+};
+
+// TAL-01 (10-dic-2026): la cola y la pantalla explican cómo resolver el nombre repetido.
+export const motivoNombreRepetido = (proyecto, n) =>
+    `Hay ${n} obras activas que se llaman "${proyecto}" y al menos una es de 2027: no se sabe a cuál va el ticket. ` +
+    'Hay que cambiarle el nombre a una (o cerrar la que ya terminó); el ticket se vuelve a intentar solo';
+
 /* ── Frente 03 · la llave de la obra de cada ticket (columna tickets_drive.obra_llave, fuera del modelo) ── */
 
 let columnaObraLlave = null;
@@ -219,6 +260,11 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
         subir = uploadTicket,
         avisarYAnotar = avisarYAnotarTicket,
         escrituraConfigurada = driveEscrituraConfigurada,
+        // TAL-01 (10-dic-2026): piezas para probar B2 sin base ni red.
+        ticketsB2 = ticketsB2Encendida,
+        buscarObra = obraDelTicket,
+        homonimos = homonimosCon2027,
+        guardarEnB2 = guardarPDFEnObraB2,
         obraLlave = null // frente 03: la llave de la obra anotada al crear el ticket (solo con TALLER_CARPETA_ESTABLE)
     } = piezas;
 
@@ -226,6 +272,25 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
     if (!pedido) return { estado: 'no_aplica', motivo: 'El pedido ya no existe' };
     if (!pedido.proyecto) return { estado: 'no_aplica', motivo: 'El pedido no tiene proyecto' };
     if (pedido.estado === 'cancelado') return { estado: 'no_aplica', motivo: 'El pedido se canceló antes de subirlo' };
+
+    // TAL-01 (10-dic-2026): una obra de 2027 en B2 no necesita permiso de Drive.
+    if (ticketsB2()) {
+        const obra = await buscarObra(pedido.proyecto, { obraLlave });
+        if (obra && esObraDe2027(obra)) {
+            const fileName = `Ticket-${pedido.ticket_id}.pdf`;
+            const pdf = await generarPDF(pedido);
+            const guardado = await guardarEnB2(obra, fileName, pdf);
+            const archivo = { id: guardado.id, name: fileName, almacen: 'b2' };
+            await avisarYAnotar({ proyecto: pedido.proyecto, proyectoObj: obra, archivo, fileName });
+            return { estado: 'subido', archivo };
+        }
+        // TAL-01 (10-dic-2026): si el nombre repetido incluye una obra de 2027, la cola espera antes de tocar Drive.
+        if (!obra) {
+            const n = await homonimos(pedido.proyecto);
+            if (n > 0) return { estado: 'sin_carpeta', motivo: motivoNombreRepetido(pedido.proyecto, n) };
+        }
+    }
+
     // Sin el permiso para subir no tiene caso bajar las imágenes y armar el PDF en cada reintento.
     if (!escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
 
@@ -283,8 +348,13 @@ export const procesarTicketDrive = async (movimientoId, { subirTicket = subirTic
         }
         await registro.update(cambiosTrasIntento(registro, resultado));
 
-        if (resultado.estado === 'subido') console.log(`📄 Ticket ${registro.ticket_id} subido a la carpeta de Drive de "${registro.proyecto}"`);
-        else console.error(`⚠️ Ticket ${registro.ticket_id} (${registro.proyecto}) sin subir a Drive [${resultado.estado}]: ${resultado.motivo}`);
+        // TAL-01 (10-dic-2026): el registro de éxito dice dónde quedó el ticket.
+        if (resultado.estado === 'subido') {
+            const destino = resultado.archivo?.almacen === 'b2'
+                ? `guardado en el almacén de 2027 (B2) de la obra "${registro.proyecto}"`
+                : `subido a la carpeta de Drive de "${registro.proyecto}"`;
+            console.log(`📄 Ticket ${registro.ticket_id} ${destino}`);
+        } else console.error(`⚠️ Ticket ${registro.ticket_id} (${registro.proyecto}) sin subir a Drive [${resultado.estado}]: ${resultado.motivo}`);
         return registro;
     } catch (error) {
         console.error(`⚠️ Ticket del pedido ${movimientoId}: no se pudo procesar la subida a Drive:`, error.message);
@@ -383,9 +453,20 @@ export const iniciarReintentosTicketsDrive = () => {
  */
 export const piezaTicketsDrive = async ({ ahora = new Date(), tope = (p) => p } = {}) => {
     if (!ticketDriveDesdeServidor()) return null;
-    const pieza = { id: 'tickets-drive', nombre: 'Tickets de salida a la carpeta de Drive del proyecto' };
+    // TAL-01 (10-dic-2026): con B2 se revisan los dos almacenes y la cola, aunque falte permiso de Drive.
+    const enB2 = ticketsB2Encendida();
+    const pieza = { id: 'tickets-drive', nombre: enB2
+        ? 'Tickets de salida a la carpeta de su obra (Drive; las obras de 2027, B2)'
+        : 'Tickets de salida a la carpeta de Drive del proyecto' };
+    const avisos = [];
     if (!driveEscrituraConfigurada()) {
-        return { ...pieza, estado: 'aviso', mensaje: 'Falta GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET o GOOGLE_OAUTH_REFRESH_TOKEN: los tickets no se suben' };
+        const permiso = 'Falta GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET o GOOGLE_OAUTH_REFRESH_TOKEN';
+        if (!enB2) return { ...pieza, estado: 'aviso', mensaje: `${permiso}: los tickets no se suben` };
+        avisos.push(`${permiso}: los tickets de obras de 2026 no se suben`);
+    }
+    if (enB2) {
+        const cfg = configB2();
+        if (!cfg.completa) avisos.push(`Falta ${cfg.faltan.join(', ')}: los tickets de obras de 2027 no se guardan`);
     }
     try {
         const desde = new Date(ahora.getTime() - DIAS_REINTENTANDO * 86400000);
@@ -396,19 +477,30 @@ export const piezaTicketsDrive = async ({ ahora = new Date(), tope = (p) => p } 
             TicketDrive.count({ where: { estado: { [Op.in]: ['error', 'sin_carpeta'] }, created_at: { [Op.gt]: limite } } })
         ]));
         const recientes = intentandose ? ` · ${intentandose} reintentándose` : '';
-        if (!atorados) return { ...pieza, estado: 'ok', mensaje: `Cada orden de salida se sube sola${recientes}` };
+        // TAL-01 (10-dic-2026): conserva los avisos de configuración junto con el estado de la cola.
+        if (!atorados) {
+            return {
+                ...pieza,
+                estado: avisos.length ? 'aviso' : 'ok',
+                mensaje: `${avisos.length ? avisos.join(' · ') : 'Cada orden de salida se sube sola'}${recientes}`
+            };
+        }
         const ultimo = await tope(TicketDrive.findOne({
             where: { estado: sinLlegar, created_at: { [Op.gte]: desde, [Op.lte]: limite } },
             order: [['updated_at', 'DESC']],
             attributes: ['ticket_id', 'ultimo_error']
         }));
+        // TAL-01 (10-dic-2026): los tickets atorados pueden ser de cualquiera de los dos almacenes.
+        const sinGuardar = enB2 ? 'sin guardarse' : 'sin llegar a Drive';
+        const detalle = ultimo?.ultimo_error ? ` (el último, ${ultimo.ticket_id}: ${ultimo.ultimo_error})` : '';
         return {
             ...pieza,
             estado: 'aviso',
-            mensaje: `${atorados} sin llegar a Drive después de una hora${ultimo?.ultimo_error ? ` (el último, ${ultimo.ticket_id}: ${ultimo.ultimo_error})` : ''}${recientes}`
+            mensaje: [...avisos, `${atorados} ${sinGuardar} después de una hora${detalle}${recientes}`].join(' · ')
         };
     } catch (error) {
-        return { ...pieza, estado: 'aviso', mensaje: 'No se pudo revisar la subida de tickets' };
+        // TAL-01 (10-dic-2026): aun si falla la consulta, se muestran los faltantes detectados.
+        return { ...pieza, estado: 'aviso', mensaje: [...avisos, 'No se pudo revisar la subida de tickets'].join(' · ') };
     }
 };
 

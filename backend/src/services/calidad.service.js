@@ -26,7 +26,9 @@ import {
     CONFIG, VERSION_CONFIG, ESTADOS_PUNTO, puntoDe, tieneAtributos, mezclarAtributos, hojasQueAplican, puntosQueAplican,
     PUNTOS_PINTURA
 } from './checklistCalidad.js';
-import { panelCalidad, calidadAvalCierra, calidadDefectoReabre } from '../utils/banderasCalidad.js';
+// TAL-16 (10-dic-2026): la llave de Operación permite reconocer las obras con liga fija.
+import { panelCalidad, calidadAvalCierra, calidadDefectoReabre, calidad2027 } from '../utils/banderasCalidad.js';
+import { leerLlave } from '../utils/aniosTaller.js';
 import { obraIdsDeProyectos, ES_ID3G } from './obraId.service.js';
 
 const MAX_NOTA = 1000;
@@ -309,6 +311,33 @@ export const ligarHoja = async (obra, { repo = repoActivo, escribir = true } = {
     }
     const propias = (await repo.hojasPorProyectoId(obra.id)).filter(delMismoId3g);
     const mismaClave = propias.find((h) => h.proyecto_clave === clave);
+    // TAL-16 (10-dic-2026): Operación conserva el proyecto_id aunque cambie el nombre de la obra.
+    const ligaFija = calidad2027();
+    if (ligaFija && propias.length && leerLlave(obra.proyecto?.spreadsheet_row_id)?.origen === 'operacion') {
+        const hoja = mismaClave || propias[0];
+        if (escribir) {
+            const antes = hoja.proyecto_nombre;
+            const cambioNombre = antes !== obra.nombre || hoja.proyecto_clave !== clave;
+            const cambios = {};
+            if (cambioNombre) {
+                cambios.proyecto_nombre = obra.nombre;
+                cambios.proyecto_clave = clave;
+            }
+            if (obra.obraId && !hoja.obra_id) cambios.obra_id = obra.obraId;
+            if (cambioNombre) {
+                await repo.enTransaccion(async () => {
+                    await repo.actualizarHoja(hoja, cambios);
+                    await anotar(repo, {
+                        hoja_id: hoja.id, proyecto_id: obra.id, tipo: 'religo',
+                        detalle: `La obra de Operación cambió de nombre: «${antes}» → «${obra.nombre}»`
+                    });
+                });
+            } else if (cambios.obra_id) {
+                await repo.actualizarHoja(hoja, cambios);
+            }
+        }
+        return hoja;
+    }
     if (mismaClave) {
         if (escribir && obra.obraId && !mismaClave.obra_id) await repo.actualizarHoja(mismaClave, { obra_id: obra.obraId });
         return mismaClave;
@@ -332,7 +361,13 @@ export const ligarHoja = async (obra, { repo = repoActivo, escribir = true } = {
     const libres = [];
     for (const h of candidatas) {
         const actual = h.proyecto_id ? await repo.proyectoResumen(h.proyecto_id) : null;
-        if (!actual || actual.activo === false || claveNombre(actual.nombre) !== h.proyecto_clave) libres.push(h);
+        if (actual && actual.activo !== false && claveNombre(actual.nombre) === h.proyecto_clave) continue;
+        // TAL-16 (10-dic-2026): si se abre primero la obra con el nombre anterior, la hoja de Operación sigue ocupada.
+        if (ligaFija && actual) {
+            const proyecto = await repo.proyectoPorId(actual.id);
+            if (leerLlave(proyecto?.spreadsheet_row_id)?.origen === 'operacion') continue;
+        }
+        libres.push(h);
     }
     if (libres.length === 1) {
         const h = libres[0];
