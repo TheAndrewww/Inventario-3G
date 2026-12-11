@@ -294,6 +294,17 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
     const { piezaArchivosVentas } = await import('../services/archivosVentas.service.js');
     const av = piezaArchivosVentas();
     if (av) piezas.push(av);
+    // 11-dic-2026 · El corte necesita una agenda activa para mostrar las citas de 2027.
+    const { taller2027SinDrive } = await import('../config/taller2027.js');
+    if (taller2027SinDrive()) {
+        const { modoAgendaOperacion } = await import('./aniosTaller.js');
+        if (modoAgendaOperacion() !== 'encendida') {
+            piezas.push({
+                id: 'corte-taller', nombre: 'Taller 2027 sin Drive', estado: 'aviso',
+                mensaje: 'Pon TALLER_AGENDA_OPERACION=1 para que las pantallas muestren las citas de 2027.'
+            });
+        }
+    }
     piezas.push(...piezasExtra);
     const estado = piezas.reduce((e, p) => (PEOR[p.estado] > PEOR[e] ? p.estado : e), 'ok');
     const primera = piezas.find((p) => p.estado === estado && estado !== 'ok');

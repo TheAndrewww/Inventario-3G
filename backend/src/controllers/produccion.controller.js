@@ -1044,14 +1044,26 @@ import {
 } from '../services/archivosVentas.service.js';
 import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
 
-// 11-dic-2026 · Una caída de Drive no impide consultar lo que ya está disponible en B2.
+// 11-dic-2026 · Las ventanas dan un segundo a la comprobación extra de la liga histórica.
 const faltaCarpetaHistorica = async (proyecto) => {
     if (!proyecto.drive_folder_id) return true;
+    const control = new AbortController();
+    let espera;
+    const tope = new Promise((_, rechazar) => {
+        espera = setTimeout(() => {
+            control.abort();
+            rechazar(new Error('La comprobación de la liga histórica tardó demasiado.'));
+        }, 1000);
+    });
     try {
-        return !(await carpetaDriveViva(proyecto.drive_folder_id));
+        return !(await Promise.race([
+            carpetaDriveViva(proyecto.drive_folder_id, { aceptar404: true, signal: control.signal }), tope
+        ]));
     } catch {
         console.warn('⚠️ [Producción B2] No se pudo revisar la liga histórica de Drive.');
         return false;
+    } finally {
+        clearTimeout(espera);
     }
 };
 

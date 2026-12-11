@@ -15,7 +15,10 @@ import { inicioMesOperativo, finMesOperativo, fuenteDelMes, MESES, modoAgendaOpe
 // 11-dic-2026 · Se prueban la revisión de carpetas y el estado efectivo de las banderas.
 import { _ponerDriveParaPrueba, sincronizarProyecto } from '../src/services/googleDrive.service.js';
 import { sincronizarProyectosConDrive } from '../src/jobs/sincronizarDrive.job.js';
-import { banderasPlanta } from '../src/utils/revisarConfig.js';
+import { banderasPlanta, cuerpoSalud } from '../src/utils/revisarConfig.js';
+// 11-dic-2026 · La reversa se prueba con las instrucciones que lee quien la ejecuta.
+import { readFileSync } from 'node:fs';
+import { iniciarObrasOperacion } from '../src/services/obrasOperacion.service.js';
 import indice from '../src/services/produccionSheets.service.js';
 import { vaAB2, abrirArchivoB2, listarCarpetaB2, sincronizarObraB2 } from '../src/services/produccionB2.service.js';
 import { subirAB2, subirProduccion } from '../src/services/subirProduccion.service.js';
@@ -203,6 +206,65 @@ test('la agenda tiene un encendido y un apagado independientes del corte', async
     }
 });
 
+// 11-dic-2026 · Seguir cualquiera de las dos guías conserva los flujos de una obra 2027 sin carpeta de Drive.
+test('la reversa documentada conserva la agenda, el importador, el Libro y los PDF de B2', async t => {
+    const banderas2027 = ['TALLER_AGENDA_OPERACION', 'TALLER_OBRAS_DESDE_OPERACION', 'TALLER_LIBRO_OBRAS',
+        'TALLER_PRODUCCION_B2', 'TALLER_TICKETS_B2'];
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    const ejemplo = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+    const paso = readme.match(/\*\*Cómo revertir el corte\*\*\s+1\. ([\s\S]*?)\n2\./)?.[1];
+    const bloque = ejemplo.match(/# Corte del Taller[\s\S]*?\nTALLER_2027_SIN_DRIVE=/)?.[0];
+    configurar(t, { ...envB2, [bandera]: '1', ...Object.fromEntries(banderas2027.map(nombre => [nombre, '0'])) });
+    const drive = t.mock.fn(prohibido);
+    _ponerDriveParaPrueba({ files: { get: drive, list: drive } });
+    t.mock.method(globalThis, 'fetch', async entrada => {
+        const url = new URL(entrada);
+        assert.equal(url.hostname, 's3.region-prueba.ejemplo.invalid');
+        return new Response(`<ListBucketResult><Contents><Key>${url.searchParams.get('prefix')}HERRERÍA - Prueba.pdf</Key></Contents></ListBucketResult>`);
+    });
+    for (const [guia, instrucciones] of [['README', paso], ['.env.example', bloque]]) {
+        assert.ok(instrucciones, guia);
+        const valores = Object.fromEntries([...instrucciones.matchAll(/\b(TALLER_[A-Z0-9_]+)=([01])\b/g)]
+            .map(([, nombre, valor]) => [nombre, valor]));
+        assert.equal(valores[bandera], '0', guia);
+        for (const nombre of banderas2027) assert.equal(valores[nombre], '1', `${guia}: ${nombre}`);
+        Object.assign(process.env, valores);
+        const estado = await banderasPlanta();
+        for (const nombre of banderas2027) assert.equal(estado.find(b => b.nombre === nombre)?.encendida, true, nombre);
+        // 11-dic-2026 · Solo se aíslan los horarios del importador una vez cargadas las demás piezas de salud.
+        const alArrancar = t.mock.method(globalThis, 'setTimeout', () => {});
+        const programar = t.mock.method(globalThis, 'setInterval', () => {});
+        const arranco = iniciarObrasOperacion();
+        alArrancar.mock.restore();
+        programar.mock.restore();
+        assert.equal(arranco, true);
+        assert.equal(programar.mock.callCount(), 1);
+        assert.equal(fuenteDelMes(2027, 1, process.env, '2027-01-08'), 'operacion');
+        const proyecto = { ...nueva(), drive_folder_id: null };
+        assert.equal((await sincronizarProyecto(proyecto)).success, true);
+        assert.equal(proyecto.archivos_herreria[0].almacen, 'b2');
+        assert.equal(vaAB2(historica()), false);
+    }
+    assert.equal(drive.mock.callCount(), 0);
+});
+
+// 11-dic-2026 · Salud avisa si se enciende el corte sin una agenda que sirva a las pantallas.
+test('salud solo avisa de la agenda pendiente con el corte encendido', async t => {
+    configurar(t, { [bandera]: '1', TALLER_AGENDA_OPERACION: '' });
+    const aviso = async () => (await cuerpoSalud({ detalle: true })).piezas.find(p => p.id === 'corte-taller');
+    for (const modo of ['', 'ensayo']) {
+        process.env.TALLER_AGENDA_OPERACION = modo;
+        const pieza = await aviso();
+        assert.equal(pieza?.estado, 'aviso');
+        assert.match(pieza.mensaje, /TALLER_AGENDA_OPERACION=1/);
+    }
+    process.env.TALLER_AGENDA_OPERACION = '1';
+    assert.equal(await aviso(), undefined);
+    process.env.TALLER_AGENDA_OPERACION = '';
+    process.env[bandera] = '0';
+    assert.equal(await aviso(), undefined);
+});
+
 // 11-dic-2026 · Cada consumidor distingue la falta de citas de una caída de Sheets.
 test('los lectores estrictos reintentan y lanzan si diciembre sigue fallando', async t => {
     configurar(t, { [bandera]: '1', TALLER_AGENDA_OPERACION: '' });
@@ -276,7 +338,13 @@ test('las obras de diciembre recuperan una carpeta sin ligar o en la papelera y 
     });
     _ponerDriveParaPrueba({ files: {
         list: carpetas,
-        get: async ({ fileId }) => ({ data: { id: fileId, name: historica().nombre, trashed: fileId !== carpeta } })
+        // 11-dic-2026 · Drive también devuelve 404 cuando ya no se puede abrir la liga guardada.
+        get: async ({ fileId }) => {
+            if (fileId === 'carpeta-borrada-prueba') {
+                throw Object.assign(new Error('Carpeta de prueba no encontrada'), { response: { status: 404 } });
+            }
+            return { data: { id: fileId, name: historica().nombre, trashed: fileId !== carpeta } };
+        }
     } });
     t.mock.method(globalThis, 'fetch', async (entrada, peticion) => {
         const url = new URL(entrada);
@@ -288,7 +356,8 @@ test('las obras de diciembre recuperan una carpeta sin ligar o en la papelera y 
     let proyecto;
     t.mock.method(ProduccionProyecto, 'findByPk', async () => proyecto);
     for (const ruta of [null, obtenerArchivosDrive, obtenerCarpetaProduccion]) {
-        for (const anterior of [null, 'carpeta-en-papelera-prueba']) {
+        // 11-dic-2026 · Tanto el barrido como las rutas recuperan la liga de un 404.
+        for (const anterior of [null, 'carpeta-en-papelera-prueba', 'carpeta-borrada-prueba']) {
             proyecto = { ...historica(), drive_folder_id: anterior, reload: async () => proyecto };
             if (ruta) {
                 const res = respuesta();
@@ -321,6 +390,60 @@ test('las obras de diciembre recuperan una carpeta sin ligar o en la papelera y 
     const vuelta = await sincronizarProyectosConDrive({ soloSinCarpeta: true });
     assert.equal(vuelta.actualizados, 1);
     assert.equal(proyecto.drive_folder_id, carpeta);
+});
+
+// 11-dic-2026 · Un fallo temporal y el camino de 2027 conservan la liga y el manejo de errores anterior.
+test('el 404 solo se interpreta como liga perdida para el histórico con el corte', async t => {
+    const get = t.mock.fn(async () => { throw Object.assign(new Error('Falla de Drive de prueba'), { code: 503 }); });
+    const list = t.mock.fn(prohibido);
+    _ponerDriveParaPrueba({ files: { get, list } });
+    const opciones = { cliente: { listar: async () => [] } };
+    const anterior = [{ id: 'plano-de-prueba', nombre: 'HERRERÍA - Prueba.pdf' }];
+    const proyecto = { ...historica(), archivos_herreria: anterior };
+    const liga = proyecto.drive_folder_id;
+    assert.equal((await sincronizarObraB2(proyecto, { ...opciones, env: { ...envB2, [bandera]: '1' } })).success, true);
+    assert.equal(proyecto.drive_folder_id, liga);
+    assert.deepEqual(proyecto.archivos_herreria, anterior);
+
+    // 11-dic-2026 · Sin el corte, un 404 en una obra de Operación sigue siendo un fallo de lectura.
+    get.mock.mockImplementation(async () => { throw Object.assign(new Error('Carpeta de prueba no encontrada'), { code: '404' }); });
+    const obra2027 = { ...nueva(), archivos_herreria: anterior };
+    const env = { ...envB2, [bandera]: '0', TALLER_PRODUCCION_B2: '1' };
+    assert.equal((await sincronizarObraB2(obra2027, { ...opciones, env })).success, false);
+    assert.deepEqual(obra2027.archivos_herreria, anterior);
+    assert.equal(list.mock.callCount(), 0);
+});
+
+// 11-dic-2026 · Una comprobación lenta de la liga no detiene la respuesta de archivos.
+test('las dos ventanas siguen con B2 cuando Drive tarda en comprobar la liga histórica', async t => {
+    configurar(t, { [bandera]: '1', ...envB2 });
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const archivo = { id: 'b2-prueba', nombre: 'HERRERÍA - Prueba.pdf', almacen: 'b2' };
+    const proyecto = { ...historica(), archivos_herreria: [archivo] };
+    t.mock.method(ProduccionProyecto, 'findByPk', async () => proyecto);
+    const buscarDeNuevo = t.mock.method(proyecto, 'update', prohibido);
+    const get = t.mock.fn(() => new Promise(() => {}));
+    _ponerDriveParaPrueba({ files: { get, list: async () => ({ data: { files: [] } }) } });
+    t.mock.method(globalThis, 'fetch', async entrada => {
+        const url = new URL(entrada);
+        assert.equal(url.hostname, 's3.region-prueba.ejemplo.invalid');
+        return new Response(`<ListBucketResult><Contents><Key>${url.searchParams.get('prefix')}${archivo.nombre}</Key></Contents></ListBucketResult>`);
+    });
+    for (const ruta of [obtenerArchivosDrive, obtenerCarpetaProduccion]) {
+        const res = respuesta();
+        const pendiente = ruta({ params: { id: proyecto.id } }, res);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(res.cuerpo, null);
+        t.mock.timers.tick(1000);
+        const respondio = await Promise.race([pendiente.then(() => true), new Promise(resolve => setImmediate(() => resolve(false)))]);
+        assert.equal(respondio, true);
+        assert.equal(get.mock.calls.at(-1).arguments[1]?.signal.aborted, true);
+        const data = res.cuerpo.data;
+        assert.equal(data.carpetaId ?? data.carpeta?.id, proyecto.drive_folder_id);
+        assert.deepEqual((data.archivos.herreria ?? data.archivos).map(a => a.nombre), [archivo.nombre]);
+    }
+    assert.equal(get.mock.callCount(), 2);
+    assert.equal(buscarDeNuevo.mock.callCount(), 0);
 });
 
 test('B2 sirve y clasifica lo nuevo si falla Drive, y conserva solo su clasificación histórica', async () => {

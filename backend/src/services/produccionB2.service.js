@@ -371,10 +371,19 @@ export const juntarClasificaciones = (drive, b2) => ({
 });
 
 /** La carpeta de Drive (la que Operación le ligó) si sigue viva: { id, name } o null. Lanza si Drive falla. */
-export const carpetaDriveViva = async (carpetaId) => {
+// 11-dic-2026 · Un 404 de la liga histórica permite buscar otra vez por nombre durante el corte.
+export const carpetaDriveViva = async (carpetaId, { aceptar404 = false, signal } = {}) => {
     const drive = await authenticate();
-    const { data } = await drive.files.get({ fileId: carpetaId, fields: 'id, name, trashed', supportsAllDrives: true });
-    return data && !data.trashed ? { id: data.id, name: data.name } : null;
+    try {
+        const { data } = await drive.files.get(
+            { fileId: carpetaId, fields: 'id, name, trashed', supportsAllDrives: true },
+            signal ? { signal } : undefined
+        );
+        return data && !data.trashed ? { id: data.id, name: data.name } : null;
+    } catch (error) {
+        if (aceptar404 && Number(error?.response?.status ?? error?.code) === 404) return null;
+        throw error;
+    }
 };
 
 /**
@@ -415,12 +424,12 @@ export const sincronizarObraB2 = async (proyecto, {
     let nombre = 'B2';
     // 10-dic-2026 · Se aplica la misma marca al listado fresco y a la copia guardada.
     const vigente = a => a.almacen !== 'b2' && !reemplazosDrive?.has(a.id);
-    // 11-dic-2026 · Si falta la liga histórica o está en papelera, se busca en su año y mes antes de guardar.
+    // 11-dic-2026 · Si la liga histórica falta, está en papelera o da 404, se busca en su año y mes antes de guardar.
     const buscarHistorico = taller2027SinDrive(env) && !esObraDe2027(proyecto);
     let carpetaId = proyecto.drive_folder_id || null;
     if (carpetaId || buscarHistorico) {
         try {
-            let viva = carpetaId ? await revisarCarpeta(carpetaId) : null;
+            let viva = carpetaId ? await revisarCarpeta(carpetaId, { aceptar404: buscarHistorico }) : null;
             let carpetaLeida = carpetaId;
             if (buscarHistorico && !viva) {
                 const { anio, mes } = anioYMesDeLaObra(proyecto);
