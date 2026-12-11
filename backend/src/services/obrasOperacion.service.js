@@ -56,9 +56,11 @@
  */
 import { ProduccionProyecto, Configuracion } from '../models/index.js';
 import { sequelize } from '../config/database.js';
-import { PREFIJO_OPERACION, idDelAnio } from '../utils/aniosTaller.js';
+import { PREFIJO_OPERACION, idDelAnio, ANIO_BASE } from '../utils/aniosTaller.js';
 import { guardarObraIdProyecto, ES_ID3G } from './obraId.service.js';
 import { recuperarPorSubetapas } from './produccionSheets.service.js';
+// 10-dic-2026 · Los refrescos del corte consultan los pedidos y el Libro juntos.
+import { taller2027SinDrive } from '../config/taller2027.js';
 
 export const BANDERA_OBRAS_OPERACION = 'TALLER_OBRAS_DESDE_OPERACION';
 const SI = new Set(['1', 'true', 'si', 'sí', 'on', 'encendida']);
@@ -71,11 +73,14 @@ export const LEER_DESDE_POR_OMISION = '2026-12-01';
 export const CLAVE_MARCA = 'taller_obras_operacion_marca';
 const MINUTOS_ENTRE_VUELTAS = 10;
 
-export const obrasDesdeOperacion = (env = process.env) => SI.has(String(env[BANDERA_OBRAS_OPERACION] ?? '').trim().toLowerCase());
+// 10-dic-2026 · El job del corte también activa el lector de pedidos que informa /salud.
+export const obrasDesdeOperacion = (env = process.env) =>
+    taller2027SinDrive(env) || SI.has(String(env[BANDERA_OBRAS_OPERACION] ?? '').trim().toLowerCase());
 
 /** Frente 09: letra, EXTENSIVO, entregado y cancelado desde el bloque `libro` de cada pedido. Apagada = el #28 tal cual. */
 export const BANDERA_LIBRO_OBRAS = 'TALLER_LIBRO_OBRAS';
-export const libroObras = (env = process.env) => SI.has(String(env[BANDERA_LIBRO_OBRAS] ?? '').trim().toLowerCase());
+export const libroObras = (env = process.env) =>
+    taller2027SinDrive(env) || SI.has(String(env[BANDERA_LIBRO_OBRAS] ?? '').trim().toLowerCase());
 
 export const configObrasOperacion = (env = process.env) => ({
     url: String(env.OPERACION_URL || '').trim().replace(/\/+$/, ''),
@@ -124,7 +129,9 @@ export const obraDePedido = (p, { desde = DESDE_POR_OMISION, env = process.env }
     if (!fecha || fecha < desde) return { obra: null, motivo: 'antes' };
     if (p.espera) return { obra: null, motivo: 'esperan' };
     if (p.pregunta?.estado === 'mismo_proyecto') return { obra: null, motivo: 'mismoProyecto' };
-    if (p.renglon?.anio && idDelAnio('indice', p.renglon.anio, env)) return { obra: null, motivo: 'delIndice' };
+    // 10-dic-2026 · Una referencia vieja a un Índice de 2027 no bloquea el alta desde Operación.
+    if (p.renglon?.anio && (!taller2027SinDrive(env) || Number(p.renglon.anio) <= ANIO_BASE)
+        && idDelAnio('indice', p.renglon.anio, env)) return { obra: null, motivo: 'delIndice' };
     const nombre = texto(p.renglon?.nombre) || texto(p.carpetas?.nombre) || texto(p.nombre);
     if (!nombre) return { obra: null, motivo: 'sinNombre' };
     const entrega = texto(p.fechas?.entregaMaxima);
@@ -498,6 +505,8 @@ export const vueltaObrasOperacion = async (opciones = {}) => {
 
 /** Cada 10 minutos (y una vuelta 90 s después de arrancar). Con la bandera apagada no hace nada. */
 export const iniciarObrasOperacion = () => {
+    // 10-dic-2026 · Con el corte, la vuelta de cinco minutos ya importa las obras.
+    if (taller2027SinDrive()) return false;
     if (!obrasDesdeOperacion()) {
         console.log(`🏗️ ${BANDERA_OBRAS_OPERACION} apagada: las obras siguen saliendo solo del ÍNDICE`);
         return false;

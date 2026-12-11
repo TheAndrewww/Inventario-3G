@@ -6,6 +6,8 @@ import {
   idDelAnio, avisarSinConfigurar, indiceMes, fuenteDelMes, modoAgendaOperacion, sinEquipoAgenda, agendaDesdeTaller, mesesAdelante
 } from '../utils/aniosTaller.js';
 import { mesDeOperacionOError, mesComoHoja, equiposComoHoja, anunciosComoHoja, ensayarMes } from './agendaOperacion.service.js';
+// 11-dic-2026 · La agenda puede estar en ensayo y el corte seguir protegiendo los meses nuevos de Google.
+import { taller2027SinDrive } from '../config/taller2027.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,13 +31,14 @@ const anioDeHoy = () => new Date().getFullYear();
  */
 const agendaDelMes = (mes, anio) => {
   const modo = modoAgendaOperacion();
-  if (modo === 'apagada') return null;
+  // 11-dic-2026 · Sin agenda ni corte, la consulta de la hoja sigue como antes.
+  if (modo === 'apagada' && !taller2027SinDrive()) return null;
   const numero = indiceMes(mes) + 1;
   if (!numero) return null;
   const fuente = fuenteDelMes(anio, numero);
-  if (fuente === 'operacion' || fuente === 'fuera') return fuente;
   // Ensayo: no espera ni cambia la respuesta (ensayarMes nunca lanza y solo lee una vez cada 10 min por mes).
   if (modo === 'ensayo') ensayarMes(anio, numero).catch(() => {});
+  if (fuente === 'operacion' || fuente === 'fuera') return fuente;
   return null;
 };
 

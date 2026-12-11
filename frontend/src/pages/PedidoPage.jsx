@@ -259,12 +259,14 @@ const PedidoPage = () => {
           if (pedidoData.proyecto && response.data?.ticket_drive !== 'servidor') {
             const pdfBase64 = await generateTicketPDF(pedidoData, { descargar: false });
             if (pdfBase64) try {
-              await pedidosService.uploadTicketDrive({
+              // 11-dic-2026 · La confirmación del corte menciona la carpeta de la obra.
+              const guardado = await pedidosService.uploadTicketDrive({
                 ticket_id: pedidoData.ticket_id,
                 proyecto: pedidoData.proyecto,
                 pdf_base64: pdfBase64
               });
-              toast.success(`Ticket ${pedidoData.ticket_id} guardado en Drive`);
+              const destino = guardado?.data?.taller2027SinDrive ? 'la carpeta de la obra' : 'Drive';
+              toast.success(`Ticket ${pedidoData.ticket_id} guardado en ${destino}`);
             } catch (driveError) {
               console.error('Error al subir ticket a Drive:', driveError);
               toast.error(`No se subió el ticket a Drive: ${driveError.response?.data?.message || driveError.message}`);

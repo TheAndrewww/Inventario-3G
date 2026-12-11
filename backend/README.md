@@ -45,6 +45,67 @@ DB_PASSWORD=tu_password
 JWT_SECRET=tu_secret_key
 ```
 
+<!-- 10-dic-2026 · Configuración y consultas históricas para el corte del Taller. -->
+### Taller 2027 sin Drive
+
+<!-- 11-dic-2026 · Se explican las banderas que activa el corte y el encendido independiente de la agenda. -->
+`TALLER_2027_SIN_DRIVE` es opcional en el backend. Ausente o en `0` conserva los flujos anteriores. En `1` activa
+`TALLER_OBRAS_DESDE_OPERACION`, `TALLER_LIBRO_OBRAS`, `TALLER_PRODUCCION_B2` y `TALLER_TICKETS_B2`, aunque sus valores
+estén vacíos o en `0`. El estado efectivo se ve en `/salud` con detalle. La agenda se activa aparte con
+`TALLER_AGENDA_OPERACION=1`. El 1 y 2 de enero de 2027 pertenecen a diciembre operativo. El 3 de enero arranca enero
+operativo, en hora de México.
+
+Antes de encenderla, prepara en Operación las puertas de agenda, pedidos y Libro, y comprueba que el acceso del Taller
+tenga los alcances `agenda.leer`, `pedidos.leer` y `obras.leer`. Configura `OPERACION_URL` y `LLAVE_HACIA_OPERACION` por el
+canal habitual. Alinea `TALLER_AGENDA_DESDE`, `AGENDA_DESDE` de Operación y `TALLER_OBRAS_DESDE` al 3 de enero de 2027.
+Configura el almacén privado con `TALLER_B2_KEY_ID`, `TALLER_B2_KEY`, `TALLER_B2_BUCKET` y `TALLER_B2_ENDPOINT`.
+`TALLER_B2_PREFIJO` sigue siendo opcional. B2 requiere listar, leer, subir, copiar y borrar objetos para manejar versiones.
+Las rutas de subida de planos siguen dependiendo de `TALLER_SUBIR_PRODUCCION`, el panel de `PANEL_CALIDAD` y los planos
+de terminal necesitan `TERMINAL_CODIGOS`. La configuración es del backend y reutiliza el esquema actual.
+
+<!-- 11-dic-2026 · El ensayo de agenda precede al corte y los tickets ambiguos tienen dos caminos. -->
+Pon `TALLER_AGENDA_OPERACION=ensayo` y espera al menos una pasada de 5 minutos. Confirma que el registro muestre una
+lectura correcta y cambia la agenda a `1`. Activa `TALLER_2027_SIN_DRIVE=1` en el backend al iniciar el corte de archivos
+del 1 de enero y reinicia el servicio. Deja las hojas y
+carpetas de 2026 con permisos de lectura. Los planos, tickets y reportes de aval que se generen desde el encendido,
+incluidos los de obras históricas, quedan en B2 bajo la llave de su obra. Conserva el orden de los renglones del Índice
+histórico porque las obras antiguas pueden identificarse por pestaña y renglón. Un reemplazo de un plano histórico
+se marca en B2 y el original queda disponible en Anteriores mientras se pueda leer Drive. Si el nombre de la obra es
+ambiguo, la cola del servidor guarda el ticket como `sin_carpeta` para reintentar. Con `TICKET_DRIVE_DESDE_SERVIDOR=0`,
+la subida del navegador devuelve `409` y el ticket queda sin archivar. Corrige la identidad de la obra antes de volver
+a subirlo.
+
+El botón «Traer obras» y `/api/avisos-whatsapp/produccion/agenda?fresco=1` informan en `lecturas` el resultado del Índice,
+pedidos, Libro y agenda. La ruta del bot también requiere `desde` y `hasta`. Si falla la lectura de Google, revisa el
+registro para saber qué parte histórica faltó.
+
+<!-- 11-dic-2026 · La reversión conserva las citas y deja claros sus efectos sobre los archivos históricos. -->
+**Cómo revertir el corte**
+
+1. Pon `TALLER_2027_SIN_DRIVE=0`, conserva `TALLER_AGENDA_OPERACION=1` y reinicia el backend. La agenda sigue siendo la
+   fuente de citas de 2027 y apagar el corte por sí solo no dispara avisos de que dejaron de instalarse.
+2. Si también necesitas apagar la agenda, cambia primero `TALLER_AGENDA_OPERACION=ensayo`. Espera una pasada exitosa de
+   5 minutos y comprueba en el registro que cambió la fuente. Puede salir un resumen al grupo de PRODUCCIÓN. Después
+   puedes vaciar la variable. Vaciarla directamente puede generar avisos por obra.
+3. Al apagar el corte, los planos, tickets y avales de obras de 2026 que se guardaron en B2 dejan de aparecer en sus
+   listados. Los archivos siguen en B2. Los flujos de 2026 vuelven a intentar guardar en Drive y pueden fallar si sus
+   permisos siguen en solo lectura.
+
+<!-- 11-dic-2026 · Verificaciones pendientes antes del encendido. -->
+**Pendientes antes de encender**
+
+- Haz una prueba en preproducción con las puertas de Operación y un bucket privado de B2. Comprueba agenda, equipos,
+  pedidos y Libro, y prueba subir y reemplazar planos, archivar tickets y avales y abrirlos desde el tablero y la
+  terminal. Incluye una obra de diciembre sin carpeta ligada y una falla de lectura de Google. Las pruebas de este
+  cambio usan servicios simulados.
+- Si Drive falla, la ventana de producción sigue mostrando B2 y solo el registro informa que faltaron los archivos
+  históricos. Revisa el registro antes de dar por completo el listado de una obra mixta.
+
+**Consultas del ÍNDICE histórico (taller-08 y taller-09)**. Usa `?anio=2026` para indicar el libro en
+`GET /api/produccion/meses-disponibles` y `GET /api/produccion/preview-sheets/:mes`. Consultan pestañas y renglones
+del ÍNDICE, respectivamente. `GET /api/admin/ensayo-id3g` usa los meses del barrido configurado y compara la lectura
+con y sin la columna de ID 3G. Las tres consultas siguen ligadas al ÍNDICE histórico.
+
 ### 3. Crear base de datos
 
 Conéctate a PostgreSQL y crea la base de datos:

@@ -31,6 +31,8 @@ import { generarTicketPDF } from '../utils/ticketPDF.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
 // TAL-01 (10-dic-2026): los tickets de 2027 usan el mismo almacén que sus planos.
 import { configB2, esObraDe2027, guardarPDFEnObraB2, produccionB2Encendida } from './produccionB2.service.js';
+// 10-dic-2026 · Los tickets nuevos del corte conservan la obra original y solo se guardan en B2.
+import { taller2027SinDrive } from '../config/taller2027.js';
 
 const MINUTOS_ENTRE_VUELTAS = 10;
 const DIAS_REINTENTANDO = 7;
@@ -46,8 +48,13 @@ export const ticketDriveDesdeServidor = () =>
 // TAL-01 (10-dic-2026): solo se guarda en B2 si la ventana de la obra también lo puede leer.
 export const BANDERA_TICKETS_B2 = 'TALLER_TICKETS_B2';
 export const ticketsB2Encendida = (env = process.env) =>
-    ['1', 'true', 'si', 'sí', 'on', 'encendida'].includes(String(env[BANDERA_TICKETS_B2] ?? '').trim().toLowerCase())
-    && produccionB2Encendida(env);
+    taller2027SinDrive(env) || (
+        ['1', 'true', 'si', 'sí', 'on', 'encendida'].includes(String(env[BANDERA_TICKETS_B2] ?? '').trim().toLowerCase())
+        && produccionB2Encendida(env)
+    );
+
+// 10-dic-2026 · Sin una obra inequívoca, la cola espera y la pantalla explica qué falta.
+export const motivoTicketSinObra = 'No se encontró una sola obra para este ticket. Revisa el nombre y si hay obras repetidas.';
 
 /** Desde cuándo se reintenta tras `intentos` fallidos: 10, 20, 40, 80, 160 minutos y luego cada 3 horas. */
 export const siguienteIntento = (intentos, ahora = new Date()) => {
@@ -195,7 +202,8 @@ export const llaveParaTicket = (obras = []) => (obras.length === 1 && obras[0]?.
 
 /** Anota en el ticket la llave de su obra (con la bandera). Nunca lanza: si no se puede, el ticket sigue como siempre. */
 export const anotarObraDelTicket = async (movimientoId, proyecto) => {
-    if (!carpetaEstable() || !movimientoId || !proyecto) return null;
+    // 10-dic-2026 · Se reutiliza la llave ya prevista en la cola para mantener la identidad en el reintento.
+    if ((!carpetaEstable() && !taller2027SinDrive()) || !movimientoId || !proyecto) return null;
     try {
         const obras = await ProduccionProyecto.findAll({ where: { nombre: proyecto, activo: true }, attributes: ['id', 'spreadsheet_row_id'], limit: 2 });
         const llave = llaveParaTicket(obras);
@@ -211,7 +219,7 @@ export const anotarObraDelTicket = async (movimientoId, proyecto) => {
 
 /** La llave anotada del ticket (con la bandera); null si no hay o si la columna aún no existe. */
 export const obraLlaveDelTicket = async (movimientoId) => {
-    if (!carpetaEstable()) return null;
+    if (!carpetaEstable() && !taller2027SinDrive()) return null;
     try {
         await asegurarColumnaObraLlave();
         const [filas] = await sequelize.query('SELECT obra_llave FROM tickets_drive WHERE movimiento_id = :id', { replacements: { id: movimientoId } });
@@ -274,9 +282,11 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
     if (pedido.estado === 'cancelado') return { estado: 'no_aplica', motivo: 'El pedido se canceló antes de subirlo' };
 
     // TAL-01 (10-dic-2026): una obra de 2027 en B2 no necesita permiso de Drive.
-    if (ticketsB2()) {
+    // 10-dic-2026 · Un error de identidad o B2 no debe abrir el camino de escritura en Drive.
+    const corte = taller2027SinDrive();
+    if (corte || ticketsB2()) {
         const obra = await buscarObra(pedido.proyecto, { obraLlave });
-        if (obra && esObraDe2027(obra)) {
+        if (obra && (corte || esObraDe2027(obra))) {
             const fileName = `Ticket-${pedido.ticket_id}.pdf`;
             const pdf = await generarPDF(pedido);
             const guardado = await guardarEnB2(obra, fileName, pdf);
@@ -284,6 +294,7 @@ export const subirTicketADrive = async (movimientoId, piezas = {}) => {
             await avisarYAnotar({ proyecto: pedido.proyecto, proyectoObj: obra, archivo, fileName });
             return { estado: 'subido', archivo };
         }
+        if (corte) return { estado: 'sin_carpeta', motivo: motivoTicketSinObra };
         // TAL-01 (10-dic-2026): si el nombre repetido incluye una obra de 2027, la cola espera antes de tocar Drive.
         if (!obra) {
             const n = await homonimos(pedido.proyecto);
@@ -351,7 +362,7 @@ export const procesarTicketDrive = async (movimientoId, { subirTicket = subirTic
         // TAL-01 (10-dic-2026): el registro de éxito dice dónde quedó el ticket.
         if (resultado.estado === 'subido') {
             const destino = resultado.archivo?.almacen === 'b2'
-                ? `guardado en el almacén de 2027 (B2) de la obra "${registro.proyecto}"`
+                ? `guardado en el almacén ${taller2027SinDrive() ? '' : 'de 2027 '}(B2) de la obra "${registro.proyecto}"`
                 : `subido a la carpeta de Drive de "${registro.proyecto}"`;
             console.log(`📄 Ticket ${registro.ticket_id} ${destino}`);
         } else console.error(`⚠️ Ticket ${registro.ticket_id} (${registro.proyecto}) sin subir a Drive [${resultado.estado}]: ${resultado.motivo}`);
@@ -453,20 +464,23 @@ export const iniciarReintentosTicketsDrive = () => {
  */
 export const piezaTicketsDrive = async ({ ahora = new Date(), tope = (p) => p } = {}) => {
     if (!ticketDriveDesdeServidor()) return null;
+    // 10-dic-2026 · El permiso de escritura de Drive ya no hace falta para archivar tickets.
+    const corte = taller2027SinDrive();
     // TAL-01 (10-dic-2026): con B2 se revisan los dos almacenes y la cola, aunque falte permiso de Drive.
     const enB2 = ticketsB2Encendida();
-    const pieza = { id: 'tickets-drive', nombre: enB2
+    const nombre = corte ? 'Tickets de salida a la carpeta de su obra (B2)' : enB2
         ? 'Tickets de salida a la carpeta de su obra (Drive; las obras de 2027, B2)'
-        : 'Tickets de salida a la carpeta de Drive del proyecto' };
+        : 'Tickets de salida a la carpeta de Drive del proyecto';
+    const pieza = { id: 'tickets-drive', nombre };
     const avisos = [];
-    if (!driveEscrituraConfigurada()) {
+    if (!corte && !driveEscrituraConfigurada()) {
         const permiso = 'Falta GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET o GOOGLE_OAUTH_REFRESH_TOKEN';
         if (!enB2) return { ...pieza, estado: 'aviso', mensaje: `${permiso}: los tickets no se suben` };
         avisos.push(`${permiso}: los tickets de obras de 2026 no se suben`);
     }
     if (enB2) {
         const cfg = configB2();
-        if (!cfg.completa) avisos.push(`Falta ${cfg.faltan.join(', ')}: los tickets de obras de 2027 no se guardan`);
+        if (!cfg.completa) avisos.push(`Falta ${cfg.faltan.join(', ')}: los tickets${corte ? '' : ' de obras de 2027'} no se guardan`);
     }
     try {
         const desde = new Date(ahora.getTime() - DIAS_REINTENTANDO * 86400000);

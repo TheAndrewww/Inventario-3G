@@ -4,6 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { idDelAnio, avisarSinConfigurar, leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
+// 10-dic-2026 · La revisión de documentos también incluye B2 en obras antiguas.
+import { taller2027SinDrive } from '../config/taller2027.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -711,7 +713,8 @@ export const sincronizarProyecto = async (proyecto) => {
 
         // N.º 38 (junta del 5-dic) · TALLER_PRODUCCION_B2: desde 2027 no hay carpetas en Drive; la producción de las obras
         // de 2027 vive en B2 (services/produccionB2.service.js). Apagada (vacía), no se llama nada de B2: como siempre.
-        if (String(process.env.TALLER_PRODUCCION_B2 ?? '').trim()) {
+        // 10-dic-2026 · La revisión debe encontrar los PDF nuevos también en obras históricas.
+        if (String(process.env.TALLER_PRODUCCION_B2 ?? '').trim() || taller2027SinDrive()) {
             const b2 = await import('./produccionB2.service.js');
             if (b2.vaAB2(proyecto)) return await b2.sincronizarObraB2(proyecto);
         }

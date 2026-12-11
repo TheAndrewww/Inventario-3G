@@ -27,6 +27,9 @@ import { isWhatsAppEnabled } from './whatsapp.service.js';
 import { esRetiro, esCimentacion, clasificarCita, TIPOS_CITA, celdasNoEntendidas, vocabularioUnico } from '../utils/vocabularioCalendario.js';
 // Etapa T (4-dic-2026): la foto silenciosa al cambiar de fuente (hoja ↔ agenda de Operación), solo con la agenda no apagada.
 import { modoAgendaOperacion, fuenteDelMes, resumenAgenda, inicioMesOperativo, mesOperativoDe, VARIABLES_AGENDA } from '../utils/aniosTaller.js';
+// 10-dic-2026 · Las lecturas históricas pueden fallar sin detener las fechas de Operación.
+import { BANDERA_TALLER_2027, taller2027SinDrive } from '../config/taller2027.js';
+import { esObraDe2027 } from './produccionB2.service.js';
 
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
     'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
@@ -203,7 +206,39 @@ export const pestanaRelativa = (hoy, delta) => {
     return { mes: MESES[((total % 12) + 12) % 12], anio: Math.floor(total / 12) };
 };
 
+// 10-dic-2026 · Se distingue un mes de la hoja de un error de la agenda.
+const leerMesDeCitas = async ({ mes, anio }, leer, hoy) => {
+    const fuente = fuenteDelMes(anio, mes, process.env, hoy);
+    try {
+        const r = await leer(mes, anio, fuente);
+        return { citas: r?.data?.proyectos || [], fuente, falloHistorico: false };
+    } catch (error) {
+        if (fuente !== 'hoja') throw error;
+        console.warn(`⚠️ [Calendario] No se pudo leer el mes histórico ${mes} ${anio}.`);
+        return { citas: [], fuente, falloHistorico: true };
+    }
+};
+
+// 11-dic-2026 · Se reintentan todas las lecturas antes de permitir que falte un mes histórico en la pasada.
+export const leerCitasDelCorte = async (hoy = hoyMexico(),
+    leer = (mes, anio) => conReintento(() => leerCalendarioMes(mes, anio), mes),
+    { incluirMesAnterior = false } = {}
+) => {
+    const mesIdx = Number(hoy.slice(5, 7)) - 1;
+    const [actual, siguiente, anterior] = await Promise.all([0, 1, -1].map(delta => leerMesDeCitas(pestanaRelativa(hoy, delta), leer, hoy)));
+    const citas = [...actual.citas, ...siguiente.citas, ...anterior.citas.filter(c => c.mesIndex === mesIdx)];
+    const meses = [actual, siguiente, anterior];
+    // 11-dic-2026 · La agenda usa el mes anterior completo para los retiros sin volver a pedirlo.
+    return {
+        citas,
+        agendaLeida: meses.some(m => m.fuente === 'operacion'),
+        falloHistorico: meses.some(m => m.falloHistorico),
+        ...(incluirMesAnterior ? { citasAnteriores: anterior.citas } : {})
+    };
+};
+
 export const leerCitasCercanas = async (hoy = hoyMexico()) => {
+    // 11-dic-2026 · Los consumidores de esta lista necesitan saber si faltó algún mes.
     const mesIdx = Number(hoy.slice(5, 7)) - 1;
     const citas = [];
     for (const { mes, anio } of [pestanaRelativa(hoy, 0), pestanaRelativa(hoy, 1)]) {
@@ -221,6 +256,7 @@ export const leerCitasCercanas = async (hoy = hoyMexico()) => {
 /** El mes anterior COMPLETO, solo para saber si un MTO ya se retiró (no para fechas de instalación). */
 export const leerCitasMesAnterior = async (hoy = hoyMexico()) => {
     const { mes: anterior, anio } = pestanaRelativa(hoy, -1);
+    // 11-dic-2026 · Preparados debe distinguir una falla de lectura de un mes sin retiros.
     const r = await conReintento(() => leerCalendarioMes(anterior, anio), anterior);
     return r?.data?.proyectos || [];
 };
@@ -611,6 +647,21 @@ const cargarFoto = async () => {
     return ultimaFecha;
 };
 
+// 10-dic-2026 · Una cita nueva manda; la ausencia de una hoja no borra una fecha ya conocida.
+export const conservarFechasHistoricas = (proyectos, fechas, foto) => {
+    for (const p of proyectos) {
+        const info = fechas.get(p.id);
+        if (!esObraDe2027(p) && foto.has(p.id) && (!info?.fuente || info.fuente === 'indice')) {
+            const fecha = foto.get(p.id);
+            fechas.set(p.id, { ...info, fecha, fuente: fecha ? 'calendario' : info?.fuente });
+        }
+    }
+};
+
+// 10-dic-2026 · El bot y la revisión periódica conservan la misma fecha si falta una hoja.
+export const recuperarFechasHistoricas = async (proyectos, fechas) =>
+    conservarFechasHistoricas(proyectos, fechas, await cargarFoto());
+
 /**
  * Con qué regla del vocabulario se tomó la foto (vuelta 1 de la verificación integrada): «anterior» o «unico»
  * (CALENDARIO_VOCABULARIO_UNICO). Al encender o apagar la bandera, la siguiente pasada vería otras fechas sin que nadie
@@ -730,7 +781,9 @@ export const revisarAdelantos = () => {
 
 const revisarCambiosUnaVez = async () => {
     const proyectos = await proyectosAbiertos();
-    const citas = await leerCitasCercanas();
+    // 10-dic-2026 · Se informa si la agenda se leyó, aunque el histórico haya fallado.
+    const lectura = taller2027SinDrive() ? await leerCitasDelCorte() : null;
+    const citas = lectura ? lectura.citas : await leerCitasCercanas();
     const hoy = hoyMexico();
     const unico = vocabularioUnico();
     const foto = await cargarFoto();
@@ -740,6 +793,11 @@ const revisarCambiosUnaVez = async () => {
     // es «Cambió una instalación».
     const reglaFoto = primeraPasada ? null : await cargarReglaFoto();
     const { fechas, deFoto, cambioDeRegla } = fechasContraFoto(proyectos, citas, { hoy, unico, reglaFoto });
+    // 10-dic-2026 · Conserva la foto anterior de obras que podían depender de la hoja faltante.
+    if (lectura?.falloHistorico) {
+        conservarFechasHistoricas(proyectos, fechas, foto);
+        conservarFechasHistoricas(proyectos, deFoto, foto);
+    }
     const soloPorLaRegla = [];
     // Etapa T: ¿algún mes de esta pasada cambió de fuente (hoja ↔ agenda de Operación)? Solo con TALLER_AGENDA_OPERACION
     // no apagada; apagada, ni se calcula ni se lee ni se escribe la clave nueva (la pasada es la de siempre).
@@ -853,7 +911,10 @@ const revisarCambiosUnaVez = async () => {
             await guardarClave(CLAVE_FUENTE_HUELLA, huellaDeFoto(vistos), 'Etapa T: huella de la foto de fechas que se tomó junto con el mapa de fuentes (si no cuadra, la retomó una pasada apagada)');
         }
     } catch (e) { console.error('⚠️ No se pudo guardar la foto de fechas de instalación:', e.message); }
-    const deLaFuente = fuente ? { cambioDeFuente, soloPorLaFuente: soloPorLaFuente.length } : {};
+    const deLaFuente = {
+        ...(fuente ? { cambioDeFuente, soloPorLaFuente: soloPorLaFuente.length } : {}),
+        ...(lectura ? { agendaLeida: lectura.agendaLeida } : {})
+    };
     if (detalleHora) {
         try { await guardarDetalleHora(detalleNuevo); } catch (e) { console.error('⚠️ No se pudo guardar si las fechas tenían hora:', e.message); }
         if (sinHora.length) await anotarSinHora(sinHora);
@@ -969,7 +1030,8 @@ const fuenteDeLaPasada = async ({ hoy, primeraPasada, foto }) => {
     if (primeraPasada) return { ahora, antes: null, cambios: [] };
     const { leido, mapa, huella } = await cargarFuentesDeFoto();
     const fotoDeApagada = leido && !fotoConFuente && (!mapa || (!!huella && huella !== huellaDeFoto(foto)));
-    const antes = fotoDeApagada ? fuentesDeLaPasada(hoy, { env: { ...process.env, [VARIABLES_AGENDA.modo]: '' } }) : mapa;
+    // 10-dic-2026 · El primer cambio de fuente también reconoce una foto tomada antes del corte.
+    const antes = fotoDeApagada ? fuentesDeLaPasada(hoy, { env: { ...process.env, [VARIABLES_AGENDA.modo]: '', [BANDERA_TALLER_2027]: '' } }) : mapa;
     return { ahora, antes, cambios: mesesQueCambianDeFuente(antes, ahora) };
 };
 

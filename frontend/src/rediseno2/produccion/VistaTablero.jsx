@@ -52,6 +52,7 @@ export default function VistaTablero({
   cargarDatos, sincronizarSheets, sincronizarDrive, completarEtapa, completarSubEtapa, regresarEtapa, reabrirManufactura, crearProyecto, togglePausa, toggleEtapa,
   filtro, setFiltro, busqueda, setBusqueda, opciones, modalOpen, setModalOpen, proyectoCarpeta, setProyectoCarpeta,
   claveOrdenFiltros, ordenarOpciones,
+  traerDesdeOperacion,
 }) {
   const celular = useEsCelular();
   const [ordenando, setOrdenando] = useState(false);
@@ -89,6 +90,9 @@ export default function VistaTablero({
     sincronizando ? 'actualizando…' : ultimaSync ? `datos de las ${horaDe(ultimaSync)}` : null,
   ].filter(Boolean).join(' · ');
 
+  // 10-dic-2026 · Se conserva la acción de siempre mientras el corte esté apagado.
+  const textoTraer = traerDesdeOperacion ? 'Traer obras' : 'Traer obras del Índice';
+  const tituloTraer = traerDesdeOperacion ? 'Actualizar obras desde Operación' : 'Actualizar nuevos proyectos desde Google Sheets';
   const masAcciones = esAlmacen ? null : [
     { grupo: 'Pantallas de TV (abren aparte)' },
     { texto: 'TV Producción', icono: Monitor, href: '/produccion-tv?diseno=3g', nuevaPestana: true, titulo: 'Vista TV - Producción' },
@@ -96,7 +100,7 @@ export default function VistaTablero({
     { texto: 'TV Manufactura', icono: Monitor, href: '/manufactura-tv?diseno=3g', nuevaPestana: true, titulo: 'Vista TV - Manufactura' },
     { texto: 'TV Herrería', icono: Monitor, href: '/herreria-tv?diseno=3g', nuevaPestana: true, titulo: 'Vista TV - Herrería' },
     '-',
-    { texto: sincronizando ? 'Actualizando…' : 'Traer obras del Índice', icono: Database, alHacer: sincronizarSheets, deshabilitado: sincronizando, titulo: 'Actualizar nuevos proyectos desde Google Sheets' },
+    { texto: sincronizando ? 'Actualizando…' : textoTraer, icono: Database, alHacer: sincronizarSheets, deshabilitado: sincronizando, titulo: tituloTraer },
     { texto: sincronizando ? 'Actualizando…' : 'Actualizar carpetas de Drive', icono: Cloud, alHacer: sincronizarDrive, deshabilitado: sincronizando, titulo: 'Actualizar carpetas y archivos desde Google Drive' },
     '-',
     { texto: 'Ordenar filtros…', icono: ArrowUpDown, alHacer: () => setOrdenando(true) },
@@ -106,8 +110,10 @@ export default function VistaTablero({
     ? { sinResultados: true, busqueda: busqueda || null, alQuitar: quitarFiltros }
     : {
       titulo: 'No hay obras en el tablero',
-      texto: esAlmacen ? 'Cuando una obra entre a producción aparecerá aquí.' : 'Las obras llegan del Índice de producción. Si falta alguna, tráelas del Índice o crea un proyecto nuevo.',
-      accion: esAlmacen ? null : { texto: 'Traer obras del Índice', icono: Database, alHacer: sincronizarSheets },
+      texto: esAlmacen ? 'Cuando una obra entre a producción aparecerá aquí.' : traerDesdeOperacion
+        ? 'Si falta una obra, actualiza desde Operación o crea un proyecto nuevo.'
+        : 'Las obras llegan del Índice de producción. Si falta alguna, tráelas del Índice o crea un proyecto nuevo.',
+      accion: esAlmacen ? null : { texto: textoTraer, icono: Database, alHacer: sincronizarSheets },
     };
 
   return (

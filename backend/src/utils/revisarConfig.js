@@ -149,6 +149,8 @@ export const banderasPlanta = async () => {
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
     const { modoAgendaOperacion } = await import('./aniosTaller.js');
+    // 11-dic-2026 · Salud muestra si el corte se encendió en este proceso.
+    const { BANDERA_TALLER_2027, taller2027SinDrive } = await import('../config/taller2027.js');
     // TAL-06 (10-dic): se lee la misma bandera que usan el calendario y el tablero.
     const { BANDERA_ARCHIVOS_VENTAS, archivosVentasEncendida } = await import('../services/archivosVentas.service.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
@@ -192,6 +194,8 @@ export const banderasPlanta = async () => {
         // Junta con Isa del 5-dic, n.º 38: producción de las obras de 2027 en B2 y el botón «Subir producción» de arriba
         // (este solo cuenta con TALLER_SUBIR_PRODUCCION encendida)
         { nombre: 'TALLER_PRODUCCION_B2', encendida: produccionB2Encendida() },
+        // 11-dic-2026 · Se muestra el estado del corte junto al de B2.
+        { nombre: BANDERA_TALLER_2027, encendida: taller2027SinDrive() },
         // Junta de faltantes (10-dic-2026), TAL-01: solo cuenta con TALLER_PRODUCCION_B2 encendida.
         { nombre: 'TALLER_TICKETS_B2', encendida: ticketsB2Encendida() },
         { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },

@@ -20,6 +20,9 @@
  * sin configurar NUNCA lee la hoja de otro año: se enseña vacío y se avisa una vez en el registro.
  */
 
+// 10-dic-2026 · La agenda operativa es la fuente del Taller cuando se activa el corte.
+import { taller2027SinDrive } from '../config/taller2027.js';
+
 /** El año de los identificadores que ya estaban en el código. Sus obras conservan la llave «MES_fila», sin año. */
 export const ANIO_BASE = 2026;
 
@@ -264,6 +267,7 @@ export const hoyMexicoDe = (ahora) => {
     return new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_MEXICO }).format(new Date(instanteDe(v)));
 };
 
+// 11-dic-2026 · La agenda conserva su propia bandera al activar o revertir el corte de archivos.
 /** 'apagada' | 'ensayo' | 'encendida'. Lo que no se entiende queda apagado (y se avisa una vez, sin el valor). */
 export const modoAgendaOperacion = (env = process.env) => {
     const t = textoDe(env[VARIABLES_AGENDA.modo]).toLowerCase();
@@ -405,12 +409,14 @@ export const mesEnVentanaAgenda = (anio, mes, env = process.env, ahora = new Dat
  *                 a nadie;
  *   'hoja'      = lo de siempre (hay libro CALENDARIO de ese año);
  *   'vacio'     = sin libro de ese año y sin agenda: lo de hoy del PR #28.
- * Con TALLER_AGENDA_OPERACION vacía o en ensayo nunca da 'operacion' ni 'fuera': todo queda idéntico al PR #28.
+ * Con TALLER_AGENDA_OPERACION vacía o en ensayo, los meses de 2027 quedan 'fuera' si está activo el corte sin Drive.
  */
 export const fuenteDelMes = (anio, mes, env = process.env, ahora = new Date()) => {
     const inicio = inicioMesOperativo(anio, mes);
     if (inicio && modoAgendaOperacion(env) === 'encendida' && inicio >= agendaDesdeTaller(env)) {
         return mesEnVentanaAgenda(anio, mes, env, ahora) ? 'operacion' : 'fuera';
     }
+    // 10-dic-2026 · Un corte mal alineado no devuelve un mes de 2027 a Google.
+    if (inicio && taller2027SinDrive(env) && anio > ANIO_BASE) return 'fuera';
     return idDelAnio('calendario', anio, env) ? 'hoja' : 'vacio';
 };

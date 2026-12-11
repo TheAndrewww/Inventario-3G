@@ -23,6 +23,9 @@ import { ORIGENES_BITACORA } from './sistemas/bitacora.js';
 import { anotarLatido } from './sistemas/latidos.js';
 import { llegadaConDatos } from '../models/OrdenSeguimiento.js';
 import { puedeCambiarDecision, ROLES_CANCELAN } from '../utils/ordenesWhatsapp.js';
+// 10-dic-2026 · El bot informa de la lectura operativa y conserva fechas históricas si falta una hoja.
+import { taller2027SinDrive } from '../config/taller2027.js';
+import { leerCitasDelCorte, recuperarFechasHistoricas } from '../services/fechaInstalacion.service.js';
 
 const router = express.Router();
 
@@ -735,11 +738,14 @@ router.get('/produccion/agenda', async (req, res) => {
         // no mandar un recordatorio de algo que ya cambió. La sincronización automática corre
         // cada 5 minutos; esto es la pasada de más que se hace justo antes de hablar.
         let sincronizado = false;
+        let lecturas;
         if (fresco === '1' || fresco === 'true') {
             try {
                 const { sincronizarSheetsAutomatico } = await import('../jobs/sincronizarSheets.job.js');
-                await sincronizarSheetsAutomatico();
-                sincronizado = true;
+                const resultado = await sincronizarSheetsAutomatico();
+                // 10-dic-2026 · El éxito operativo se informa aunque falte la lectura histórica.
+                lecturas = resultado.lecturas;
+                sincronizado = lecturas ? lecturas.pedidos === 'leido' && lecturas.libro === 'leido' && lecturas.agenda === 'leida' : true;
             } catch (e) {
                 // Que la hoja falle no deja al grupo sin aviso: se responde con lo que hay en
                 // la base y se dice que no se pudo releer.
@@ -754,10 +760,19 @@ router.get('/produccion/agenda', async (req, res) => {
         let fechas = null;
         let calendarioLeido = false;
         try {
-            // El mes anterior solo sirve para ver retiros; si no se puede leer, el MTO no se pregunta.
-            const citasAnteriores = await leerCitasMesAnterior().catch(() => []);
-            fechas = resolverFechasInstalacion(proyectos, await leerCitasCercanas(), undefined, { citasAnteriores });
-            calendarioLeido = true;
+            // 10-dic-2026 · Durante el corte la hoja faltante no invalida las citas de Operación.
+            if (taller2027SinDrive()) {
+                // 11-dic-2026 · La misma lectura trae el mes completo para ver retiros de MTO.
+                const lectura = await leerCitasDelCorte(undefined, undefined, { incluirMesAnterior: true });
+                fechas = resolverFechasInstalacion(proyectos, lectura.citas, undefined, { citasAnteriores: lectura.citasAnteriores });
+                if (lectura.falloHistorico) await recuperarFechasHistoricas(proyectos, fechas);
+                calendarioLeido = lectura.agendaLeida || !lectura.falloHistorico;
+            } else {
+                // El mes anterior solo sirve para ver retiros; si no se puede leer, el MTO no se pregunta.
+                const citasAnteriores = await leerCitasMesAnterior().catch(() => []);
+                fechas = resolverFechasInstalacion(proyectos, await leerCitasCercanas(), undefined, { citasAnteriores });
+                calendarioLeido = true;
+            }
         } catch (e) {
             // Sin calendario se contesta con la col D, como antes: mejor un aviso con la fecha
             // del Índice que ninguno.
@@ -793,7 +808,7 @@ router.get('/produccion/agenda', async (req, res) => {
                 produccion_completado_en: p.produccion_completado_en
             }));
 
-        res.json({ success: true, data: { agenda, sincronizado, calendarioLeido } });
+        res.json({ success: true, data: { agenda, sincronizado, calendarioLeido, ...(lecturas ? { lecturas } : {}) } });
 
     } catch (error) {
         console.error('Error al listar la agenda de producción:', error);

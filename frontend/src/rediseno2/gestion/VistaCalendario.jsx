@@ -38,7 +38,7 @@ export default function VistaCalendario(p) {
     mesActual, setMesActual, cambiarMes, calendario, calendarioSiguienteMes, calendarioMesAnterior, distribucionEquipos, loading,
     ultimaActualizacion, horaActual, escala, escalaNormal, aumentarEscala, reducirEscala, aumentarEscalaNormal, reducirEscalaNormal,
     mostrarControles, proyectoSeleccionado, setProyectoSeleccionado, modoPantallaCompleta, togglePantallaCompleta, cargarCalendario,
-    errorCarga,
+    errorCarga, mesDeHoy,
   } = p;
   // Junta del 5-dic, n.º 3: con TALLER_CALENDARIO_SOLO_VER el encabezado dice que aquí solo se ve (y a administración le da
   // el botón a la agenda de Operación, donde sí se mueve). Solo en los meses que salen de la agenda de Operación
@@ -49,8 +49,11 @@ export default function VistaCalendario(p) {
   const celular = ancho === 'celular' || ancho === 'celular-ancho';
   // «Hoy» sigue al reloj de la página (la pantalla completa se queda prendida todo el día)
   const ahora = horaActual || new Date();
-  const claveHoy = `${ahora.getFullYear()}-${ahora.getMonth()}-${ahora.getDate()}`;
+  // 10-dic-2026 · La semana de hoy usa el día de México y su pestaña operativa.
+  const diaMexico = mesDeHoy ? new Date(`${mesDeHoy.hoy}T12:00:00`) : ahora;
+  const claveHoy = `${diaMexico.getFullYear()}-${diaMexico.getMonth()}-${diaMexico.getDate()}`;
   const hoy = useMemo(() => { const [y, m, d] = claveHoy.split('-').map(Number); return new Date(y, m, d); }, [claveHoy]);
+  const indiceDeHoy = mesDeHoy ? MESES.indexOf(mesDeHoy.mes) : hoy.getMonth();
   const [semanas, setSemanas] = useState(0); // semanas desde la de hoy (0 = la de hoy)
   const [vista, setVista] = useState(() => (leerPreferencia(CLAVE_VISTA, 'semana') === 'mes' ? 'mes' : 'semana'));
   const [equipo, setEquipo] = useState(() => {
@@ -125,7 +128,13 @@ export default function VistaCalendario(p) {
     setVerAnteriores(false);
     seguirMes(mesDeRango(celular ? sumarDias(hoy, n * 7) : sumarDias(lunesDe(hoy), n * 7)));
   };
-  const irHoy = () => { setSemanas(0); setVerAnteriores(false); seguirMes(mesDeRango(celular ? hoy : lunesDe(hoy))); };
+  // 10-dic-2026 · Al volver a «Hoy», se retoma el mes automático.
+  const irHoy = () => {
+    setSemanas(0);
+    setVerAnteriores(false);
+    if (mesDeHoy) setMesActual(null);
+    else seguirMes(mesDeRango(celular ? hoy : lunesDe(hoy)));
+  };
   const cambiarVista = (v) => {
     setVista(v);
     guardarPreferencia(CLAVE_VISTA, v);
@@ -196,14 +205,14 @@ export default function VistaCalendario(p) {
     ? nombreMes(mesActual)
     : celular ? textoRango(inicio, fin) : `Semana del ${textoRango(inicio, fin)}`;
   const navegar = (delta) => (vista === 'mes' ? cambiarMes(delta) : irSemana(delta));
-  const deHoy = vista === 'mes' ? MESES.indexOf(mesActual) === hoy.getMonth() : enHoy;
+  const deHoy = vista === 'mes' ? MESES.indexOf(mesActual) === indiceDeHoy : enHoy;
   const barra = (
     <div className="r2g-cal-barra">
       <div className="r2g-cal-nav" role="group" aria-label={vista === 'mes' ? 'Cambiar de mes' : 'Cambiar de semana'}>
         <BotonIcono icono={ChevronLeft} etiqueta={vista === 'mes' ? 'Mes anterior' : 'Semana anterior'} alHacer={() => navegar(-1)} nivel="contorno" />
         <h2 className="r2g-cal-rango" aria-live="polite">{etiquetaRango}</h2>
         <BotonIcono icono={ChevronRight} etiqueta={vista === 'mes' ? 'Mes siguiente' : 'Semana siguiente'} alHacer={() => navegar(1)} nivel="contorno" />
-        {!deHoy && <Boton nivel="tonal" tamano="chico" alHacer={() => (vista === 'mes' ? seguirMes(hoy.getMonth()) : irHoy())}>Hoy</Boton>}
+        {!deHoy && <Boton nivel="tonal" tamano="chico" alHacer={() => (vista === 'mes' && !mesDeHoy ? seguirMes(indiceDeHoy) : irHoy())}>Hoy</Boton>}
       </div>
       {!celular && (
         <div className="r2g-cal-derecha">

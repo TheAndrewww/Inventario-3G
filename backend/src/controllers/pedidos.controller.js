@@ -10,6 +10,9 @@ import {
   ticketsB2Encendida, obraDelTicket, homonimosCon2027, motivoNombreRepetido
 } from '../services/ticketDrive.service.js';
 import { esObraDe2027, guardarPDFEnObraB2 } from '../services/produccionB2.service.js';
+// 10-dic-2026 · El respaldo del navegador respeta el mismo destino que la cola.
+import { taller2027SinDrive } from '../config/taller2027.js';
+import { motivoTicketSinObra } from '../services/ticketDrive.service.js';
 import { registrarError } from '../utils/diagnostico.js';
 import admin from 'firebase-admin';
 import { programarBarridoCompras } from '../services/barridoCompras.service.js';
@@ -2838,9 +2841,12 @@ export const uploadTicketToDrive = async (req, res) => {
     }
 
     // TAL-01 (10-dic-2026): el PDF de la pantalla va al mismo almacén que el del servidor.
+    // 10-dic-2026 · Un ticket sin obra clara queda pendiente de identificar.
+    const corte = taller2027SinDrive();
     if (ticketsB2Encendida()) {
       const obra = await obraDelTicket(proyecto);
-      if (obra && esObraDe2027(obra)) {
+      const almacen = corte ? 'almacén (B2)' : 'almacén de 2027';
+      if (obra && (corte || esObraDe2027(obra))) {
         try {
           const fileName = `Ticket-${ticket_id}.pdf`;
           const guardado = await guardarPDFEnObraB2(obra, fileName, Buffer.from(pdf_base64, 'base64'));
@@ -2848,16 +2854,18 @@ export const uploadTicketToDrive = async (req, res) => {
           await avisarYAnotarTicket({ proyecto, proyectoObj: obra, archivo, fileName });
           return res.json({
             success: true,
-            message: `Ticket ${ticket_id} guardado en el almacén de 2027 de la obra`,
-            data: { archivo }
+            message: `Ticket ${ticket_id} guardado en el ${almacen} de la obra`,
+            // 11-dic-2026 · La pantalla confirma el destino del ticket durante el corte.
+            data: { archivo, ...(corte ? { taller2027SinDrive: true } : {}) }
           });
         } catch (error) {
           return res.status(500).json({
             success: false,
-            message: `Ticket no guardado en el almacén de 2027: ${error.message}`
+            message: `Ticket no guardado en el ${almacen}: ${error.message}`
           });
         }
       }
+      if (corte) return res.status(409).json({ success: false, message: motivoTicketSinObra });
       // TAL-01 (10-dic-2026): se avisa en la pantalla antes de subir el PDF a una carpeta que podría ser de otra obra.
       if (!obra) {
         const n = await homonimosCon2027(proyecto);

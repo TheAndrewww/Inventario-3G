@@ -18,9 +18,10 @@ export const obtenerCalendarioActual = async () => {
  * Obtener calendario de un mes específico (requiere autenticación)
  * @param {string} mes - Nombre del mes en mayúsculas (ej: "NOVIEMBRE")
  */
-export const obtenerCalendarioMes = async (mes) => {
+// 10-dic-2026 · «Hoy» y los meses vecinos pueden indicar su año al servidor.
+export const obtenerCalendarioMes = async (mes, params) => {
   try {
-    const response = await api.get(`/calendario/mes/${mes}`);
+    const response = await api.get(`/calendario/mes/${mes}`, params ? { params } : undefined);
     return response.data;
   } catch (error) {
     console.error(`Error al obtener calendario del mes ${mes}:`, error);
@@ -47,9 +48,10 @@ export const obtenerProyectosDia = async (mes, dia) => {
  * Obtener distribución de equipos del mes (requiere autenticación)
  * @param {string} mes - Nombre del mes en mayúsculas
  */
-export const obtenerDistribucionEquipos = async (mes) => {
+// 10-dic-2026 · La tabla de equipos usa el mismo mes y año cuando el servidor los resuelve.
+export const obtenerDistribucionEquipos = async (mes, params) => {
   try {
-    const response = await api.get(`/calendario/mes/${mes}/equipos`);
+    const response = await api.get(`/calendario/mes/${mes}/equipos`, params ? { params } : undefined);
     return response.data;
   } catch (error) {
     console.error('Error al obtener distribución de equipos:', error);
@@ -97,9 +99,10 @@ export const obtenerCalendarioActualPublico = async () => {
  * Obtener calendario de un mes específico (público, sin autenticación)
  * @param {string} mes - Nombre del mes en mayúsculas (ej: "NOVIEMBRE")
  */
-export const obtenerCalendarioMesPublico = async (mes) => {
+// 10-dic-2026 · Las TV mandan la misma consulta que el calendario privado.
+export const obtenerCalendarioMesPublico = async (mes, params) => {
   try {
-    const response = await publicApi.get(`/calendario/publico/mes/${mes}`);
+    const response = await publicApi.get(`/calendario/publico/mes/${mes}`, params ? { params } : undefined);
     return response.data;
   } catch (error) {
     console.error(`Error al obtener calendario público del mes ${mes}:`, error);
@@ -111,9 +114,10 @@ export const obtenerCalendarioMesPublico = async (mes) => {
  * Obtener distribución de equipos del mes (público, sin autenticación)
  * @param {string} mes - Nombre del mes en mayúsculas
  */
-export const obtenerDistribucionEquiposPublico = async (mes) => {
+// 10-dic-2026 · La TV usa la tabla del año elegido por el calendario de hoy.
+export const obtenerDistribucionEquiposPublico = async (mes, params) => {
   try {
-    const response = await publicApi.get(`/calendario/publico/mes/${mes}/equipos`);
+    const response = await publicApi.get(`/calendario/publico/mes/${mes}/equipos`, params ? { params } : undefined);
     return response.data;
   } catch (error) {
     console.error('Error al obtener distribución pública de equipos:', error);

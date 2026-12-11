@@ -39,15 +39,20 @@ import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { firmarCabeceras, rutaDeObjeto, hashDe, HASH_VACIO, codificar, consultaCanonica } from '../utils/firmaS3.js';
 import { leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
-import { authenticate, clasificarArchivosPDF, clasificarNombrePDF, guardarClasificacion } from './googleDrive.service.js';
+// 11-dic-2026 · La revisión mixta recupera la carpeta histórica usando la búsqueda de siempre.
+import {
+    authenticate, clasificarArchivosPDF, clasificarNombrePDF, guardarClasificacion, anioYMesDeLaObra, buscarCarpetaProyecto
+} from './googleDrive.service.js';
 import { esExcluido as esExcluidoProduccion, categorizar, listarArchivosProduccion } from './driveProduccion.service.js';
+// 10-dic-2026 · Los documentos nuevos de cualquier obra usan B2 desde el corte.
+import { taller2027SinDrive } from '../config/taller2027.js';
 
 const SI = new Set(['1', 'true', 'si', 'sí', 'on', 'encendida']);
 
 export const BANDERA_PRODUCCION_B2 = 'TALLER_PRODUCCION_B2';
 /** ¿Está encendida? Apagada por omisión; se lee en cada llamada, como las demás banderas del Taller. */
 export const produccionB2Encendida = (env = process.env) =>
-    SI.has(String(env[BANDERA_PRODUCCION_B2] ?? '').trim().toLowerCase());
+    taller2027SinDrive(env) || SI.has(String(env[BANDERA_PRODUCCION_B2] ?? '').trim().toLowerCase());
 
 export const VARIABLES_B2 = {
     keyId: 'TALLER_B2_KEY_ID',
@@ -60,6 +65,8 @@ export const PREFIJO_POR_OMISION = 'taller/produccion';
 /** Desde cuándo una obra creada a mano (sin llave) es de 2027. */
 export const DESDE_B2 = '2027-01-01';
 export const CARPETA_ANTERIORES = 'ANTERIORES';
+// 10-dic-2026 · Una marca en B2 pasa el plano histórico a Anteriores sin modificar Drive.
+export const CARPETA_REEMPLAZOS_DRIVE = 'REEMPLAZOS-DRIVE';
 
 const avisados = new Set();
 const avisarUnaVez = (clave, texto) => {
@@ -157,8 +164,9 @@ export const esObraDe2027 = (proyecto) => {
     return Boolean(f) && f >= DESDE_B2;
 };
 
-/** ¿Los PDF de producción de esta obra van a B2? Solo con la bandera encendida y si la obra es de 2027. */
-export const vaAB2 = (proyecto, env = process.env) => produccionB2Encendida(env) && esObraDe2027(proyecto);
+// 10-dic-2026 · Se conserva la llave original para guardar y volver a abrir los PDF de una obra histórica.
+export const vaAB2 = (proyecto, env = process.env) =>
+    Boolean(proyecto) && (taller2027SinDrive(env) || (produccionB2Encendida(env) && esObraDe2027(proyecto)));
 
 /** La «carpeta» (prefijo) de la obra en B2, con «/» al final. */
 export const carpetaB2 = (proyecto, cfg) => {
@@ -283,10 +291,11 @@ export const crearClienteB2 = (cfg, { pedir = globalThis.fetch, ahora = () => Da
  * modificado }. «sueltos» = lo que cuelga directo de su carpeta (lo que cuenta como producción); «anteriores» = lo de su
  * subcarpeta ANTERIORES. Más abajo no se mira.
  */
-export const listarObraB2 = async (proyecto, { cfg, cliente }) => {
+export const listarObraB2 = async (proyecto, { cfg, cliente, conHistorico = false }) => {
     const carpeta = carpetaB2(proyecto, cfg);
     const sueltos = [];
     const anteriores = [];
+    const reemplazosDrive = new Set();
     for (const o of await cliente.listar(carpeta)) {
         if (!o.clave.startsWith(carpeta)) continue;
         const relativo = o.clave.slice(carpeta.length);
@@ -294,8 +303,12 @@ export const listarObraB2 = async (proyecto, { cfg, cliente }) => {
         const partes = relativo.split('/');
         if (partes.length === 1) sueltos.push({ ...o, relativo, nombre: relativo });
         else if (partes.length === 2 && partes[0] === CARPETA_ANTERIORES && partes[1]) anteriores.push({ ...o, relativo, nombre: partes[1] });
+        // 10-dic-2026 · Se reconoce tanto el acceso directo como el PDF al que apunta.
+        else if (conHistorico && partes.length === 2 && partes[0] === CARPETA_REEMPLAZOS_DRIVE) {
+            for (const id of partes[1].split('~')) reemplazosDrive.add(id);
+        }
     }
-    return { carpeta, sueltos, anteriores };
+    return { carpeta, sueltos, anteriores, ...(conHistorico ? { reemplazosDrive } : {}) };
 };
 
 // TAL-01 (10-dic-2026): guarda un PDF suelto con el mismo id que verá la revisión de la obra.
@@ -388,30 +401,65 @@ export const sincronizarObraB2 = async (proyecto, {
         return alFinalDeLaFila({ success: false, message: `B2 sin configurar (faltan ${cfg.faltan.join(', ')})`, proyecto: proyecto.nombre });
     }
     let clasificacion;
+    let reemplazosDrive;
     try {
-        const { sueltos } = await listarObraB2(proyecto, { cfg, cliente: cliente || crearClienteB2(cfg) });
+        // 10-dic-2026 · El tablero ignora los planos históricos ya sustituidos.
+        const obra = await listarObraB2(proyecto, { cfg, cliente: cliente || crearClienteB2(cfg), conHistorico: taller2027SinDrive(env) });
+        const { sueltos } = obra;
+        reemplazosDrive = obra.reemplazosDrive;
         clasificacion = clasificarObjetosB2(proyecto, sueltos);
     } catch (error) {
         console.warn(`⚠️ "${proyecto.nombre}": no se pudo leer su carpeta de B2 (${error.message}); se deja como estaba`);
         return alFinalDeLaFila({ success: false, message: `No se pudo leer B2 (${error.message})`, proyecto: proyecto.nombre });
     }
     let nombre = 'B2';
-    if (proyecto.drive_folder_id) {
+    // 10-dic-2026 · Se aplica la misma marca al listado fresco y a la copia guardada.
+    const vigente = a => a.almacen !== 'b2' && !reemplazosDrive?.has(a.id);
+    // 11-dic-2026 · Si falta la liga histórica o está en papelera, se busca en su año y mes antes de guardar.
+    const buscarHistorico = taller2027SinDrive(env) && !esObraDe2027(proyecto);
+    let carpetaId = proyecto.drive_folder_id || null;
+    if (carpetaId || buscarHistorico) {
         try {
-            const viva = await revisarCarpeta(proyecto.drive_folder_id);
+            let viva = carpetaId ? await revisarCarpeta(carpetaId) : null;
+            let carpetaLeida = carpetaId;
+            if (buscarHistorico && !viva) {
+                const { anio, mes } = anioYMesDeLaObra(proyecto);
+                viva = await buscarCarpetaProyecto(proyecto.nombre, mes, { anio });
+                carpetaLeida = viva?.id || null;
+            }
             if (viva) {
-                clasificacion = juntarClasificaciones(await clasificarDrive(proyecto.drive_folder_id), clasificacion);
+                const historico = await clasificarDrive(carpetaLeida);
+                if (reemplazosDrive?.size) {
+                    historico.archivos.manufactura = historico.archivos.manufactura.filter(vigente);
+                    historico.archivos.herreria = historico.archivos.herreria.filter(vigente);
+                    historico.tieneManufactura = historico.archivos.manufactura.length > 0;
+                    historico.tieneHerreria = historico.archivos.herreria.length > 0;
+                }
+                clasificacion = juntarClasificaciones(historico, clasificacion);
                 nombre = viva.name;
             }
+            // 11-dic-2026 · La liga y sus archivos se actualizan juntos si la lectura pudo terminar.
+            carpetaId = carpetaLeida;
         } catch (error) {
-            console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta de Drive (${error.message}); se deja como estaba`);
-            return alFinalDeLaFila({ success: false, message: `No se pudo revisar su carpeta de Drive (${error.message})`, proyecto: proyecto.nombre });
+            if (!taller2027SinDrive(env)) {
+                console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta de Drive (${error.message}); se deja como estaba`);
+                return alFinalDeLaFila({ success: false, message: `No se pudo revisar su carpeta de Drive (${error.message})`, proyecto: proyecto.nombre });
+            }
+            // 10-dic-2026 · Se actualiza B2 sin perder los planos históricos ya registrados.
+            console.warn('⚠️ [Producción B2] No se pudo revisar la carpeta histórica de Drive.');
+            const manufactura = (proyecto.archivos_manufactura || []).filter(vigente);
+            const herreria = (proyecto.archivos_herreria || []).filter(vigente);
+            const tickets = (proyecto.archivos_ticket || []).filter(a => !leerIdB2(a.id));
+            clasificacion = juntarClasificaciones({
+                tieneManufactura: manufactura.length > 0, tieneHerreria: herreria.length > 0,
+                archivos: { manufactura, herreria, tickets }
+            }, clasificacion);
         }
     }
     const guardadas = [...(proyecto.archivos_manufactura || []), ...(proyecto.archivos_herreria || [])];
     const sinB2Guardado = !guardadas.some((a) => a?.almacen === 'b2');
     return guardar(proyecto, clasificacion, {
-        carpeta: { id: proyecto.drive_folder_id || null, name: nombre, mes: null },
+        carpeta: { id: carpetaId, name: nombre, mes: null },
         primeraVez: !proyecto.drive_sync_at || guardadas.length === 0,
         primeraVezDe: sinB2Guardado ? (a) => a?.almacen === 'b2' : null
     });
@@ -458,7 +506,7 @@ export const listarCarpetaB2 = async (proyecto, {
     let fallaB2 = null;
     try {
         if (!cfg.completa) throw new ErrorB2('El lugar de los PDF de 2027 (B2) no está configurado.', { codigo: 'SIN_CONFIG' });
-        deB2 = await listarObraB2(proyecto, { cfg, cliente: cliente || crearClienteB2(cfg) });
+        deB2 = await listarObraB2(proyecto, { cfg, cliente: cliente || crearClienteB2(cfg), conHistorico: taller2027SinDrive(env) });
     } catch (error) {
         if (!proyecto.drive_folder_id) throw error;
         fallaB2 = error;
@@ -468,9 +516,22 @@ export const listarCarpetaB2 = async (proyecto, {
     let archivos = [];
     let ocultos = 0;
     if (proyecto.drive_folder_id) {
-        const deDrive = await listarDrive(proyecto.drive_folder_id);
-        archivos = (deDrive?.archivos || []).map((a) => ({ ...a, almacen: 'drive' }));
-        ocultos = Number(deDrive?.ocultos) || 0;
+        try {
+            const deDrive = await listarDrive(proyecto.drive_folder_id);
+            archivos = (deDrive?.archivos || []).map((a) => ({ ...a, almacen: 'drive' }));
+            // 10-dic-2026 · Los originales históricos se siguen viendo en Anteriores.
+            if (deB2?.reemplazosDrive) {
+                archivos = archivos.map(a => deB2.reemplazosDrive.has(a.id)
+                    ? { ...a, subcarpeta: CARPETA_ANTERIORES, categoria: 'anterior' }
+                    : { ...a, reemplazable: !esObraDe2027(proyecto) && !a.subcarpeta });
+            }
+            ocultos = Number(deDrive?.ocultos) || 0;
+        } catch (error) {
+            // 10-dic-2026 · Si B2 respondió, el fallo histórico solo se avisa en el registro.
+            if (!taller2027SinDrive(env)) throw error;
+            console.warn('⚠️ [Producción B2] No se pudo listar la carpeta histórica de Drive.');
+            if (fallaB2) throw fallaB2;
+        }
     }
     const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
     for (const [lista, subcarpeta] of [[[...sueltos].sort(porNombre), null], [[...anteriores].sort(porNombre), CARPETA_ANTERIORES]]) {
@@ -503,7 +564,8 @@ export const abrirArchivoB2 = async (archivoId, {
     const cfg = configB2(env);
     if (!cfg.completa) return null;
     const proyecto = await buscarProyecto(id.proyectoId);
-    if (!proyecto || Number(proyecto.id) !== id.proyectoId || !esObraDe2027(proyecto)) return null;
+    // 10-dic-2026 · Los planos nuevos de obras antiguas pasan por el mismo control de acceso.
+    if (!vaAB2(proyecto, env) || Number(proyecto.id) !== id.proyectoId) return null;
     const c = cliente || crearClienteB2(cfg);
     const { sueltos, anteriores } = await listarObraB2(proyecto, { cfg, cliente: c });
     const objeto = [...sueltos, ...anteriores].find((o) => idDeObjeto(proyecto.id, o) === archivoId);

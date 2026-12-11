@@ -27,6 +27,8 @@ import { anotarCorrida } from '../utils/agendaPlanta.js';
 // TAL-16 (10-dic-2026): usa el mismo almacén de B2 que los PDF de producción.
 import { panelCalidad, calidad2027 } from '../utils/banderasCalidad.js';
 import { esObraDe2027, guardarPDFEnObraB2, idB2, produccionB2Encendida } from './produccionB2.service.js';
+// 10-dic-2026 · El aval de una obra histórica también se archiva en B2.
+import { taller2027SinDrive } from '../config/taller2027.js';
 
 const MINUTOS_ENTRE_VUELTAS = 10;
 const DIAS_REINTENTANDO = 7;
@@ -273,12 +275,14 @@ export const subirReporteCalidad = async (hojaId, piezas = {}) => {
     if (!hoja.avalada_en) return { estado: 'no_aplica', motivo: 'La hoja ya no está avalada (se reabrió)' };
     if (!hoja.proyecto_id) return { estado: 'no_aplica', motivo: 'La hoja ya no está ligada a una obra' };
     // TAL-16 (10-dic-2026): las obras que van a B2 pueden guardar su reporte sin permiso de Drive.
-    const b2 = alB2();
+    const corte = taller2027SinDrive();
+    const b2 = corte || alB2();
     if (!b2 && !escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
     const obra = await S.cargarObra(hoja.proyecto_id, { repo });
     if (!obra) return { estado: 'no_aplica', motivo: 'La obra ya no está activa' };
-    const guardarEnAlmacen2027 = b2 && esObraDe2027(obra.proyecto);
-    if (b2 && !guardarEnAlmacen2027 && !escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
+    // 10-dic-2026 · Se usa la obra ligada al aval, aunque su llave sea del Índice histórico.
+    const guardarEnAlmacenB2 = corte || (b2 && esObraDe2027(obra.proyecto));
+    if (b2 && !guardarEnAlmacenB2 && !escrituraConfigurada()) throw new Error('Drive no está autorizado para subir archivos');
     // El sync del Excel liga por renglón: desde el aval, el renglón de esta hoja pudo pasar a otra obra. Antes de buscar
     // la carpeta se confirma que la obra de ese renglón sigue siendo la de esta hoja (ligarHoja la vuelve a ligar si
     // puede); si no, se reintenta en la siguiente vuelta en vez de subir a la carpeta de otra obra.
@@ -287,7 +291,7 @@ export const subirReporteCalidad = async (hojaId, piezas = {}) => {
         throw new Error(`El renglón ${hoja.proyecto_id} del Índice ahora es «${obra.nombre}», no «${hoja.proyecto_nombre}»: se reintenta cuando la hoja vuelva a ligarse`);
     }
     // TAL-16 (10-dic-2026): guarda con la llave de la obra que ya se comprobó.
-    if (guardarEnAlmacen2027) {
+    if (guardarEnAlmacenB2) {
         const { pdf, nombreArchivo } = await generar(hoja.proyecto_id);
         const guardado = await guardarEnB2(obra.proyecto, nombreArchivo, pdf);
         return { estado: 'subido', archivo: { id: guardado.id || idB2(obra.id, nombreArchivo) }, nombreArchivo, almacen: 'b2' };

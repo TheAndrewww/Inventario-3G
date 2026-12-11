@@ -22,12 +22,15 @@
  */
 import { Readable } from 'stream';
 import {
-    authenticateEscritura, buscarCarpetaProyecto, sincronizarProyecto, clasificarNombrePDF
+    authenticate, authenticateEscritura, buscarCarpetaProyecto, sincronizarProyecto, clasificarNombrePDF
 } from './googleDrive.service.js';
 import { avisarArchivosNuevos, avisarTicketSubido } from './avisosProduccion.service.js';
 import { limpiarCache } from './driveCarpetas.service.js';
 import { motivoLegible } from './ticketDrive.service.js';
 import { vaAB2, configB2, crearClienteB2, listarObraB2, idDeObjeto, leerIdB2, CARPETA_ANTERIORES as ANTERIORES_B2 } from './produccionB2.service.js';
+// 10-dic-2026 · Para sustituir un plano histórico se valida su carpeta y se marca en B2.
+import { CARPETA_REEMPLAZOS_DRIVE, esObraDe2027 } from './produccionB2.service.js';
+import { taller2027SinDrive } from '../config/taller2027.js';
 
 const SI = new Set(['1', 'true', 'si', 'sí', 'on']);
 
@@ -444,7 +447,8 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
  * El id de B2 lleva la versión del PDF: lo subido sale con el id que ya tiene en la carpeta (se vuelve a leer).
  */
 export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien = null }, {
-    env = process.env, cliente = null, sincronizarAvisar = sincronizarYAvisar, olvidarCache = limpiarCache
+    env = process.env, cliente = null, sincronizarAvisar = sincronizarYAvisar, olvidarCache = limpiarCache,
+    leerHistorico = async id => hijosDeCarpeta(await authenticate(), id)
 } = {}) => {
     const cfg = configB2(env);
     if (!cfg.completa) {
@@ -453,7 +457,7 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     const c = cliente || crearClienteB2(cfg);
     let obra;
     try {
-        obra = await listarObraB2(proyecto, { cfg, cliente: c });
+        obra = await listarObraB2(proyecto, { cfg, cliente: c, conHistorico: taller2027SinDrive(env) });
     } catch (error) {
         throw new ErrorSubida(502, `No se pudo abrir la carpeta de la obra en B2: ${error.message}`, 'B2');
     }
@@ -461,11 +465,31 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
 
     // «Reemplaza a…» solo señala PDF sueltos de ESTA carpeta y solo producción del área elegida (como en Drive). Uno de la
     // carpeta de Drive que Operación le ligó a la obra no se mueve desde aquí: se dice por qué (no «abre la carpeta otra vez»)
-    const deDrive = reemplaza.find((id) => !leerIdB2(id));
-    if (deDrive) {
+    const deDrive = reemplaza.filter(id => !leerIdB2(id));
+    const admiteHistorico = taller2027SinDrive(env) && !esObraDe2027(proyecto) && proyecto.drive_folder_id;
+    if (deDrive.length && !admiteHistorico) {
         throw new ErrorSubida(400, 'Ese plano está en la carpeta de Drive de la obra: desde aquí solo se reemplazan los PDF de 2027 guardados en el sistema. Súbelo sin «Reemplaza a…» o quítalo de Drive.', 'REEMPLAZA_DRIVE');
     }
-    const elegidos = reemplaza.map((id) => sueltos.find((o) => idDeObjeto(proyecto.id, o) === id));
+    // 10-dic-2026 · Drive solo se lee. Si está caído, el PDF nuevo aún se puede guardar.
+    let historicos = [];
+    let sinLecturaHistorica = false;
+    if (deDrive.length) {
+        const hijos = await leerHistorico(proyecto.drive_folder_id).catch(() => {
+            console.warn('⚠️ [Subir producción] No se pudo leer la carpeta histórica de Drive para el reemplazo.');
+            sinLecturaHistorica = true;
+            return [];
+        });
+        if (!sinLecturaHistorica) {
+            historicos = deDrive.map(id => hijos.find(h => h.id === id || h.shortcutDetails?.targetId === id));
+            if (historicos.some(h => !h || obra.reemplazosDrive.has(h.id)
+                || !(h.shortcutDetails?.targetMimeType === 'application/pdf' || h.mimeType === 'application/pdf')
+                || clasificarNombrePDF(h.name) !== area)) {
+                throw new ErrorSubida(400, 'El archivo a reemplazar debe ser un plano vigente de esta área y de esta obra.', 'REEMPLAZA');
+            }
+            historicos = [...new Set(historicos)];
+        }
+    }
+    const elegidos = reemplaza.filter(leerIdB2).map((id) => sueltos.find((o) => idDeObjeto(proyecto.id, o) === id));
     if (elegidos.some((o) => !o)) {
         throw new ErrorSubida(400, 'El archivo a reemplazar ya no está en la carpeta de la obra. Abre la carpeta otra vez.', 'REEMPLAZA');
     }
@@ -532,6 +556,25 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     for (const clave of copiasSobrantes) await c.borrar(clave).catch(() => {});
     if (!subidos.length) {
         throw new ErrorSubida(502, `No se pudo guardar en B2: ${fallidos[0]?.motivo || 'error desconocido'}`, 'B2');
+    }
+
+    // 10-dic-2026 · Solo se marca el histórico cuando se guardó todo el lote nuevo.
+    if (sinLecturaHistorica) {
+        for (const id of deDrive) sinMover.push({ id, nombre: 'Plano histórico', motivo: 'No se pudo confirmar el plano histórico.' });
+    }
+    for (const h of historicos) {
+        const id = h.shortcutDetails?.targetId || h.id;
+        if (fallidos.length) {
+            sinMover.push({ id, nombre: h.name, motivo: 'Quedaron archivos nuevos sin guardar.' });
+            continue;
+        }
+        try {
+            const marca = id === h.id ? id : `${h.id}~${id}`;
+            await c.subir(`${carpeta}${CARPETA_REEMPLAZOS_DRIVE}/${marca}`, Buffer.from('reemplazado'));
+            movidos.push({ id, nombre: h.name });
+        } catch {
+            sinMover.push({ id, nombre: h.name, motivo: 'No se pudo registrar el reemplazo en B2.' });
+        }
     }
 
     // 3. Los demás que reemplaza (con otro nombre que lo nuevo): copia a ANTERIORES y, ya copiado, se quita de la carpeta
