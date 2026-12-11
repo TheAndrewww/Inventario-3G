@@ -1,3 +1,5 @@
+// 11-dic-2026 · La pantalla y la puerta guardan la celda bajo la misma clave.
+import { conCorreccionTaller, claveCampana } from '../services/correccionesTaller.service.js';
 import CampanaControl from '../models/CampanaControl.js';
 import { Op } from 'sequelize';
 
@@ -69,34 +71,19 @@ export const updateCell = async (req, res) => {
             });
         }
 
-        // Si no hay status ni note, eliminar el registro
-        if (!status && !note) {
-            await CampanaControl.destroy({
-                where: {
-                    year: yearNum,
-                    quarter: quarterNum,
-                    area,
-                    week: weekNum
-                }
+        // 11-dic-2026 · Guardar el estado humano antes de que la puerta pueda volver a comparar.
+        const donde = { year: yearNum, quarter: quarterNum, area, week: weekNum };
+        const [record, created] = await conCorreccionTaller('campana', claveCampana(donde), async (registro, transaction) => {
+            if (registro) registro.manual = { quien: req.usuario?.id ?? null, fecha: new Date().toISOString(), status: status || null };
+            if (!status && !note) {
+                await CampanaControl.destroy({ where: donde, ...(transaction ? { transaction } : {}) });
+                return [null, false];
+            }
+            return CampanaControl.upsert({ ...donde, status: status || null, note: note || null }, {
+                returning: true, ...(transaction ? { transaction } : {})
             });
-            return res.json({
-                success: true,
-                message: 'Celda eliminada',
-                data: null
-            });
-        }
-
-        // Upsert (crear o actualizar)
-        const [record, created] = await CampanaControl.upsert({
-            year: yearNum,
-            quarter: quarterNum,
-            area,
-            week: weekNum,
-            status: status || null,
-            note: note || null
-        }, {
-            returning: true
         });
+        if (!record) return res.json({ success: true, message: 'Celda eliminada', data: null });
 
         res.json({
             success: true,
@@ -175,13 +162,11 @@ export const deleteCell = async (req, res) => {
         const { quarter, area, week } = req.params;
         const { year = 2026 } = req.query;
 
-        const deleted = await CampanaControl.destroy({
-            where: {
-                year: parseInt(year),
-                quarter: parseInt(quarter),
-                area,
-                week: parseInt(week)
-            }
+        // 11-dic-2026 · El borrado manual también se ordena frente a una marca que llega por la puerta.
+        const donde = { year: parseInt(year), quarter: parseInt(quarter), area, week: parseInt(week) };
+        const deleted = await conCorreccionTaller('campana', claveCampana(donde), async (registro, transaction) => {
+            if (registro) registro.manual = { quien: req.usuario?.id ?? null, fecha: new Date().toISOString(), status: null };
+            return CampanaControl.destroy({ where: donde, ...(transaction ? { transaction } : {}) });
         });
 
         res.json({

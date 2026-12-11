@@ -1,3 +1,6 @@
+// 11-dic-2026 · El Libro compara su marca de entrega con la corrección de etapa del Taller.
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
+import { conCorreccionTaller, compararFuenteEtapa } from './correccionesTaller.service.js';
 /**
  * Obras de 2027 desde los pedidos de Operación (frente 03, noche del 3-dic-2026).
  *
@@ -153,6 +156,8 @@ export const obraDePedido = (p, { desde = DESDE_POR_OMISION, env = process.env }
         const id3g = texto(p.libro.id3g);
         if (!obra.obraId && id3g && ES_ID3G.test(id3g)) obra.obraId = id3g;
         obra.libro = libro;
+        // 11-dic-2026 · Tomar el reloj del Libro, no el de un cambio cualquiera del pedido.
+        if (respetarEdicionesManuales(env)) libro.actualizado = p.libro.actualizado;
     } else if (libroObras(env) && !Object.prototype.hasOwnProperty.call(p, 'libro')) {
         // Sin la llave (la puerta del libro de Operación apagada un rato) no se sabe la letra: la que ya tenga la obra
         // se queda (cambiosDeObra). No es lo mismo que `libro: null` (el pedido no tiene obra en el libro = el #28).
@@ -197,7 +202,7 @@ export const cambiosDeObra = (existente, obra) => {
  *  - desmarcado: si el libro la había cerrado, regresa a «diseño» como con la E (la recuperación de siempre la sube a
  *    Preparado si ya tenía manufactura y herrería). Si la cerró el Taller, el libro no la reabre.
  */
-export const cierreDesdeLibro = async (existente, libro, marcas = {}) => {
+export const cierreDesdeLibro = async (existente, libro, marcas = {}, comparacion = {}) => {
     const cambios = {};
     const nuevas = { completo: !!marcas.completo, desactivo: !!marcas.desactivo };
     if (libro.cancelado) {
@@ -211,6 +216,8 @@ export const cierreDesdeLibro = async (existente, libro, marcas = {}) => {
         if (existente.activo === false) cambios.activo = true;
         nuevas.desactivo = false;
     }
+    // 11-dic-2026 · Solo se conserva la etapa; cancelar y reactivar siguen su regla.
+    if (comparacion.proteger) return { cambios, marcas: nuevas };
     if (libro.entregado) {
         if (existente.etapa_actual !== 'completado') {
             cambios.etapa_actual = 'completado';
@@ -218,7 +225,7 @@ export const cierreDesdeLibro = async (existente, libro, marcas = {}) => {
             nuevas.completo = true;
         }
     } else {
-        if (existente.etapa_actual === 'completado' && nuevas.completo) {
+        if (existente.etapa_actual === 'completado' && (nuevas.completo || comparacion.transicion)) {
             cambios.etapa_actual = 'diseno';
             cambios.fecha_completado = null;
             Object.assign(cambios, await recuperarPorSubetapas(existente, 'diseno', existente.nombre));
@@ -258,15 +265,16 @@ export const repoObrasOperacion = {
     crearObra: (datos) => ProduccionProyecto.create(datos),
     guardarObraId: (proyectoId, obraId) => guardarObraIdProyecto(proyectoId, obraId),
     /** Frente 09: qué hizo el libro con la obra (columnas fuera del modelo; se crean la primera vez, solo con la bandera). */
-    async leerMarcasLibro(proyectoId) {
+    // 11-dic-2026 · Las marcas acompañan el cambio de etapa en la misma transacción.
+    async leerMarcasLibro(proyectoId, transaction) {
         await asegurarColumnasLibro();
-        const [filas] = await sequelize.query('SELECT libro_completo, libro_desactivo FROM produccion_proyectos WHERE id = :id', { replacements: { id: proyectoId } });
+        const [filas] = await sequelize.query('SELECT libro_completo, libro_desactivo FROM produccion_proyectos WHERE id = :id', { replacements: { id: proyectoId }, transaction });
         return { completo: filas[0]?.libro_completo === true, desactivo: filas[0]?.libro_desactivo === true };
     },
-    async guardarMarcasLibro(proyectoId, marcas) {
+    async guardarMarcasLibro(proyectoId, marcas, transaction) {
         await asegurarColumnasLibro();
         await sequelize.query('UPDATE produccion_proyectos SET libro_completo = :completo, libro_desactivo = :desactivo WHERE id = :id', {
-            replacements: { id: proyectoId, completo: !!marcas.completo, desactivo: !!marcas.desactivo }
+            replacements: { id: proyectoId, completo: !!marcas.completo, desactivo: !!marcas.desactivo }, transaction
         });
     }
 };
@@ -330,30 +338,42 @@ export const guardarObraDePedido = async (obra, repo = repoObrasOperacion, cuent
         }
     } else {
         id = existente.id;
-        const cambios = cambiosDeObra(existente, obra);
-        let marcas = null;
-        let nuevas = null;
-        if (libro) {
-            marcas = await repo.leerMarcasLibro(id);
-            const cierre = await cierreDesdeLibro(existente, libro, marcas);
-            Object.assign(cambios, cierre.cambios);
-            nuevas = cierre.marcas;
-            // Primero se anota lo que el libro va a hacer y después se hace (si la obra no se guarda, la siguiente vuelta
-            // repite la página y lo vuelve a intentar sabiendo que fue el libro)
-            const union = { completo: marcas.completo || nuevas.completo, desactivo: marcas.desactivo || nuevas.desactivo };
-            if (!mismasMarcas(union, marcas)) await repo.guardarMarcasLibro(id, union);
-            marcas = union;
-        }
-        if (Object.keys(cambios).length) {
-            await existente.update(cambios);
-            resultado = 'actualizadas';
-            console.log(`📝 [Obras de Operación] "${obra.nombre}" (pedido ${obra.pedidoId}): ${Object.keys(cambios).join(', ')}`);
-            if (cambios.etapa_actual === 'completado') sumar('completadas');
-            else if (cambios.fecha_completado === null) sumar('reabiertas');
-            if (cambios.activo === false) sumar('desactivadas');
-            else if (cambios.activo === true) sumar('reactivadas');
-        } else resultado = 'iguales';
-        if (libro && !mismasMarcas(nuevas, marcas)) await repo.guardarMarcasLibro(id, nuevas);
+        // 11-dic-2026 · Preparar las columnas antes de bloquear la obra y volver a leerla para comparar.
+        if (libro && respetarEdicionesManuales() && repo === repoObrasOperacion) await asegurarColumnasLibro();
+        const actualizar = async (registro, transaction) => {
+            if (registro) await existente.reload({ transaction, lock: transaction.LOCK.UPDATE });
+            const cambios = cambiosDeObra(existente, obra);
+            let marcas = null;
+            let nuevas = null;
+            if (libro) {
+                marcas = await repo.leerMarcasLibro(id, transaction);
+                // 11-dic-2026 · Releer el mismo cambio del Libro jamás cuenta como otro cierre.
+                const comparacion = libro.cancelado ? {} : compararFuenteEtapa(registro, existente, 'libro', libro.entregado, {
+                    actualizado: libro.actualizado
+                });
+                if (comparacion.propuesta) sumar('diferencias');
+                const cierre = await cierreDesdeLibro(existente, libro, marcas, comparacion);
+                Object.assign(cambios, cierre.cambios);
+                nuevas = cierre.marcas;
+                // Primero se anota lo que el libro va a hacer y después se hace (si la obra no se guarda, la siguiente vuelta
+                // repite la página y lo vuelve a intentar sabiendo que fue el libro)
+                const union = { completo: marcas.completo || nuevas.completo, desactivo: marcas.desactivo || nuevas.desactivo };
+                if (!mismasMarcas(union, marcas)) await repo.guardarMarcasLibro(id, union, transaction);
+                marcas = union;
+            }
+            if (Object.keys(cambios).length) {
+                await existente.update(cambios, transaction ? { transaction } : undefined);
+                resultado = 'actualizadas';
+                console.log(`📝 [Obras de Operación] "${obra.nombre}" (pedido ${obra.pedidoId}): ${Object.keys(cambios).join(', ')}`);
+                if (cambios.etapa_actual === 'completado') sumar('completadas');
+                else if (cambios.fecha_completado === null) sumar('reabiertas');
+                if (cambios.activo === false) sumar('desactivadas');
+                else if (cambios.activo === true) sumar('reactivadas');
+            } else resultado = 'iguales';
+            if (libro && !mismasMarcas(nuevas, marcas)) await repo.guardarMarcasLibro(id, nuevas, transaction);
+        };
+        if (libro) await conCorreccionTaller('etapa', id, actualizar);
+        else await actualizar();
     }
     if (obra.obraId && id) {
         const r = await repo.guardarObraId(id, obra.obraId).catch((e) => { console.error(`⚠️ [Obras de Operación] ID 3G de "${obra.nombre}":`, e.message); return null; });

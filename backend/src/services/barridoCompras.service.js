@@ -24,6 +24,10 @@ import {
 import { enviarWhatsApp } from './whatsapp.service.js';
 import { articuloCorto, unidadCorta, numeroCorto, nombrePropio, plural } from '../utils/textoCorto.js';
 
+// 11-dic-2026 · Las cantidades decididas por una persona dejan reposición para revisar.
+import { conCorreccionTaller, dejarPropuesta, quitarPropuesta } from './correccionesTaller.service.js';
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
+
 export const DIAS_HISTORICO = 60;   // ventana para el consumo promedio
 export const DIAS_PROYECCION = 2;   // salidas que se anticipan
 const TIPOS_SALIDA = ['pedido', 'retiro', 'ajuste_salida'];
@@ -167,6 +171,9 @@ export const ejecutarBarridoCompras = async ({ usuarioId = null } = {}) => {
     const pendientes = await SolicitudCompra.findAll({ where: { estado: 'pendiente' } });
     const pendientePorArticulo = new Map(pendientes.map(s => [s.articulo_id, s]));
 
+    // 11-dic-2026 · Recordar cuáles siguen haciendo falta para retirar las propuestas resueltas.
+    const propuestas = respetarEdicionesManuales() ? [] : null;
+    const revisadas = new Set();
     const nuevas = [];
     const actualizadas = [];
 
@@ -199,19 +206,37 @@ export const ejecutarBarridoCompras = async ({ usuarioId = null } = {}) => {
 
         const existente = pendientePorArticulo.get(art.id);
         if (existente) {
-            // Se respeta lo que alguien ya pidió de más; solo se sube si hace falta
-            const actual = parseFloat(existente.cantidad_solicitada) || 0;
-            if (cantidad > actual) {
-                await existente.update({
-                    cantidad_solicitada: cantidad,
-                    // Deja de ser un rebote: el stock se movió de verdad, así que vuelve a
-                    // avisarse. Solo se borra la marca del rebote, nunca una nota de alguien.
-                    ...(esRebote(existente) ? { observaciones: null } : {}),
-                    ...(existente.proveedor_id ? {} : { proveedor_id: proveedorDe(art) }),
-                    motivo: `${existente.motivo || ''}\n\n${motivo} Cantidad ajustada de ${fmt(actual)} a ${cantidad}.`.trim()
-                });
-                actualizadas.push({ ...item, anterior: actual });
-            }
+            // 11-dic-2026 · Volver a leer la solicitud después de cualquier edición de Compras.
+            revisadas.add(existente.id);
+            await conCorreccionTaller('cantidad', existente.id, async (registro, transaction) => {
+                if (registro) {
+                    await existente.reload({ transaction, lock: transaction.LOCK.UPDATE });
+                    if (existente.estado !== 'pendiente') return;
+                }
+                // Se respeta lo que alguien ya pidió de más; solo se sube si hace falta
+                const actual = parseFloat(existente.cantidad_solicitada) || 0;
+                if (registro?.manual) {
+                    if (cantidad <= actual || registro.propuestas?.barrido?.cantidad !== cantidad) quitarPropuesta(registro, 'barrido');
+                    if (cantidad > actual) {
+                        const propuesta = dejarPropuesta(registro, 'barrido', {
+                            origen: 'barrido', solicitudId: existente.id, actual, cantidad, adicional: cantidad - actual, motivo
+                        });
+                        propuestas.push(propuesta);
+                    }
+                    return;
+                }
+                if (cantidad > actual) {
+                    await existente.update({
+                        cantidad_solicitada: cantidad,
+                        // Deja de ser un rebote: el stock se movió de verdad, así que vuelve a
+                        // avisarse. Solo se borra la marca del rebote, nunca una nota de alguien.
+                        ...(esRebote(existente) ? { observaciones: null } : {}),
+                        ...(existente.proveedor_id ? {} : { proveedor_id: proveedorDe(art) }),
+                        motivo: `${existente.motivo || ''}\n\n${motivo} Cantidad ajustada de ${fmt(actual)} a ${cantidad}.`.trim()
+                    }, transaction ? { transaction } : undefined);
+                    actualizadas.push({ ...item, anterior: actual });
+                }
+            });
             continue;
         }
 
@@ -228,8 +253,16 @@ export const ejecutarBarridoCompras = async ({ usuarioId = null } = {}) => {
         nuevas.push(item);
     }
 
+    // 11-dic-2026 · Una reposición que ya no hace falta deja de aparecer en revisión.
+    if (propuestas) {
+        for (const solicitud of pendientes) {
+            if (!revisadas.has(solicitud.id)) {
+                await conCorreccionTaller('cantidad', solicitud.id, registro => quitarPropuesta(registro, 'barrido'));
+            }
+        }
+    }
     console.log(`🧮 [barridoCompras] ${articulos.length} SKUs revisados: ${nuevas.length} nuevas, ${actualizadas.length} ajustadas`);
-    return { nuevas, actualizadas };
+    return { nuevas, actualizadas, ...(propuestas ? { propuestas } : {}) };
 };
 
 // ---------------------------------------------------------------------------

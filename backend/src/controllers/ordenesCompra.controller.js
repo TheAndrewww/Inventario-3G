@@ -1,3 +1,6 @@
+// 11-dic-2026 · Compras puede dejar guardada su cantidad y ver la propuesta del barrido.
+import { conCorreccionTaller, propuestasDeCompras, quitarPropuesta } from '../services/correccionesTaller.service.js';
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
 import {
   OrdenCompra,
   DetalleOrdenCompra,
@@ -1100,10 +1103,16 @@ export const listarSolicitudesCompra = async (req, res) => {
       offset
     });
 
+    // 11-dic-2026 · Las propuestas aparecen junto a la solicitud que se conserva.
+    const conCorrecciones = respetarEdicionesManuales();
+    const propuestas = conCorrecciones ? await propuestasDeCompras(solicitudes.map(s => s.id)) : null;
     res.status(200).json({
       success: true,
       data: {
-        solicitudes,
+        solicitudes: propuestas ? solicitudes.map(s => ({
+          ...s.toJSON(), propuestaBarrido: propuestas.get(s.id) ?? null
+        })) : solicitudes,
+        ...(conCorrecciones ? { guardarCantidadManual: true } : {}),
         paginacion: {
           total: count,
           pagina_actual: parseInt(page),
@@ -1120,6 +1129,35 @@ export const listarSolicitudesCompra = async (req, res) => {
       message: 'Error al obtener la lista de solicitudes de compra',
       error: error.message
     });
+  }
+};
+
+// 11-dic-2026 · Guardar una edición explícita mientras la solicitud sigue pendiente.
+export const guardarCantidadSolicitud = async (req, res) => {
+  if (!respetarEdicionesManuales()) return res.status(404).json({ success: false, message: 'Ruta no disponible.' });
+  const id = Number(req.params.id);
+  const texto = String(req.body?.cantidad ?? '');
+  const cantidad = Number(texto);
+  if (!Number.isSafeInteger(id) || id < 1 || !/^\d{1,8}(?:\.\d{1,2})?$/.test(texto) || cantidad <= 0) {
+    return res.status(400).json({ success: false, message: 'Escribe una cantidad mayor a cero, con hasta dos decimales.' });
+  }
+  try {
+    const guardada = await conCorreccionTaller('cantidad', id, async (registro, transaction) => {
+      const solicitud = await SolicitudCompra.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (solicitud?.estado !== 'pendiente') return false;
+      const anterior = Number(solicitud.cantidad_solicitada);
+      if (anterior !== cantidad) {
+        await solicitud.update({ cantidad_solicitada: cantidad }, { transaction });
+        registro.manual = { quien: req.usuario.id, fecha: new Date().toISOString(), anterior, cantidad };
+        quitarPropuesta(registro, 'barrido');
+      }
+      return true;
+    });
+    if (!guardada) return res.status(409).json({ success: false, message: 'La solicitud ya no está pendiente.' });
+    return res.json({ success: true, data: { cantidad } });
+  } catch (error) {
+    console.error('Error al guardar la cantidad solicitada:', error.message);
+    return res.status(500).json({ success: false, message: 'No se pudo guardar la cantidad solicitada.' });
   }
 };
 

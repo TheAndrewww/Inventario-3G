@@ -335,7 +335,8 @@ ProduccionProyecto.addHook('afterUpdate', async (proyecto, options) => {
  * @param {number} usuarioId - ID del usuario que completa la etapa
  * @param {string} observaciones - Observaciones opcionales
  */
-ProduccionProyecto.prototype.completarEtapaActual = async function (usuarioId, observaciones = null) {
+// 11-dic-2026 · Permite guardar el avance junto con su corrección u origen.
+ProduccionProyecto.prototype.completarEtapaActual = async function (usuarioId, observaciones = null, opcionesGuardar, antesDeGuardar) {
     const ahora = new Date();
     const etapaActual = this.etapa_actual;
 
@@ -351,7 +352,8 @@ ProduccionProyecto.prototype.completarEtapaActual = async function (usuarioId, o
             // Si ya están en Preparado, completar el proyecto
             this.etapa_actual = 'completado';
             this.fecha_completado = ahora;
-            await this.save();
+            antesDeGuardar?.();
+            await this.save(opcionesGuardar);
             return this;
         } else if (etapaActual !== 'completado') {
             // Si están en cualquier otra etapa, moverlos a Preparado
@@ -369,7 +371,8 @@ ProduccionProyecto.prototype.completarEtapaActual = async function (usuarioId, o
                 this.herreria_completado_en = ahora;
                 this.herreria_completado_por = usuarioId;
             }
-            await this.save();
+            antesDeGuardar?.();
+            await this.save(opcionesGuardar);
             return this;
         }
     }
@@ -422,7 +425,8 @@ ProduccionProyecto.prototype.completarEtapaActual = async function (usuarioId, o
         this.fecha_completado = ahora;
     }
 
-    await this.save();
+    antesDeGuardar?.();
+    await this.save(opcionesGuardar);
     return this;
 };
 
@@ -431,7 +435,7 @@ ProduccionProyecto.prototype.completarEtapaActual = async function (usuarioId, o
  * @param {number} usuarioId - ID del usuario que revierte la etapa
  * @param {object} [opcionesGuardar] - Opciones del save (la transacción de Calidad cuando un defecto la regresa)
  */
-ProduccionProyecto.prototype.regresarEtapa = async function (usuarioId, opcionesGuardar = {}) {
+ProduccionProyecto.prototype.regresarEtapa = async function (usuarioId, opcionesGuardar = {}, antesDeGuardar) {
     const etapaActual = this.etapa_actual;
 
     // Flujo inverso: etapa actual → etapa anterior + campos a limpiar
@@ -474,6 +478,7 @@ ProduccionProyecto.prototype.regresarEtapa = async function (usuarioId, opciones
     // Regresar a la etapa anterior
     this.etapa_actual = config.anterior;
 
+    antesDeGuardar?.();
     await this.save(opcionesGuardar);
     return this;
 };
@@ -520,7 +525,8 @@ ProduccionProyecto.anotarReapertura = async function (id, entrada, { transaction
  * @param {string} subEtapa - 'manufactura' o 'herreria'
  * @param {number} usuarioId - ID del usuario que completa
  */
-ProduccionProyecto.prototype.completarSubEtapaProduccion = async function (subEtapa, usuarioId) {
+// 11-dic-2026 · Mantiene las subetapas y el cierre de la puerta en la misma transacción.
+ProduccionProyecto.prototype.completarSubEtapaProduccion = async function (subEtapa, usuarioId, opcionesGuardar) {
     // ETAPAS PARALELAS: se permite completar manufactura/herrería aunque el proyecto
     // aún no esté formalmente en 'produccion' (archivos pueden subirse antes).
 
@@ -560,7 +566,7 @@ ProduccionProyecto.prototype.completarSubEtapaProduccion = async function (subEt
         throw new Error('Sub-etapa inválida. Use "manufactura", "herreria", "herreria_armado" o "herreria_pintado"');
     }
 
-    await this.save();
+    await this.save(opcionesGuardar);
 
     // Verificar si las sub-etapas aplicables están completas para auto-avanzar.
     // Un proyecto puede tener solo manufactura, solo herrería, o ambas: solo
@@ -585,16 +591,16 @@ ProduccionProyecto.prototype.completarSubEtapaProduccion = async function (subEt
             esperaCalidad = true;
             if (this.etapa_actual !== 'produccion') {
                 this.etapa_actual = 'produccion';
-                await this.save();
+                await this.save(opcionesGuardar);
             }
         } else if (await proyectoCerradoPorElAval(this)) {
             // 29-oct · el aval la pasó a Preparado mientras esta terminal esperaba: no se cierra ni se avisa otra vez
-            await this.reload();
+            await this.reload(opcionesGuardar);
         } else {
             this.etapa_actual = 'instalacion';
             this.instalacion_completado_en = ahora;
             this.instalacion_completado_por = usuarioId;
-            await this.save();
+            await this.save(opcionesGuardar);
             autoAvanzado = true;
         }
     }

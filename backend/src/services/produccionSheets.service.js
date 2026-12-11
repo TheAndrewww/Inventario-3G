@@ -1,3 +1,6 @@
+// 11-dic-2026 · Comparar la E leída con la última etapa corregida en el Taller.
+import { conCorreccionTaller, compararFuenteEtapa } from './correccionesTaller.service.js';
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
 import { google } from 'googleapis';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -343,6 +346,8 @@ export const recuperarPorSubetapas = async (existente, etapaFinalCambios, nombre
 const sincronizarMes = async (mes, anio = anioDeHoy()) => {
     // C1 · PLA-19 (EMPATE_POR_OBRA): el ID 3G de cada renglón se guarda en el proyecto (dato; nunca pisa uno distinto)
     const conId = empatePorObra();
+    // 11-dic-2026 · Una lectura que ya estaba en curso no cuenta como un cambio posterior.
+    const leidoEn = respetarEdicionesManuales() ? Date.now() : null;
     const resultado = await leerProyectosProduccion(mes, { conId, anio });
     // Las llaves de la pestaña empiezan así: «MES» en 2026 (la de siempre) y «AAAA-MES» en otro año
     const prefijo = prefijoDePestana(mes, anio);
@@ -353,6 +358,7 @@ const sincronizarMes = async (mes, anio = anioDeHoy()) => {
 
     let creados = 0;
     let actualizados = 0;
+    const diferencias = [];
     const id3g = { guardados: 0, conflictos: 0 };
     const yaGuardados = conId ? await obraIdsDeMes(prefijo).catch(() => new Map()) : new Map();
     const guardarId = async (proyectoId, p) => {
@@ -379,67 +385,74 @@ const sincronizarMes = async (mes, anio = anioDeHoy()) => {
         });
 
         if (existente) {
-            const cambios = {};
+            // 11-dic-2026 · Leer la etapa bajo el mismo bloqueo que usa su edición manual.
+            await conCorreccionTaller('etapa', existente.id, async (registro, transaction) => {
+                if (registro) await existente.reload({ transaction, lock: transaction.LOCK.UPDATE });
+                const cambios = {};
 
-            // Si estaba desactivado (se había quitado del sheet) y ahora reapareció,
-            // reactivarlo para que vuelva al dashboard.
-            if (existente.activo === false) {
-                cambios.activo = true;
-            }
-
-            if (existente.nombre !== proyecto.nombre) {
-                cambios.nombre = proyecto.nombre;
-            }
-
-            if (proyecto.fechaIngreso && existente.fecha_entrada !== proyecto.fechaIngreso) {
-                cambios.fecha_entrada = proyecto.fechaIngreso;
-            }
-
-            if (proyecto.fechaEntrega) {
-                if (existente.fecha_limite !== proyecto.fechaEntrega) {
-                    cambios.fecha_limite = proyecto.fechaEntrega;
+                // Si estaba desactivado (se había quitado del sheet) y ahora reapareció,
+                // reactivarlo para que vuelva al dashboard.
+                if (existente.activo === false) {
+                    cambios.activo = true;
                 }
-            } else if (existente.fecha_limite !== null) {
-                // Col D (fecha máxima de entrega) vacía / "-": limpiar la fecha
-                // vieja para no seguir mostrando un residuo en el panel. La fecha
-                // real, si existe, la resuelve el calendario en el frontend.
-                cambios.fecha_limite = null;
-                console.log(`🧹 "${proyecto.nombre}" (${mes}): col D sin fecha → limpiando fecha_limite previa (${existente.fecha_limite})`);
-            }
 
-            if (proyecto.estaEntregado && existente.etapa_actual !== 'completado') {
-                cambios.etapa_actual = 'completado';
-                cambios.fecha_completado = new Date();
-            }
+                if (existente.nombre !== proyecto.nombre) {
+                    cambios.nombre = proyecto.nombre;
+                }
 
-            // Si el proyecto estaba completado en la DB pero ya NO está marcado en el Excel,
-            // revertir a 'diseno' para que vuelva a aparecer en el dashboard.
-            if (!proyecto.estaEntregado && existente.etapa_actual === 'completado') {
-                cambios.etapa_actual = 'diseno';
-                cambios.fecha_completado = null;
-                console.log(`⚠️ Proyecto "${proyecto.nombre}" desmarcado como completado en Excel, revirtiendo a diseño`);
-            }
+                if (proyecto.fechaIngreso && existente.fecha_entrada !== proyecto.fechaIngreso) {
+                    cambios.fecha_entrada = proyecto.fechaIngreso;
+                }
 
-            // Recuperación: arreglar proyectos que quedaron en estado inconsistente (ver recuperarPorSubetapas).
-            Object.assign(cambios, await recuperarPorSubetapas(existente, cambios.etapa_actual ?? existente.etapa_actual, proyecto.nombre));
+                if (proyecto.fechaEntrega) {
+                    if (existente.fecha_limite !== proyecto.fechaEntrega) {
+                        cambios.fecha_limite = proyecto.fechaEntrega;
+                    }
+                } else if (existente.fecha_limite !== null) {
+                    // Col D (fecha máxima de entrega) vacía / "-": limpiar la fecha
+                    // vieja para no seguir mostrando un residuo en el panel. La fecha
+                    // real, si existe, la resuelve el calendario en el frontend.
+                    cambios.fecha_limite = null;
+                    console.log(`🧹 "${proyecto.nombre}" (${mes}): col D sin fecha → limpiando fecha_limite previa (${existente.fecha_limite})`);
+                }
 
-            if (proyecto.tipoProyecto && existente.tipo_proyecto !== proyecto.tipoProyecto.toUpperCase()) {
-                cambios.tipo_proyecto = proyecto.tipoProyecto.toUpperCase();
-            }
+                // 11-dic-2026 · Una E igual deja la diferencia y conserva toda la etapa manual.
+                const { proteger, propuesta } = compararFuenteEtapa(registro, existente, 'indice', proyecto.estaEntregado, { leidoEn });
+                if (propuesta) diferencias.push({ proyectoId: existente.id, ...propuesta });
+                if (!proteger && proyecto.estaEntregado && existente.etapa_actual !== 'completado') {
+                    cambios.etapa_actual = 'completado';
+                    cambios.fecha_completado = new Date();
+                }
 
-            if (existente.es_extensivo !== proyecto.esExtensivo) {
-                cambios.es_extensivo = proyecto.esExtensivo;
-            }
+                // Si el proyecto estaba completado en la DB pero ya NO está marcado en el Excel,
+                // revertir a 'diseno' para que vuelva a aparecer en el dashboard.
+                if (!proteger && !proyecto.estaEntregado && existente.etapa_actual === 'completado') {
+                    cambios.etapa_actual = 'diseno';
+                    cambios.fecha_completado = null;
+                    console.log(`⚠️ Proyecto "${proyecto.nombre}" desmarcado como completado en Excel, revirtiendo a diseño`);
+                }
 
-            if (existente.es_premium !== proyecto.esPremium) {
-                cambios.es_premium = proyecto.esPremium;
-            }
+                // Recuperación: arreglar proyectos que quedaron en estado inconsistente (ver recuperarPorSubetapas).
+                if (!proteger) Object.assign(cambios, await recuperarPorSubetapas(existente, cambios.etapa_actual ?? existente.etapa_actual, proyecto.nombre));
 
-            if (Object.keys(cambios).length > 0) {
-                await existente.update(cambios);
-                actualizados++;
-                console.log(`📝 Actualizado: "${proyecto.nombre}" (${mes}) - Cambios: ${Object.keys(cambios).join(', ')}`);
-            }
+                if (proyecto.tipoProyecto && existente.tipo_proyecto !== proyecto.tipoProyecto.toUpperCase()) {
+                    cambios.tipo_proyecto = proyecto.tipoProyecto.toUpperCase();
+                }
+
+                if (existente.es_extensivo !== proyecto.esExtensivo) {
+                    cambios.es_extensivo = proyecto.esExtensivo;
+                }
+
+                if (existente.es_premium !== proyecto.esPremium) {
+                    cambios.es_premium = proyecto.esPremium;
+                }
+
+                if (Object.keys(cambios).length > 0) {
+                    await existente.update(cambios, transaction ? { transaction } : undefined);
+                    actualizados++;
+                    console.log(`📝 Actualizado: "${proyecto.nombre}" (${mes}) - Cambios: ${Object.keys(cambios).join(', ')}`);
+                }
+            });
             await guardarId(existente.id, proyecto);
         } else {
             const nuevo = await ProduccionProyecto.create({
@@ -482,7 +495,7 @@ const sincronizarMes = async (mes, anio = anioDeHoy()) => {
         console.log(`🚫 Desactivado (ya no está en el sheet): "${orf.nombre}" (${mes})`);
     }
 
-    return { creados, actualizados, desactivados, total: resultado.data.length, ...(conId ? { id3g } : {}) };
+    return { creados, actualizados, desactivados, total: resultado.data.length, ...(leidoEn ? { diferencias } : {}), ...(conId ? { id3g } : {}) };
 };
 
 /**
@@ -530,7 +543,9 @@ export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Da
                 creados: resultado.creados,
                 actualizados: resultado.actualizados,
                 desactivados: resultado.desactivados,
-                total: resultado.total
+                total: resultado.total,
+                // 11-dic-2026 · La sincronización manual muestra las diferencias de la pestaña.
+                ...(resultado.diferencias ? { diferencias: resultado.diferencias } : {})
             };
         }
 
@@ -544,6 +559,8 @@ export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Da
         let totalDesactivados = 0;
         let totalProyectos = 0;
         const mesesSincronizados = [];
+        // 11-dic-2026 · Reunir diferencias para quien revisa varias pestañas.
+        const diferencias = respetarEdicionesManuales() ? [] : null;
 
         for (const { anio: a, mes: m, etiqueta } of pares) {
             try {
@@ -553,6 +570,7 @@ export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Da
                 totalDesactivados += resultado.desactivados;
                 totalProyectos += resultado.total;
                 mesesSincronizados.push(etiqueta);
+                if (diferencias && resultado.diferencias) diferencias.push(...resultado.diferencias);
             } catch (error) {
                 // Pestaña inexistente en el spreadsheet → se omite sin cortar el bucle
                 if (error.message?.includes('no existe')) {
@@ -572,7 +590,8 @@ export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Da
             creados: totalCreados,
             actualizados: totalActualizados,
             desactivados: totalDesactivados,
-            total: totalProyectos
+            total: totalProyectos,
+            ...(diferencias ? { diferencias } : {})
         };
 
     } catch (error) {

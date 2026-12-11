@@ -199,3 +199,14 @@ npm test
 ## 📝 Licencia
 
 Privado - 3G Arquitectura Textil
+
+### Correcciones del Taller y archivos de Ventas
+
+<!-- 11-dic-2026 · Documentar las banderas optativas y dónde revisar lo que dejan los procesos. -->
+
+- `TALLER_RESPETAR_EDICIONES_MANUALES=1` guarda las correcciones humanas y deja propuestas del Índice, del Libro, de los cierres por la puerta, del barrido, de los costos de factura y de las marcas de campaña. Viene apagada. Compras puede usar **Guardar cantidad** en la solicitud pendiente y ver ahí la reposición propuesta.
+- `TALLER_VENTAS_HOMONIMOS_REVISION=1` pide una coincidencia exacta por ID 3G cuando la obra ya tiene ID. Si Ventas no lo confirma, la ventana pide que la oficina valide con teléfono e ID 3G. Viene apagada y conserva las condiciones de `TALLER_ARCHIVOS_VENTAS`.
+
+El detalle de `/salud` muestra ambas banderas. Con la primera encendida, administración puede consultar `GET /api/configuracion/correcciones-taller` con `tipo=etapa|cantidad|costo|campana|factura` y seguir con `despues` usando el valor de `siguiente` que devuelve la consulta. Ahí quedan las propuestas, los orígenes de los cierres y el comprobante completo que recibió el Taller en la puerta de costos, con el UUID, la fecha, el proveedor y sus partidas. La puerta recibe esos datos sin un PDF ni un XML adjunto.
+
+El Índice no trae la hora de edición de la E. El Taller usa las marcas que observó en sus lecturas. En el Libro también compara `actualizado`. Si faltaba una lectura previa al corregir, la primera marca leída sirve como referencia en las dos fuentes. Para costos, las facturas con solo fecha del mismo día de la corrección y aquellas sin una fecha válida quedan para revisión.

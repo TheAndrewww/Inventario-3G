@@ -47,7 +47,11 @@ export const refrescarTaller2027 = async ({
             agenda: agenda?.agendaLeida ? 'leida' : agenda ? 'sin_meses' : 'fallo'
         },
         creados: obras?.nuevas ?? 0,
-        actualizados: obras?.actualizadas ?? 0
+        actualizados: obras?.actualizadas ?? 0,
+        // 11-dic-2026 · El corte también informa las diferencias del Índice histórico y del Libro.
+        ...(historico?.diferencias || obras?.diferencias ? {
+            diferenciasEtapa: (historico?.diferencias?.length ?? 0) + (obras?.diferencias ?? 0)
+        } : {})
     };
 };
 

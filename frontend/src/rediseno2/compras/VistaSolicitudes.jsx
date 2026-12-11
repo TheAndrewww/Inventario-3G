@@ -145,7 +145,8 @@ function CajonNuevaSolicitud({ abiertaBusqueda, setAbiertaBusqueda, busquedaArti
 
 export default function VistaSolicitudes(p) {
   const {
-    solicitudes, loading, errorCarga, recargar, cantidadesSolicitudesEditadas, cambiarCantidad, obtenerProveedorSolicitud,
+    solicitudes, loading, errorCarga, recargar, cantidadesSolicitudesEditadas, cambiarCantidad, guardarCantidad,
+    guardandoCantidad, obtenerProveedorSolicitud,
     armarOrden, abrirCancelar, categoriasUnicas, abrirBajoStock, buscandoArticulos, children,
   } = p;
   const celular = useEsCelular();
@@ -208,6 +209,25 @@ export default function VistaSolicitudes(p) {
   const activos = (texto ? 1 : 0) + (prioridad ? 1 : 0) + (categoria ? 1 : 0);
   const valorCantidad = (s) => cantidadesSolicitudesEditadas[s.id] ?? parseFloat(s.cantidad_solicitada);
 
+  // 11-dic-2026 · Mostrar la cantidad propuesta aparte y ofrecer el guardado del ajuste en la solicitud.
+  const campoDeSolicitud = (s) => {
+    const valor = valorCantidad(s);
+    const campo = <CampoCantidad valor={valor} alCambiar={(v) => cambiarCantidad(s.id, v)} unidad={s.articulo?.unidad}
+      etiqueta={`Cantidad a pedir de ${s.articulo?.nombre}`} />;
+    const guardar = guardarCantidad && valor !== '' && valor !== Number(s.cantidad_solicitada);
+    if (!guardar && !s.propuestaBarrido) return campo;
+    return (
+      <span className="r2c-celda-doble">
+        {campo}
+        {s.propuestaBarrido && (
+          <span className="r2c-sec">El barrido propone {cantidad(s.propuestaBarrido.cantidad, s.articulo?.unidad)} en total.</span>
+        )}
+        {guardar && <Boton nivel="tonal" tamano="chico" deshabilitado={guardandoCantidad !== null}
+          alHacer={(e) => { e.stopPropagation(); guardarCantidad(s.id, valor); }}>Guardar cantidad</Boton>}
+      </span>
+    );
+  };
+
   const columnas = [
     {
       id: 'articulo', titulo: 'Artículo',
@@ -220,8 +240,7 @@ export default function VistaSolicitudes(p) {
     },
     {
       id: 'cantidad', titulo: 'Cantidad a pedir', ancho: '170px', sinBoton: true,
-      celda: (s) => <CampoCantidad valor={valorCantidad(s)} alCambiar={(v) => cambiarCantidad(s.id, v)} unidad={s.articulo?.unidad}
-        etiqueta={`Cantidad a pedir de ${s.articulo?.nombre}`} />,
+      celda: campoDeSolicitud,
     },
     {
       id: 'existencia', titulo: 'Existencia', alinear: 'der',
@@ -284,8 +303,7 @@ export default function VistaSolicitudes(p) {
         filaCelular={(s) => ({
           principal: s.articulo?.nombre,
           secundario: [`Existencia ${cantidad(s.articulo?.stock_actual || 0, s.articulo?.unidad)}`, s.solicitante?.nombre].filter(Boolean).join(' · '),
-          derecha: <CampoCantidad valor={valorCantidad(s)} alCambiar={(v) => cambiarCantidad(s.id, v)} unidad={s.articulo?.unidad}
-            etiqueta={`Cantidad a pedir de ${s.articulo?.nombre}`} />,
+          derecha: campoDeSolicitud(s),
           debajo: s.prioridad ? <Estado dominio="prioridad" valor={s.prioridad} /> : null,
         })}
         cargando={loading && !lista.length}

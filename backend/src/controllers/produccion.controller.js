@@ -1,3 +1,5 @@
+// 11-dic-2026 · Los cambios humanos de etapa se guardan con su origen.
+import { conCorreccionTaller, anotarEtapaManual } from '../services/correccionesTaller.service.js';
 import { ProduccionProyecto, Usuario, sequelize } from '../models/index.js';
 import { Op } from 'sequelize';
 import produccionSheetsService from '../services/produccionSheets.service.js';
@@ -213,6 +215,25 @@ export const obtenerPorArea = async (req, res) => {
  * POST /api/produccion/:id/completar-etapa
  * Marcar la etapa actual como completada y avanzar
  */
+// 11-dic-2026 · Guardar la etapa y su corrección juntas. Si cambió durante la espera, se pide volver a leer.
+const cambiarEtapaManual = (proyecto, req, guardar, regresa = false) => {
+    const previa = proyecto.etapa_actual;
+    return conCorreccionTaller('etapa', proyecto.id, async (registro, transaction) => {
+        if (!registro) {
+            await guardar();
+            return true;
+        }
+        await proyecto.reload({ transaction, lock: transaction.LOCK.UPDATE });
+        if (previa !== proyecto.etapa_actual) return false;
+        const quien = req.usuario?.id ?? (req.terminal?.area ? `Terminal de ${req.terminal.area}` : 'Terminal');
+        await guardar({ transaction }, () => {
+            const etapa = regresa ? proyecto.etapa_actual : (previa === 'pendiente' ? 'diseno' : previa);
+            anotarEtapaManual(registro, proyecto, previa, quien, etapa);
+        });
+        return true;
+    });
+};
+
 export const completarEtapa = async (req, res) => {
     try {
         const { id } = req.params;
@@ -276,7 +297,11 @@ export const completarEtapa = async (req, res) => {
         }
 
         const etapaAnterior = proyecto.etapa_actual;
-        await proyecto.completarEtapaActual(usuarioId, observaciones);
+        // 11-dic-2026 · La terminal y el tablero son acciones de una persona.
+        const guardada = await cambiarEtapaManual(proyecto, req, (opciones, anotar) => opciones
+            ? proyecto.completarEtapaActual(usuarioId, observaciones, opciones, anotar)
+            : proyecto.completarEtapaActual(usuarioId, observaciones));
+        if (!guardada) return res.status(409).json({ success: false, message: 'La etapa cambió. Vuelve a abrir la obra.' });
         if (req.usuario && etapaAnterior === 'produccion' && proyecto.etapa_actual === 'instalacion') {
             await anotarPreparadoManual(proyecto, { quien: req.usuario.nombre || null });
         }
@@ -337,7 +362,11 @@ export const regresarEtapa = async (req, res) => {
         }
 
         const etapaAnterior = proyecto.etapa_actual;
-        await proyecto.regresarEtapa(usuarioId);
+        // 11-dic-2026 · Registrar también las reaperturas y los sellos que se quitaron.
+        const guardada = await cambiarEtapaManual(proyecto, req, (opciones, anotar) => opciones
+            ? proyecto.regresarEtapa(usuarioId, opciones, anotar)
+            : proyecto.regresarEtapa(usuarioId), true);
+        if (!guardada) return res.status(409).json({ success: false, message: 'La etapa cambió. Vuelve a abrir la obra.' });
 
         console.log(`⏪ Proyecto "${proyecto.nombre}" regresó de ${etapaAnterior} a ${proyecto.etapa_actual}`);
 
@@ -700,107 +729,115 @@ export const toggleEtapa = async (req, res) => {
             });
         }
 
-        const etapaPrevia = proyecto.etapa_actual;
+        // 11-dic-2026 · La marca del tablero y sus sellos se guardan en la misma transacción.
+        const { etapaPrevia, nuevaEtapa, esperaCalidad, cerroElAval } = await conCorreccionTaller(
+            'etapa', proyecto.id, async (registro, transaction) => {
+                if (registro) await proyecto.reload({ transaction, lock: transaction.LOCK.UPDATE });
+                const etapaPrevia = proyecto.etapa_actual;
 
-        // Actualizar timestamps/flags
-        if (completado) {
-            proyecto[config.campo] = ahora;
-            proyecto[config.por] = usuarioId;
-            if (config.bool) proyecto[config.bool] = true;
-        } else {
-            proyecto[config.campo] = null;
-            proyecto[config.por] = null;
-            if (config.bool) proyecto[config.bool] = false;
-        }
-
-        // Mantener consistencia entre herreria y sus sub-sub-etapas armado/pintado
-        if (etapa === 'herreria') {
-            proyecto.herreria_armado_completado = !!completado;
-            proyecto.herreria_pintado_completado = !!completado;
-        }
-
-        // Al marcar/desmarcar "Preparado" (instalacion), propagar a las sub-etapas
-        // paralelas para que los dashboards de manufactura/herrería queden consistentes.
-        if (etapa === 'instalacion') {
-            if (completado) {
-                if (!proyecto.manufactura_completado) {
-                    proyecto.manufactura_completado = true;
-                    proyecto.manufactura_completado_en = ahora;
-                    proyecto.manufactura_completado_por = usuarioId;
+                // Actualizar timestamps/flags
+                if (completado) {
+                    proyecto[config.campo] = ahora;
+                    proyecto[config.por] = usuarioId;
+                    if (config.bool) proyecto[config.bool] = true;
+                } else {
+                    proyecto[config.campo] = null;
+                    proyecto[config.por] = null;
+                    if (config.bool) proyecto[config.bool] = false;
                 }
-                if (!proyecto.herreria_completado) {
-                    proyecto.herreria_completado = true;
-                    proyecto.herreria_completado_en = ahora;
-                    proyecto.herreria_completado_por = usuarioId;
+
+                // Mantener consistencia entre herreria y sus sub-sub-etapas armado/pintado
+                if (etapa === 'herreria') {
+                    proyecto.herreria_armado_completado = !!completado;
+                    proyecto.herreria_pintado_completado = !!completado;
                 }
-                proyecto.herreria_armado_completado = true;
-                proyecto.herreria_pintado_completado = true;
-            } else {
-                proyecto.manufactura_completado = false;
-                proyecto.manufactura_completado_en = null;
-                proyecto.manufactura_completado_por = null;
-                proyecto.herreria_completado = false;
-                proyecto.herreria_completado_en = null;
-                proyecto.herreria_completado_por = null;
-                proyecto.herreria_armado_completado = false;
-                proyecto.herreria_pintado_completado = false;
+
+                // Al marcar/desmarcar "Preparado" (instalacion), propagar a las sub-etapas
+                // paralelas para que los dashboards de manufactura/herrería queden consistentes.
+                if (etapa === 'instalacion') {
+                    if (completado) {
+                        if (!proyecto.manufactura_completado) {
+                            proyecto.manufactura_completado = true;
+                            proyecto.manufactura_completado_en = ahora;
+                            proyecto.manufactura_completado_por = usuarioId;
+                        }
+                        if (!proyecto.herreria_completado) {
+                            proyecto.herreria_completado = true;
+                            proyecto.herreria_completado_en = ahora;
+                            proyecto.herreria_completado_por = usuarioId;
+                        }
+                        proyecto.herreria_armado_completado = true;
+                        proyecto.herreria_pintado_completado = true;
+                    } else {
+                        proyecto.manufactura_completado = false;
+                        proyecto.manufactura_completado_en = null;
+                        proyecto.manufactura_completado_por = null;
+                        proyecto.herreria_completado = false;
+                        proyecto.herreria_completado_en = null;
+                        proyecto.herreria_completado_por = null;
+                        proyecto.herreria_armado_completado = false;
+                        proyecto.herreria_pintado_completado = false;
+                    }
+                }
+
+                // Recalcular etapa_actual basada en la etapa más avanzada marcada
+                // Permite marcar etapas de forma independiente sin seguir orden estricto
+                let nuevaEtapa = 'diseno';
+
+                const manDone = proyecto.manufactura_completado || !!proyecto.manufactura_completado_en;
+                const herDone = proyecto.herreria_completado || !!proyecto.herreria_completado_en;
+
+                // Si ambas sub-etapas de producción están completas O marca "Preparado"
+                // → 'instalacion' (= "Completado" en UI, pantalla de Completados).
+                // NO usamos 'completado' aquí: ese estado está reservado para los
+                // proyectos cerrados desde el índice (casilla E del Excel).
+                let esperaCalidad = false;
+                let cerroElAval = false;
+                if ((manDone && herDone) || proyecto.instalacion_completado_en) {
+                    nuevaEtapa = 'instalacion';
+                    // 28-oct · CALIDAD_AVAL_CIERRA: si llegó ahí sola (sin «Preparado» marcado), espera el aval de Calidad en
+                    // producción. Apagada, calidadDetieneCierre contesta false sin tocar la base: como hoy.
+                    if (!proyecto.instalacion_completado_en && await calidadDetieneCierre(proyecto)) {
+                        nuevaEtapa = 'produccion';
+                        esperaCalidad = true;
+                    } else if (!proyecto.instalacion_completado_en) {
+                        // 29-oct · El aval la pasó a Preparado mientras tanto: se queda con su sello y «Proyecto completado» no
+                        // sale otra vez (apagada, proyectoCerradoPorElAval contesta null sin tocar la base)
+                        const enBase = await proyectoCerradoPorElAval(proyecto);
+                        if (enBase) {
+                            proyecto.instalacion_completado_en = enBase.instalacion_completado_en;
+                            proyecto.instalacion_completado_por = enBase.instalacion_completado_por;
+                            cerroElAval = true;
+                        }
+                    }
+                }
+                // Si alguna sub-etapa está marcada → Producción
+                else if (manDone || herDone || proyecto.compras_completado_en) {
+                    nuevaEtapa = 'produccion';
+                }
+                // Si diseño está marcado → Compras
+                else if (proyecto.diseno_completado_en) {
+                    nuevaEtapa = 'compras';
+                }
+
+                proyecto.etapa_actual = nuevaEtapa;
+
+                // Al pasar a 'instalacion' por auto-avance (ambas sub-etapas), asegurar
+                // que instalacion_completado_en quede sellado.
+                if (nuevaEtapa === 'instalacion' && !proyecto.instalacion_completado_en) {
+                    proyecto.instalacion_completado_en = ahora;
+                    proyecto.instalacion_completado_por = usuarioId;
+                }
+                // fecha_completado sólo aplica para etapa='completado' (cierre desde Excel)
+                if (nuevaEtapa !== 'completado') {
+                    proyecto.fecha_completado = null;
+                }
+
+                anotarEtapaManual(registro, proyecto, etapaPrevia, usuarioId, etapa);
+                await proyecto.save(transaction ? { transaction } : undefined);
+                return { etapaPrevia, nuevaEtapa, esperaCalidad, cerroElAval };
             }
-        }
-
-        // Recalcular etapa_actual basada en la etapa más avanzada marcada
-        // Permite marcar etapas de forma independiente sin seguir orden estricto
-        let nuevaEtapa = 'diseno';
-
-        const manDone = proyecto.manufactura_completado || !!proyecto.manufactura_completado_en;
-        const herDone = proyecto.herreria_completado || !!proyecto.herreria_completado_en;
-
-        // Si ambas sub-etapas de producción están completas O marca "Preparado"
-        // → 'instalacion' (= "Completado" en UI, pantalla de Completados).
-        // NO usamos 'completado' aquí: ese estado está reservado para los
-        // proyectos cerrados desde el índice (casilla E del Excel).
-        let esperaCalidad = false;
-        let cerroElAval = false;
-        if ((manDone && herDone) || proyecto.instalacion_completado_en) {
-            nuevaEtapa = 'instalacion';
-            // 28-oct · CALIDAD_AVAL_CIERRA: si llegó ahí sola (sin «Preparado» marcado), espera el aval de Calidad en
-            // producción. Apagada, calidadDetieneCierre contesta false sin tocar la base: como hoy.
-            if (!proyecto.instalacion_completado_en && await calidadDetieneCierre(proyecto)) {
-                nuevaEtapa = 'produccion';
-                esperaCalidad = true;
-            } else if (!proyecto.instalacion_completado_en) {
-                // 29-oct · El aval la pasó a Preparado mientras tanto: se queda con su sello y «Proyecto completado» no
-                // sale otra vez (apagada, proyectoCerradoPorElAval contesta null sin tocar la base)
-                const enBase = await proyectoCerradoPorElAval(proyecto);
-                if (enBase) {
-                    proyecto.instalacion_completado_en = enBase.instalacion_completado_en;
-                    proyecto.instalacion_completado_por = enBase.instalacion_completado_por;
-                    cerroElAval = true;
-                }
-            }
-        }
-        // Si alguna sub-etapa está marcada → Producción
-        else if (manDone || herDone || proyecto.compras_completado_en) {
-            nuevaEtapa = 'produccion';
-        }
-        // Si diseño está marcado → Compras
-        else if (proyecto.diseno_completado_en) {
-            nuevaEtapa = 'compras';
-        }
-
-        proyecto.etapa_actual = nuevaEtapa;
-
-        // Al pasar a 'instalacion' por auto-avance (ambas sub-etapas), asegurar
-        // que instalacion_completado_en quede sellado.
-        if (nuevaEtapa === 'instalacion' && !proyecto.instalacion_completado_en) {
-            proyecto.instalacion_completado_en = ahora;
-            proyecto.instalacion_completado_por = usuarioId;
-        }
-        // fecha_completado sólo aplica para etapa='completado' (cierre desde Excel)
-        if (nuevaEtapa !== 'completado') {
-            proyecto.fecha_completado = null;
-        }
-
-        await proyecto.save();
+        );
 
         console.log(`✅ Etapa "${etapa}" ${completado ? 'marcada' : 'desmarcada'} para "${proyecto.nombre}". Nueva etapa actual: ${nuevaEtapa}`);
 
@@ -962,7 +999,9 @@ export const sincronizarConSheets = async (req, res) => {
                 meses: resultado.meses,
                 creados: resultado.creados,
                 actualizados: resultado.actualizados,
-                total: resultado.total
+                total: resultado.total,
+                // 11-dic-2026 · Mostrar cuántas etapas quedaron para revisión al traer obras.
+                ...(resultado.diferencias ? { diferenciasEtapa: resultado.diferencias.length } : {})
             }
         });
     } catch (error) {

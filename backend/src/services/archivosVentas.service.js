@@ -27,6 +27,8 @@ import {
 import { esObraDe2027 } from './produccionB2.service.js';
 // TAL-06 (10-dic-2026): las dos ventanas conservan la búsqueda por nombre si aún falta la columna.
 import { obraIdDeProyecto } from './obraId.service.js';
+// 11-dic-2026 · Una obra con ID requiere coincidencia de ID cuando la oficina activa la revisión.
+import { revisarHomonimosVentas } from '../config/correccionesTaller.js';
 
 // TAL-06 (10-dic): la puerta solo se usa con la bandera y una dirección HTTPS válida.
 const SI = new Set(['1', 'true', 'si', 'sí', 'on', 'encendida']);
@@ -169,7 +171,7 @@ const pedirLista = async (pedir, config, consulta) => {
 };
 
 // TAL-06 (10-dic-2026): buscar pedidos sueltos por nombre admite el año anterior y descarta otros IDs.
-const buscarLista = async ({ obraId, nombre, anio, consultar }) => {
+const buscarLista = async ({ obraId, nombre, anio, consultar, validarId }) => {
     const buscarPorNombre = async (anioBusqueda) => {
         const lectura = await consultar(new URLSearchParams({ proyecto: nombre, anio: anioBusqueda }));
         const obra = lectura.cuerpo?.obra;
@@ -181,6 +183,10 @@ const buscarLista = async ({ obraId, nombre, anio, consultar }) => {
 
     let porNombre = !obraId;
     let lectura = obraId ? await consultar(new URLSearchParams({ id3g: obraId })) : null;
+    // 11-dic-2026 · Evitar el respaldo por nombre y no autorizar archivos si Ventas no confirma el ID.
+    if (validarId && (lectura.codigo === 409 || lectura.codigo === 404 || (lectura.codigo === null && lectura.cuerpo.obra?.id3g !== obraId))) {
+        return resultado('revision', 'Ventas no confirmó el ID 3G de esta obra. Pide a la oficina validar el teléfono y el ID 3G.');
+    }
     if (nombre && (!lectura || lectura.cuerpo?.obra === null)) {
         porNombre = true;
         lectura = await buscarPorNombre(anio);
@@ -222,7 +228,9 @@ export const listarArchivosObraVentas = async ({ obraId, nombre, anio }, {
     const nombreValido = nombreRecortado.length >= 3 && Number.isInteger(Number(anio)) && anio >= 2018 && anio <= 2100
         ? nombreRecortado : null;
     if (!idValido && !nombreValido) return resultado();
-    const clave = idValido ? `id3g:${idValido}` : `proyecto:${normalizar(nombreValido)}:${anio}`;
+    // 11-dic-2026 · La caché de la revisión no puede reutilizar una lista encontrada por nombre.
+    const validarId = Boolean(idValido && revisarHomonimosVentas(env));
+    const clave = idValido ? `id3g:${idValido}${validarId ? ':revision' : ''}` : `proyecto:${normalizar(nombreValido)}:${anio}`;
 
     const momento = ahora();
     for (const [key, entrada] of cache) {
@@ -255,7 +263,7 @@ export const listarArchivosObraVentas = async ({ obraId, nombre, anio }, {
         // TAL-06 (10-dic-2026): compartir el aviso y quitar la entrada fallida permite reintentar de inmediato.
         entrada = {
             hasta: Infinity,
-            promesa: buscarLista({ obraId: idValido, nombre: nombreValido, anio, consultar }).catch(() => {
+            promesa: buscarLista({ obraId: idValido, nombre: nombreValido, anio, consultar, validarId }).catch(() => {
                 quitarEntrada();
                 anotarRespuesta('sin respuesta');
                 return ventasSinRespuesta();
