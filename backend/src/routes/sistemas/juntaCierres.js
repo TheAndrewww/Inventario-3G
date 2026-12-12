@@ -17,6 +17,14 @@ import { ProduccionProyecto, CampanaControl } from '../../models/index.js';
  *       → { ok, year, quarter, week, area, status: 'bad', nota, ya }
  *     Una «✗» en la semana ISO de esa fecha, con la nota (si la celda ya tenía nota, se suma). La misma nota dos veces: `ya`.
  *
+ *   POST /api/sistemas/v1/campana/corregir   (11-dic, jefe: «ese error no era de manufactura, era de ventas»)
+ *       { area, nota, nueva?, fecha, quien, autorizado: true }
+ *       → { ok, year, quarter, week, area, status, nota, ya }
+ *     Quita de la celda ESE renglón (o lo cambia por «nueva»). Lo demás de la celda no se toca; si era lo único, queda vacía.
+ *     Sin «autorizado» (el jefe ya dijo que sí) no hace nada. `ya`: ese renglón no estaba.
+ *
+ *   Con `autorizado: true`, /campana/marcar también escribe donde una persona había puesto ✓: es el jefe quien lo decidió.
+ *
  * Alcances: produccion.cerrar / campana.marcar, o las de los tickets de la junta (almacen.tickets o almacen.solicitar), las que
  * Operación ya tiene para cerrar lo que ENCARGADO A confirma en la llamada.
  */
@@ -142,7 +150,7 @@ export const leerMarcaCampana = (b) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(`${fecha}T12:00:00Z`))) return { error: '«fecha» debe ser AAAA-MM-DD.' };
     const quien = texto(b?.quien, 80);
     if (!quien) return { error: 'Falta «quien».' };
-    return { area, nota, fecha, quien };
+    return { area, nota, fecha, quien, autorizado: b?.autorizado === true };
 };
 
 /** Marca ✗. `m` permite cambiar el modelo en las pruebas. Devuelve { codigo, cuerpo }. */
@@ -155,7 +163,7 @@ export async function marcarCampana(cuerpo, m = { CampanaControl }, origen = 'pu
     return conCorreccionTaller('campana', claveCampana(donde), async (registro, transaction) => {
         const previa = await m.CampanaControl.findOne({ where: donde, ...(transaction ? { transaction, lock: transaction.LOCK.UPDATE } : {}) });
         // 11-dic-2026 · Una celda en bien solo cambia desde la pantalla. La puerta deja su nota aparte.
-        if (registro && previa?.status === 'good') {
+        if (registro && previa?.status === 'good' && !d.autorizado) {
             const propuesta = dejarPropuesta(registro, huellaCorreccion([origen, d.nota.toLocaleUpperCase('es-MX')]), {
                 origen, quien: d.quien, status: 'bad', nota: d.nota.toLocaleUpperCase('es-MX')
             });
@@ -173,5 +181,38 @@ export async function marcarCampana(cuerpo, m = { CampanaControl }, origen = 'pu
         if (!ya) await m.CampanaControl.upsert({ ...donde, status: 'bad', note: nota }, transaction ? { transaction } : undefined);
         console.log(`[puerta] ${d.quien} marcó ✗ ${d.area} semana ${c.week}${ya ? ' (ya estaba)' : ''}`);
         return { codigo: 200, cuerpo: { ok: true, ...c, area: d.area, status: 'bad', nota, ya } };
+    });
+}
+
+const enMayusculas = (t) => String(t ?? '').toLocaleUpperCase('es-MX').replace(/\s+/g, ' ').trim();
+
+/** La nota sin ese renglón (o con «nueva» en su lugar); null si el renglón no está. Los renglones se separan con «• ». Pura. */
+export function notaCorregida(nota, quitar, nueva = null) {
+    const renglones = String(nota ?? '').split(/\n(?=\s*•)/).map((r) => r.replace(/^\s*•\s*/, '').trim()).filter(Boolean);
+    const i = renglones.findIndex((r) => enMayusculas(r) === enMayusculas(quitar));
+    if (i < 0) return null;
+    const puesta = nueva ? enMayusculas(nueva) : null;
+    const repetida = puesta && renglones.some((r, j) => j !== i && enMayusculas(r) === puesta);
+    renglones.splice(i, 1, ...(puesta && !repetida ? [puesta] : []));
+    return renglones.map((r, j) => (j ? `• ${r}` : r)).join('\n');
+}
+
+/** Corrige un renglón de la celda porque el jefe lo dijo. Devuelve { codigo, cuerpo }. */
+export async function corregirCampana(cuerpo, m = { CampanaControl }) {
+    const d = leerMarcaCampana(cuerpo);
+    if (d.error) return { codigo: 400, cuerpo: { error: d.error } };
+    if (!d.autorizado) return { codigo: 403, cuerpo: { error: 'Corregir el control de campaña necesita la autorización del jefe («autorizado»).' } };
+    const nueva = texto(cuerpo?.nueva, 500) || null;
+    const c = celdaDeCampana(d.fecha);
+    const donde = { year: c.year, quarter: c.quarter, area: d.area, week: c.week };
+    return conCorreccionTaller('campana', claveCampana(donde), async (registro, transaction) => {
+        const op = transaction ? { transaction } : {};
+        const previa = await m.CampanaControl.findOne({ where: donde, ...(transaction ? { transaction, lock: transaction.LOCK.UPDATE } : {}) });
+        const nota = notaCorregida(previa?.note, d.nota, nueva);
+        if (nota === null) return { codigo: 200, cuerpo: { ok: true, ...c, area: d.area, status: previa?.status ?? null, nota: previa?.note ?? null, ya: true } };
+        if (nota) await m.CampanaControl.upsert({ ...donde, status: previa.status, note: nota }, op);
+        else await m.CampanaControl.destroy({ where: donde, ...op });
+        console.log(`[puerta] ${d.quien} corrigió ${d.area} semana ${c.week}: «${d.nota}» → ${nueva ? `«${nueva}»` : 'fuera'}`);
+        return { codigo: 200, cuerpo: { ok: true, ...c, area: d.area, status: nota ? previa.status : null, nota: nota || null, ya: false } };
     });
 }

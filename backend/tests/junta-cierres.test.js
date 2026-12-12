@@ -11,7 +11,7 @@ process.env.DATABASE_URL = 'postgres://prueba:prueba@127.0.0.1:9/prueba_sin_base
 process.env.WHATSAPP_PUENTE_TOKEN = '';
 
 const { ProduccionProyecto } = await import('../src/models/index.js');
-const { cerrarEtapa, planDeCierre, leerCierreEtapa, marcarCampana, celdaDeCampana } = await import('../src/routes/sistemas/juntaCierres.js');
+const { cerrarEtapa, planDeCierre, leerCierreEtapa, marcarCampana, corregirCampana, notaCorregida, celdaDeCampana } = await import('../src/routes/sistemas/juntaCierres.js');
 
 const obra = (datos = {}) => {
     const p = ProduccionProyecto.build({
@@ -92,4 +92,19 @@ test('marcar ✗: crea la celda, suma notas y no repite la misma', async () => {
     const d = await marcarCampana({ area: 'herreria', nota: 'Técnico Uno: orejas volteadas', fecha: '2026-11-17', quien: 'Carla' }, m);
     assert.equal(d.cuerpo.nota, 'TÉCNICO UNO: OREJAS VOLTEADAS');
     assert.equal((await marcarCampana({ area: 'ventas2', nota: 'x', fecha: '2026-11-21', quien: 'Carla' }, m)).codigo, 400);
+});
+
+test('corregir (jefe, 11-dic): quita o cambia SOLO ese renglón; sin autorización, nada', async () => {
+    const nota = 'JEZRAEL: GRIS CLARO.\n• BARRETO: LONA SUCIA.\n• HUMBERTO: MAL PINTADA Y UN POSTE MÁS ALTO.';
+    assert.equal(notaCorregida(nota, 'Jezrael: gris claro.'), 'BARRETO: LONA SUCIA.\n• HUMBERTO: MAL PINTADA Y UN POSTE MÁS ALTO.');
+    assert.equal(notaCorregida(nota, 'Humberto: mal pintada y un poste más alto.', 'Humberto: mal pintada.'), 'JEZRAEL: GRIS CLARO.\n• BARRETO: LONA SUCIA.\n• HUMBERTO: MAL PINTADA.');
+    assert.equal(notaCorregida(nota, 'Barreto'), null, 'un pedazo no es el renglón');
+    let celda = { status: 'bad', note: 'GUERECA: FALTARON ESPÁRRAGOS.' };
+    const m = { CampanaControl: { findOne: async () => celda, upsert: async (x) => { celda = { status: x.status, note: x.note }; }, destroy: async () => { celda = null; } } };
+    const pide = { area: 'almacen', nota: 'Guereca: faltaron espárragos.', fecha: '2026-12-10', quien: 'Sofía' };
+    assert.equal((await corregirCampana(pide, m)).codigo, 403);
+    assert.ok(celda);
+    const r = await corregirCampana({ ...pide, autorizado: true }, m);
+    assert.deepEqual([r.codigo, r.cuerpo.ya, celda], [200, false, null]);
+    assert.equal((await corregirCampana({ ...pide, autorizado: true }, m)).cuerpo.ya, true);
 });

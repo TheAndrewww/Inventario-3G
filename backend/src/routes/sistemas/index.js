@@ -63,7 +63,7 @@ import { registrarPronostico } from './pronostico.js';
 import { ALCANCE_PROVEEDORES, recibirCredito, leerProveedores } from './proveedores.js';
 import { ALCANCE_ALMACEN, registrarSolicitudAlmacen, listarSolicitudesAlmacen, TEXTO_TIPO } from './almacen.js';
 import { ALCANCE_TICKETS, cerrarTicket } from './tickets.js';
-import { ALCANCE_CIERRE, ALCANCE_CAMPANA, cerrarEtapa, marcarCampana } from './juntaCierres.js';
+import { ALCANCE_CIERRE, ALCANCE_CAMPANA, cerrarEtapa, marcarCampana, corregirCampana } from './juntaCierres.js';
 import { ALCANCE_PRODUCCION, leerCerradas, leerEstado, leerEnCurso } from './produccion.js';
 import { leerPreparados } from './preparados.js';
 import { leerEtapas, esCierreDeSofia, cerrarEtapaSofia } from './etapasSofia.js';
@@ -602,6 +602,8 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
     router.get(`${PREFIJO_SISTEMAS}/produccion/etapas`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerEtapas(req)));
     juntaEscribe(ALCANCE_CIERRE, '/produccion/cerrar-etapa', cerrarEtapa);
     juntaEscribe(ALCANCE_CAMPANA, '/campana/marcar', marcarCampana);
+    // 11-dic · el jefe corrige de quién fue un error ya anotado (se lo dice a Sofía)
+    juntaEscribe(ALCANCE_CAMPANA, '/campana/corregir', corregirCampana);
     // Carla 3G (v2 · pareja #20): Operación lee producción sin escribir nada; nunca Sheets, teléfonos ni importes
     router.get(`${PREFIJO_SISTEMAS}/produccion/cerradas`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerCerradas(req)));
     router.get(`${PREFIJO_SISTEMAS}/produccion/estado`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerEstado(req)));
