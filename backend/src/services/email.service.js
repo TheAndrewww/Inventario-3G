@@ -424,12 +424,14 @@ export const testEmail = async (req, res) => {
  * - Si se aprueba: envía a usuarios con rol 'compras' con el PDF adjunto
  * - Si se rechaza: envía al creador con el motivo
  */
-export const enviarEmailEstadoOrden = async (orden, estado, motivo = null, aprobadoPor = null) => {
+export const enviarEmailEstadoOrden = async (orden, estado, motivo = null, aprobadoPor = null, { registroPrivado = false } = {}) => {
+    // 12-dic-2026 · El correo del Inicio sigue saliendo, sin registrar destinatarios ni errores con su contenido.
+    const registro = registroPrivado ? { log: () => {}, error: () => {} } : console;
     try {
-        console.log(`📧 [enviarEmailEstadoOrden] Iniciando envío para orden ${orden?.ticket_id || 'sin ticket'}, estado: ${estado}`);
+        registro.log(`📧 [enviarEmailEstadoOrden] Iniciando envío para orden ${orden?.ticket_id || 'sin ticket'}, estado: ${estado}`);
 
         if (!resend) {
-            console.error('❌ [enviarEmailEstadoOrden] Resend no está configurado (RESEND_API_KEY faltante)');
+            registro.error('❌ [enviarEmailEstadoOrden] Resend no está configurado (RESEND_API_KEY faltante)');
             return false;
         }
 
@@ -437,7 +439,7 @@ export const enviarEmailEstadoOrden = async (orden, estado, motivo = null, aprob
         let destinatarios = [];
 
         if (esAprobada) {
-            console.log('📧 [enviarEmailEstadoOrden] Buscando usuarios con rol "compras" activos...');
+            registro.log('📧 [enviarEmailEstadoOrden] Buscando usuarios con rol "compras" activos...');
 
             // Si la orden fue aprobada, enviar a usuarios con rol 'compras'
             const usuariosCompras = await Usuario.findAll({
@@ -445,32 +447,32 @@ export const enviarEmailEstadoOrden = async (orden, estado, motivo = null, aprob
                 attributes: ['email', 'nombre', 'rol', 'activo']
             });
 
-            console.log(`📧 [enviarEmailEstadoOrden] Usuarios encontrados: ${usuariosCompras.length}`);
+            registro.log(`📧 [enviarEmailEstadoOrden] Usuarios encontrados: ${usuariosCompras.length}`);
             usuariosCompras.forEach(u => {
-                console.log(`   - ${u.nombre} (${u.email || 'SIN EMAIL'}) - rol: ${u.rol}, activo: ${u.activo}`);
+                registro.log(`   - ${u.nombre} (${u.email || 'SIN EMAIL'}) - rol: ${u.rol}, activo: ${u.activo}`);
             });
 
             if (!usuariosCompras || usuariosCompras.length === 0) {
-                console.error('❌ [enviarEmailEstadoOrden] No hay usuarios con rol "compras" activos en la base de datos');
+                registro.error('❌ [enviarEmailEstadoOrden] No hay usuarios con rol "compras" activos en la base de datos');
                 return false;
             }
 
             destinatarios = usuariosCompras.map(u => u.email).filter(e => e && e.trim());
 
             if (destinatarios.length === 0) {
-                console.error('❌ [enviarEmailEstadoOrden] Usuarios de compras encontrados pero ninguno tiene email válido');
+                registro.error('❌ [enviarEmailEstadoOrden] Usuarios de compras encontrados pero ninguno tiene email válido');
                 return false;
             }
 
-            console.log(`📧 [enviarEmailEstadoOrden] Enviando email de aprobación a ${destinatarios.length} usuario(s) de compras: ${destinatarios.join(', ')}`);
+            registro.log(`📧 [enviarEmailEstadoOrden] Enviando email de aprobación a ${destinatarios.length} usuario(s) de compras: ${destinatarios.join(', ')}`);
         } else {
             // Si la orden fue rechazada, enviar al creador
             const creadorEmail = orden.creador?.email;
 
-            console.log(`📧 [enviarEmailEstadoOrden] Enviando email de rechazo al creador: ${creadorEmail || 'SIN EMAIL'}`);
+            registro.log(`📧 [enviarEmailEstadoOrden] Enviando email de rechazo al creador: ${creadorEmail || 'SIN EMAIL'}`);
 
             if (!creadorEmail) {
-                console.error('❌ [enviarEmailEstadoOrden] No se pudo enviar email: creador sin email');
+                registro.error('❌ [enviarEmailEstadoOrden] No se pudo enviar email: creador sin email');
                 return false;
             }
 
@@ -518,39 +520,43 @@ export const enviarEmailEstadoOrden = async (orden, estado, motivo = null, aprob
         // Si la orden fue aprobada, generar y adjuntar el PDF
         if (esAprobada) {
             try {
-                console.log(`📄 [enviarEmailEstadoOrden] Generando PDF para orden: ${orden.ticket_id}`);
+                registro.log(`📄 [enviarEmailEstadoOrden] Generando PDF para orden: ${orden.ticket_id}`);
                 const pdfBuffer = await generarPDFOrdenCompra(orden);
                 emailData.attachments = [{
                     filename: `Orden-Compra-${orden.ticket_id}.pdf`,
                     content: pdfBuffer
                 }];
-                console.log(`✅ [enviarEmailEstadoOrden] PDF generado exitosamente (${pdfBuffer.length} bytes)`);
+                registro.log(`✅ [enviarEmailEstadoOrden] PDF generado exitosamente (${pdfBuffer.length} bytes)`);
             } catch (pdfError) {
-                console.error(`❌ [enviarEmailEstadoOrden] Error al generar PDF:`, pdfError);
-                console.error(`   Stack:`, pdfError.stack);
+                registro.error(`❌ [enviarEmailEstadoOrden] Error al generar PDF:`, pdfError);
+                registro.error(`   Stack:`, pdfError.stack);
                 // Continuar enviando el email sin el PDF
             }
         }
 
-        console.log(`📧 [enviarEmailEstadoOrden] Enviando email a través de Resend...`);
-        console.log(`   From: ${emailData.from}`);
-        console.log(`   To: ${emailData.to.join(', ')}`);
-        console.log(`   Subject: ${emailData.subject}`);
+        registro.log(`📧 [enviarEmailEstadoOrden] Enviando email a través de Resend...`);
+        registro.log(`   From: ${emailData.from}`);
+        registro.log(`   To: ${emailData.to.join(', ')}`);
+        registro.log(`   Subject: ${emailData.subject}`);
 
         const { data, error } = await resend.emails.send(emailData);
 
         if (error) {
-            console.error(`❌ [enviarEmailEstadoOrden] Error al enviar email de estado:`, error);
-            console.error(`   Error details:`, JSON.stringify(error, null, 2));
+            // 12-dic-2026 · La decisión del Inicio registra el tipo del fallo de Resend.
+            if (registroPrivado) throw error;
+            registro.error(`❌ [enviarEmailEstadoOrden] Error al enviar email de estado:`, error);
+            registro.error(`   Error details:`, JSON.stringify(error, null, 2));
             return false;
         }
 
-        console.log(`✅ [enviarEmailEstadoOrden] Email enviado exitosamente. ID: ${data?.id}`);
-        console.log(`   Destinatarios: ${destinatarios.join(', ')}`);
+        registro.log(`✅ [enviarEmailEstadoOrden] Email enviado exitosamente. ID: ${data?.id}`);
+        registro.log(`   Destinatarios: ${destinatarios.join(', ')}`);
         return true;
     } catch (error) {
-        console.error(`❌ [enviarEmailEstadoOrden] Error inesperado:`, error);
-        console.error(`   Stack:`, error.stack);
+        // 12-dic-2026 · El Inicio recibe el fallo para poder registrarlo una sola vez.
+        if (registroPrivado) throw error;
+        registro.error(`❌ [enviarEmailEstadoOrden] Error inesperado:`, error);
+        registro.error(`   Stack:`, error.stack);
         return false;
     }
 };
