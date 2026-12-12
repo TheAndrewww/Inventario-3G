@@ -99,13 +99,18 @@ export async function cerrarEtapa(cuerpo, m = { ProduccionProyecto, avisar: avis
             if (transaction) avisos.push(aviso);
             else await avisar(aviso);
         }
-        // 11-dic-2026 · Una petición con etapas pendientes avisa al asistente aunque se haya cerrado otra etapa.
-        if (propuestas.length) return { codigo: 409, cuerpo: {
+        // 11-dic-2026 · Devolver 409 solo cuando todos los cierres pendientes quedaron en propuesta.
+        if (propuestas.length && !cerradas.length) return { codigo: 409, cuerpo: {
             ok: false, codigo: 'PROPUESTA', mensaje: 'El cierre de las etapas pendientes quedó para revisión en el tablero.',
             cerradas, propuestas
         } };
         console.log(`[puerta] ${d.quien} cerró ${cerradas.join(', ') || 'nada (ya estaba)'} de "${p.nombre}"${d.motivo ? ` (${d.motivo})` : ''}`);
-        return { codigo: 200, cuerpo: { ok: true, proyectoId: p.id, proyecto: p.nombre, cerradas, yaEstaban: plan.yaEstaban, etapa: p.etapa_actual, ...(registro ? { origen } : {}), ...(esperaCalidad ? { esperaCalidad: true } : {}) } };
+        // 11-dic-2026 · Confirmar lo que sí se guardó y mostrar lo que aún requiere revisión.
+        return { codigo: 200, cuerpo: {
+            ok: true, proyectoId: p.id, proyecto: p.nombre, cerradas, yaEstaban: plan.yaEstaban, etapa: p.etapa_actual,
+            ...(registro ? { origen } : {}), ...(esperaCalidad ? { esperaCalidad: true } : {}),
+            ...(propuestas.length ? { codigo: 'PROPUESTA_PARCIAL', propuestas } : {})
+        } };
     });
     for (const aviso of avisos) await avisar(aviso);
     return respuesta;

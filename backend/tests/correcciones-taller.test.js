@@ -277,17 +277,31 @@ test('11-dic-2026 · Los dos cierres por puerta consultan la corrección y anota
         tiene_manufactura: true, tiene_herreria: true, manufactura_completado: true, herreria_completado: false
     });
     t.mock.method(ProduccionProyecto, 'findByPk', async () => obra);
-    const m = { ProduccionProyecto, avisar: async () => {} };
+    // 11-dic-2026 · Confirmar que el cierre parcial avisa una sola vez y ya está guardado al avisar.
+    const avisos = [];
+    const m = { ProduccionProyecto, avisar: async ({ etapa }) => {
+        avisos.push({ etapa, guardado: registro('etapa', obra.id).cierres?.[etapa]?.origen });
+    } };
     assert.equal((await llamar(toggleEtapa, { id: 23 }, { etapa: 'manufactura', completado: false })).codigo, 200);
-    const r = await cerrarEtapa({ proyectoId: 23, etapa: 'todo', quien: 'Asistente de prueba' }, m, 'operacion');
-    assert.deepEqual(r.cuerpo.cerradas, ['herreria']);
-    assert.equal(r.cuerpo.propuestas[0].etapa, 'manufactura');
+    const pedirTodo = () => cerrarEtapa({ proyectoId: 23, etapa: 'todo', quien: 'Asistente de prueba' }, m, 'operacion');
+    const parcial = await pedirTodo();
+    assert.deepEqual(parcial.cuerpo.cerradas, ['herreria']);
+    assert.equal(parcial.cuerpo.propuestas[0].etapa, 'manufactura');
     assert.equal(obra.manufactura_completado, false);
     assert.equal(registro('etapa', 23).cierres.herreria.origen, 'operacion');
-    // 11-dic-2026 · Un cierre parcial debe dejar claro que aún hay algo pendiente.
+    assert.equal(parcial.codigo, 200);
+    assert.equal(parcial.cuerpo.ok, true);
+    assert.equal(parcial.cuerpo.codigo, 'PROPUESTA_PARCIAL');
+    assert.equal(obra.herreria_completado, true);
+
+    // 11-dic-2026 · Al repetir la petición ya solo queda lo que requiere revisión.
+    const r = await pedirTodo();
     assert.equal(r.codigo, 409);
     assert.equal(r.cuerpo.ok, false);
     assert.equal(r.cuerpo.codigo, 'PROPUESTA');
+    assert.deepEqual(r.cuerpo.cerradas, []);
+    assert.deepEqual(r.cuerpo.propuestas, parcial.cuerpo.propuestas);
+    assert.deepEqual(avisos, [{ etapa: 'herreria', guardado: 'operacion' }]);
 
     obra.etapa_actual = 'compras';
     await obra.save();
@@ -298,6 +312,16 @@ test('11-dic-2026 · Los dos cierres por puerta consultan la corrección y anota
     assert.equal(sofia.codigo, 409);
     assert.equal(sofia.cuerpo.ok, false);
     assert.equal(sofia.cuerpo.codigo, 'PROPUESTA');
+
+    // 11-dic-2026 · Con la bandera apagada se cierra como antes, aunque haya una corrección guardada.
+    process.env[BANDERA_EDICIONES_MANUALES] = '0';
+    obra.etapa_actual = 'produccion';
+    const sinBandera = await pedirTodo();
+    assert.deepEqual(sinBandera, { codigo: 200, cuerpo: {
+        ok: true, proyectoId: obra.id, proyecto: obra.nombre,
+        cerradas: ['manufactura'], yaEstaban: ['herreria'], etapa: 'instalacion'
+    } });
+    assert.deepEqual(avisos.map(aviso => aviso.etapa), ['herreria', 'manufactura']);
 });
 
 // 11-dic-2026 · Cerrar en el tablero resuelve la propuesta y permite un nuevo cierre tras un defecto.
@@ -381,6 +405,28 @@ test('El Índice guarda solo cambios y la revisión de etapa filtra antes de pag
     });
     const pagina = await listarCorreccionesTaller({ tipo: 'etapa', despues: 0 });
     assert.deepEqual(pagina, { registros: [{ clave: 'etapa:62', manual: { a: 'diseno' } }], siguiente: null });
+});
+
+// 11-dic-2026 · Los cierres sin corrección se ven en administración y no cuentan como propuestas.
+test('Administración puede consultar una etapa que solo tiene el origen del cierre', async t => {
+    preparar(t);
+    const cierre = { cierres: { herreria: { origen: 'operacion' } } };
+    const consultas = [];
+    t.mock.method(Configuracion, 'findAll', async opciones => {
+        const sql = sequelize.dialect.queryGenerator.selectQuery('configuracion', opciones);
+        consultas.push(sql);
+        return sql.includes("->'cierres' IS NOT NULL")
+            ? [{ id: 8, clave: 'taller-correcciones:etapa:71', valor: JSON.stringify(cierre) }]
+            : [];
+    });
+    const resultado = { registros: [{ clave: 'etapa:71', ...cierre }], siguiente: null };
+    assert.deepEqual(await listarCorreccionesTaller({ tipo: 'etapa', despues: 0 }), resultado);
+    assert.deepEqual(await listarCorreccionesTaller({ despues: 0 }), resultado);
+    assert.deepEqual(await listarCorreccionesTaller({ pendientes: true, despues: 0 }), { registros: [], siguiente: null });
+    const [porEtapa, todas, pendientes] = consultas;
+    assert.match(porEtapa, /OR .*->'cierres' IS NOT NULL.*ORDER BY.*LIMIT 101/);
+    assert.match(todas, /OR .*->'cierres' IS NOT NULL.*ORDER BY.*LIMIT 101/);
+    assert.doesNotMatch(pendientes, /->'cierres'/);
 });
 
 // 11-dic-2026 · Una marca sin referencia jamás se toma como un cambio posterior a la corrección.
@@ -483,6 +529,64 @@ for (const activada of [true, false]) {
             else assert.equal(tx, null);
         }
     });
+}
+
+// 11-dic-2026 · Dejar que Sequelize maneje el punto de guardado y simular el error de Postgres en cada lectura.
+for (const [dato, consulta] of [
+    ['de la obra', 'SELECT obra_id FROM produccion_proyectos'],
+    ['del pedido', 'SELECT id, obra_id FROM movimientos']
+]) {
+    for (const activada of [true, false]) {
+        test(`Un fallo al leer el ID ${dato} conserva el manejo de pedidos según la bandera (${activada})`, async t => {
+            for (const [bandera, valor] of Object.entries({ [BANDERA_EDICIONES_MANUALES]: activada ? '1' : '0', EMPATE_POR_OBRA: '1' })) {
+                const anterior = process.env[bandera];
+                process.env[bandera] = valor;
+                t.after(() => {
+                    if (anterior === undefined) delete process.env[bandera];
+                    else process.env[bandera] = anterior;
+                });
+            }
+            const errores = t.mock.method(console, 'error', () => {});
+            t.mock.method(sequelize.connectionManager, 'getConnection', async () => ({}));
+            t.mock.method(sequelize.connectionManager, 'releaseConnection', () => {});
+            t.mock.method(Movimiento, 'findAll', async () => [{ id: 1, proyecto: 'Otra obra ficticia' }]);
+            const fallo = new Error('Fallo simulado al leer obra_id');
+            const consultas = [];
+            let abortada = false;
+            t.mock.method(sequelize, 'query', async sql => {
+                consultas.push(sql);
+                if (sql.startsWith('ROLLBACK')) abortada = false;
+                assert.equal(abortada, false, 'La transacción sigue abortada');
+                if (sql.startsWith(consulta)) {
+                    abortada = true;
+                    throw fallo;
+                }
+                return [[]];
+            });
+
+            const obra = fila(ProduccionProyecto, { id: 1, nombre: 'Obra ficticia por cerrar', etapa_actual: 'instalacion' });
+            obra.etapa_actual = 'completado';
+            const transaction = await sequelize.transaction();
+            try {
+                await ProduccionProyecto.runHooks('afterUpdate', obra, { transaction });
+                assert.equal(errores.mock.callCount(), 1);
+                const [mensaje, detalle] = errores.mock.calls[0].arguments;
+                if (activada) {
+                    assert.match(mensaje, /Error al limpiar pedidos/);
+                    assert.equal(detalle, fallo);
+                    assert.ok(consultas.some(sql => sql.startsWith('ROLLBACK TO SAVEPOINT')));
+                    await sequelize.query('SELECT 1;', { transaction });
+                    await transaction.commit();
+                } else {
+                    assert.match(mensaje, /se anula por nombre como siempre/);
+                    assert.equal(detalle, fallo.message);
+                    assert.ok(consultas.every(sql => !sql.includes('SAVEPOINT')));
+                }
+            } finally {
+                if (!transaction.finished) await transaction.rollback();
+            }
+        });
+    }
 }
 
 // 11-dic-2026 · Poner al cierre detrás de un aval en curso y comprobar en qué orden pide los candados.

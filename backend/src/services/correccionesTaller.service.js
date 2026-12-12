@@ -65,7 +65,8 @@ export const listarCorreccionesTaller = async ({ tipo, despues, pendientes = fal
     // 11-dic-2026 · Filtrar antes de paginar para que las lecturas de fuentes no llenen la revisión.
     const valor = `(CASE WHEN "clave" LIKE '${PREFIJO}%' THEN CAST("valor" AS jsonb) ELSE '{}'::jsonb END)`;
     const conPropuestas = `COALESCE(${valor}->'propuestas', '{}'::jsonb) <> '{}'::jsonb`;
-    const conRevision = literal(`(${conPropuestas} OR ${valor}->'manual' IS NOT NULL)`);
+    // 11-dic-2026 · La oficina también consulta el origen de los cierres que no tuvieron corrección.
+    const conRevision = literal(`(${conPropuestas} OR ${valor}->'manual' IS NOT NULL OR ${valor}->'cierres' IS NOT NULL)`);
     const filas = await Configuracion.findAll({
         where: {
             clave: pendientes

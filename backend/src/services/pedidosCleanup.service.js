@@ -1,5 +1,7 @@
 import { Op } from 'sequelize';
 import { Movimiento, DetalleMovimiento, Articulo, SolicitudCompra } from '../models/index.js';
+// 11-dic-2026 · Aplicar el manejo de errores del punto de guardado solo a los cierres protegidos.
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
 
 const ESTADOS_ACTIVOS = ['pendiente', 'pendiente_aprobacion', 'aprobado', 'listo_para_entrega'];
 
@@ -120,7 +122,7 @@ export async function anularPedidosDeProyecto({ proyectoNombre, proyectoId = nul
 
 // Los tickets de la obra que se cierra. Sin EMPATE_POR_OBRA (o sin proyectoId): por nombre, la regla de siempre.
 // Con la bandera: primero por ID 3G (un ticket con ID es de la obra solo si es el mismo ID) y, si el ticket no lo trae,
-// por nombre. Si leer los ID falla, por nombre como hoy.
+// por nombre. Si leer los ID falla, se vuelve al nombre salvo en un cierre protegido con transacción.
 async function deLaObra(candidatos, { proyectoNombre, proyectoId, transaction }) {
     const porNombre = () => candidatos.filter(p => mismosProyectos(p.proyecto, proyectoNombre));
     const { empatePorObra, obraIdDeProyecto, obraIdsDeTickets, ticketEsDeLaObra } = await import('./obraId.service.js');
@@ -132,6 +134,8 @@ async function deLaObra(candidatos, { proyectoNombre, proyectoId, transaction })
             ticketObraId: ids.get(p.id), ticketProyecto: p.proyecto, obraId, proyectoNombre, mismosProyectos
         }));
     } catch (err) {
+        // 11-dic-2026 · El gancho debe deshacer el punto de guardado si falla la lectura de un ID.
+        if (transaction && respetarEdicionesManuales()) throw err;
         console.error('[ID 3G] no se pudo empatar por ID; se anula por nombre como siempre:', err.message);
         return porNombre();
     }
