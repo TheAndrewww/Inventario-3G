@@ -7,6 +7,8 @@ import {
     obtenerUnidadesPorArticulo,
     obtenerTodasLasUnidades,
     obtenerHistorialUnidad,
+    // 11-dic-2026 · Lista breve de usuarios para el cajón de asignación.
+    obtenerDestinatarios,
     asignarHerramienta,
     devolverHerramienta,
     cambiarEstadoUnidad,
@@ -21,8 +23,14 @@ import {
     diagnosticarProblemas
 } from '../controllers/herramientasRenta.controller.js';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
+// 11-dic-2026 · La bandera corrige el rol en las acciones acordadas y abre la lista de destinatarios.
+import { soloConPermisosAlmacen, verificarRolAlmacen } from '../utils/permisosAlmacen.js';
 
 const router = express.Router();
+
+// 11-dic-2026 · Apagada sigue la autenticación general; encendida pide también un rol de asignación.
+router.get('/destinatarios', soloConPermisosAlmacen, verificarToken,
+    verificarRol('administrador', 'almacen', 'encargado'), obtenerDestinatarios);
 
 /**
  * Todas las rutas requieren autenticación
@@ -62,7 +70,8 @@ router.get('/tipos/:id', obtenerTipoPorId);
  *   prefijo_codigo?: string (opcional, se genera automáticamente)
  * }
  */
-router.post('/tipos', verificarRol('administrador', 'almacenista'), crearTipo);
+// 11-dic-2026 · Con la bandera, Almacén también da de alta tipos de herramienta.
+router.post('/tipos', verificarRolAlmacen('administrador', 'almacenista'), crearTipo);
 
 // ========== RUTAS DE UNIDADES ==========
 
@@ -109,7 +118,8 @@ router.get('/historial/:unidadId', obtenerHistorialUnidad);
  *   observaciones?: string
  * }
  */
-router.post('/asignar', verificarRol('administrador', 'almacenista', 'encargado'), asignarHerramienta);
+// 11-dic-2026 · Con la bandera, Almacén puede prestar herramienta.
+router.post('/asignar', verificarRolAlmacen('administrador', 'almacenista', 'encargado'), asignarHerramienta);
 
 /**
  * POST /api/herramientas-renta/devolver/:unidadId
@@ -120,7 +130,8 @@ router.post('/asignar', verificarRol('administrador', 'almacenista', 'encargado'
  *   observaciones?: string
  * }
  */
-router.post('/devolver/:unidadId', verificarRol('administrador', 'almacenista', 'encargado'), devolverHerramienta);
+// 11-dic-2026 · Con la bandera, Almacén puede registrar devoluciones.
+router.post('/devolver/:unidadId', verificarRolAlmacen('administrador', 'almacenista', 'encargado'), devolverHerramienta);
 
 /**
  * PUT /api/herramientas-renta/unidades/:id/cambiar-estado
@@ -132,7 +143,8 @@ router.post('/devolver/:unidadId', verificarRol('administrador', 'almacenista', 
  *   motivo?: string
  * }
  */
-router.put('/unidades/:id/cambiar-estado', verificarRol('administrador', 'almacenista', 'encargado'), cambiarEstadoUnidad);
+// 11-dic-2026 · Con la bandera, Almacén puede cambiar el estado de una herramienta.
+router.put('/unidades/:id/cambiar-estado', verificarRolAlmacen('administrador', 'almacenista', 'encargado'), cambiarEstadoUnidad);
 
 // ========== RUTAS DE CONSULTA ==========
 
@@ -157,14 +169,16 @@ router.get('/por-equipo/:equipoId', obtenerHerramientasPorEquipo);
  * Generar código EAN-13 para una unidad específica
  * Acceso: Administrador, almacenista
  */
-router.post('/unidades/:unidadId/generar-ean13', verificarRol('administrador', 'almacenista'), generarCodigoEAN13Unidad);
+// 11-dic-2026 · Con la bandera, Almacén puede generar el código de una unidad.
+router.post('/unidades/:unidadId/generar-ean13', verificarRolAlmacen('administrador', 'almacenista'), generarCodigoEAN13Unidad);
 
 /**
  * POST /api/herramientas-renta/tipos/:tipoId/generar-codigos-masivo
  * Generar códigos EAN-13 para todas las unidades de un tipo
  * Acceso: Administrador, almacenista
  */
-router.post('/tipos/:tipoId/generar-codigos-masivo', verificarRol('administrador', 'almacenista'), generarCodigosMasivos);
+// 11-dic-2026 · Con la bandera, Almacén puede generar los códigos de un tipo.
+router.post('/tipos/:tipoId/generar-codigos-masivo', verificarRolAlmacen('administrador', 'almacenista'), generarCodigosMasivos);
 
 /**
  * GET /api/herramientas-renta/unidades/:unidadId/barcode

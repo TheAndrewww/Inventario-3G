@@ -18,6 +18,8 @@ import { limiteLogin, limiteCuentas3g } from '../middleware/limiteLogin.middlewa
 import { soloConCuentas3g } from '../services/cuentas3g.service.js';
 // 10-dic-2026 · El menú limpio consulta la preferencia con la sesión de siempre.
 import { soloConMenuTallerLimpio, responderMenuTaller } from '../utils/menuTaller.js';
+// 11-dic-2026 · La sesión consulta si están activos los permisos de Almacén.
+import { soloConPermisosAlmacen, responderPermisosAlmacen } from '../utils/permisosAlmacen.js';
 
 const router = express.Router();
 
@@ -80,6 +82,9 @@ router.get('/me', verificarToken, getMe);
 
 // 10-dic-2026 · La bandera y la selección de cuenta solo se leen para pintar el menú.
 router.get('/menu-taller', soloConMenuTallerLimpio, verificarToken, responderMenuTaller);
+
+// 11-dic-2026 · Apagada, la consulta sigue el recorrido de una ruta desconocida.
+router.get('/permisos-almacen', soloConPermisosAlmacen, verificarToken, responderPermisosAlmacen);
 
 /**
  * @route   PUT /api/auth/cambiar-password

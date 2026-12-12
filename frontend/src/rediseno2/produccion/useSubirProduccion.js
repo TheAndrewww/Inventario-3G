@@ -23,6 +23,8 @@ function leer(userId) {
         maxArchivos: Number(d?.maxArchivos) || 10,
         // N.º 38 (5-dic): el botón de arriba del tablero, solo si el servidor lo dice (TALLER_SUBIR_PRODUCCION_ARRIBA)
         arriba: d?.arriba === true,
+        // TAL-07 (11-dic-2026) · Las dos entradas a la subida usan las opciones de dibujo que manda el servidor.
+        ...(d?.imagenes === true ? { imagenes: true, dibujoApp: d.dibujoApp } : {}),
       }))
       .catch(() => APAGADO)
       .then((r) => { resultado = r; return r; });
@@ -30,7 +32,7 @@ function leer(userId) {
   return consulta;
 }
 
-/** { activo, puedeSubir, maxMB, maxArchivos, arriba, cargando } */
+/** { activo, puedeSubir, maxMB, maxArchivos, arriba, cargando[, imagenes, dibujoApp] } */
 export function useSubirProduccion() {
   const { user } = useAuth();
   const puede = !!user && ROLES_VEN_CARPETA.includes(user.rol);

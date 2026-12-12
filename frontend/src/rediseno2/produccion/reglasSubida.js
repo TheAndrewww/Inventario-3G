@@ -20,11 +20,15 @@ export const CARPETA_ANTERIORES = 'ANTERIORES';
 
 const sinAcentos = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 
-/** El nombre original sin ruta, sin .pdf y sin el área al frente si ya la traía (igual que el servidor). */
-export function limpiarNombre(original, area = null) {
+// TAL-07 (11-dic-2026) · Si se ofrecen fotos, la vista previa usa el nombre del PDF que se va a guardar.
+const EXTENSION_IMAGEN = /\.(jpe?g|png)$/i;
+const EXTENSION_PDF_O_IMAGEN = /\.(pdf|jpe?g|png)$/i;
+
+/** El nombre original sin ruta, sin extensión de subida y sin el área al frente si ya la traía. */
+export function limpiarNombre(original, area = null, { imagenes = false } = {}) {
   let base = String(original ?? '').normalize('NFC').split(/[\\/]/).pop();
   // eslint-disable-next-line no-control-regex -- se quitan a propósito los caracteres de control del nombre
-  base = base.replace(/\.pdf$/i, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  base = base.replace(imagenes ? EXTENSION_PDF_O_IMAGEN : /\.pdf$/i, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   if (area && PREFIJO_AREA[area]) {
     const m = new RegExp(`^${sinAcentos(PREFIJO_AREA[area])}\\s*[-–—:.]+\\s*`).exec(sinAcentos(base));
     if (m && base.length > m[0].length) base = base.slice(m[0].length);
@@ -34,36 +38,39 @@ export function limpiarNombre(original, area = null) {
 }
 
 /** Cómo se va a llamar en la carpeta: «HERRERÍA - Plano.pdf» / «MANUFACTURA - Plano.pdf». */
-export const nombreEnCarpeta = (area, original) => (PREFIJO_AREA[area] ? `${PREFIJO_AREA[area]} - ${limpiarNombre(original, area)}.pdf` : null);
+export const nombreEnCarpeta = (area, original, opciones) => (PREFIJO_AREA[area] ? `${PREFIJO_AREA[area]} - ${limpiarNombre(original, area, opciones)}.pdf` : null);
 
-const parecePDF = (archivo) => archivo?.type === 'application/pdf' || /\.pdf$/i.test(archivo?.name || '');
+// TAL-07 (11-dic-2026) · La pantalla admite JPG y PNG por tipo o extensión cuando el servidor puede convertirlos.
+const parecePDF = (archivo, { imagenes = false } = {}) => archivo?.type === 'application/pdf' || /\.pdf$/i.test(archivo?.name || '')
+  || (imagenes && (['image/jpeg', 'image/png'].includes(archivo?.type) || EXTENSION_IMAGEN.test(archivo?.name || '')));
 
 /**
  * Qué tiene cada archivo antes de subirlo. archivos: File[] (o { name, type, size }). Regresa
  * [{ archivo, nombre, nombreEnCarpeta, problema }] (problema null = se puede subir).
  */
-export function revisarArchivos(area, archivos = [], { maxMB = 25 } = {}) {
+export function revisarArchivos(area, archivos = [], { maxMB = 25, imagenes = false } = {}) {
   return [...archivos].map((archivo) => {
     const nombre = archivo?.name || 'Archivo';
     let problema = null;
-    if (!parecePDF(archivo)) problema = 'No es PDF';
+    if (!parecePDF(archivo, { imagenes })) problema = imagenes ? 'No es PDF, JPG ni PNG' : 'No es PDF';
     else if (Number(archivo.size) > maxMB * 1024 * 1024) problema = `Pesa más de ${maxMB} MB`;
     else if (area === 'manufactura' && sinAcentos(nombre).includes('HERRERIA')) {
       problema = 'Dice «herrería» en el nombre: el taller lo contaría como Herrería. Elige Herrería o cámbiale el nombre';
     } else if (area === 'manufactura' && /REPORTE[ _-]?DIARIO/.test(sinAcentos(nombre))) {
       problema = 'Con «reporte diario» en el nombre el taller no lo cuenta como producción';
     }
-    return { archivo, nombre, nombreEnCarpeta: area ? nombreEnCarpeta(area, nombre) : null, problema };
+    return { archivo, nombre, nombreEnCarpeta: area ? nombreEnCarpeta(area, nombre, { imagenes }) : null, problema };
   });
 }
 
 /** ¿Se puede subir? { listo, motivo } (el motivo va en el botón apagado). */
-export function puedeSubir({ area, revisados = [], maxArchivos = 10, subiendo = false, sinCarpeta = false }) {
+export function puedeSubir({ area, revisados = [], maxArchivos = 10, subiendo = false, sinCarpeta = false, imagenes = false }) {
   if (subiendo) return { listo: false, motivo: 'Subiendo…' };
   if (sinCarpeta) return { listo: false, motivo: 'La obra todavía no tiene carpeta de PRODUCCIÓN en Drive' };
   if (!area) return { listo: false, motivo: 'Elige el área: Manufactura o Herrería' };
-  if (!revisados.length) return { listo: false, motivo: 'Suelta uno o varios PDF' };
-  if (revisados.length > maxArchivos) return { listo: false, motivo: `Hasta ${maxArchivos} PDF por vez` };
+  // TAL-07 (11-dic-2026) · La ayuda del botón también menciona las fotos cuando se pueden subir.
+  if (!revisados.length) return { listo: false, motivo: imagenes ? 'Suelta un PDF o foto del dibujo (JPG o PNG)' : 'Suelta uno o varios PDF' };
+  if (revisados.length > maxArchivos) return { listo: false, motivo: `Hasta ${maxArchivos} ${imagenes ? 'archivos' : 'PDF'} por vez` };
   if (revisados.some((r) => r.problema)) return { listo: false, motivo: 'Quita o corrige los archivos marcados' };
   return { listo: true, motivo: null };
 }

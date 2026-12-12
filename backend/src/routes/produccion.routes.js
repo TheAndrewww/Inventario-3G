@@ -24,6 +24,8 @@ import {
     verPlanoTerminal
 } from '../controllers/produccion.controller.js';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
+// 11-dic-2026 · La bandera corrige el rol de Almacén para el alta de proyectos.
+import { verificarRolAlmacen } from '../utils/permisosAlmacen.js';
 import { codigoDeTerminal, limiteValidarCodigo, estadoCodigosTerminal } from '../middleware/codigoTerminal.middleware.js';
 import { crearRutasSubirProduccion } from './subirProduccion.routes.js';
 
@@ -177,7 +179,8 @@ router.post('/:id/reabrir-manufactura', reabrirManufactura);
  * Crear nuevo proyecto
  * Acceso: Administrador, Almacenista
  */
-router.post('/', verificarRol('administrador', 'almacenista'), crearProyecto);
+// 11-dic-2026 · Con la bandera, Almacén también puede crear proyectos.
+router.post('/', verificarRolAlmacen('administrador', 'almacenista'), crearProyecto);
 
 /**
  * PUT /api/produccion/:id
