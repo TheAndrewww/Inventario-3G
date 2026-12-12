@@ -20,6 +20,8 @@ import { Op } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { notificarPorRol, crearNotificacion } from './notificaciones.controller.js';
 import { isoMexico } from '../utils/revisarConfig.js';
+// 12-dic-2026 · La decisión de compra se comparte con la puerta del Inicio.
+import { aprobarOrdenCompra, rechazarOrdenCompra } from '../services/decisionOrdenCompra.service.js';
 
 /**
  * Costo con el que se valúa una partida de la orden.
@@ -3641,204 +3643,24 @@ export const generarSolicitudesStockBajo = async (req, res) => {
   }
 };
 
-/**
- * Aprobar una orden de compra (solo administradores)
- */
+// 12-dic-2026 · El botón de Planta conserva su respuesta y usa el mismo servicio que el Inicio.
 export const aprobarOrden = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const orden = await OrdenCompra.findByPk(id, {
-      include: [
-        { model: Usuario, as: 'creador', attributes: ['id', 'nombre', 'email'] },
-        { model: Proveedor, as: 'proveedor', attributes: ['id', 'nombre'] },
-        {
-          model: DetalleOrdenCompra,
-          as: 'detalles',
-          include: [{
-            model: Articulo,
-            as: 'articulo',
-            include: [{ model: Categoria, as: 'categoria' }]
-          }]
-        }
-      ]
-    });
-
-    if (!orden) {
-      return res.status(404).json({ success: false, message: 'Orden no encontrada' });
-    }
-
-    if (orden.estado !== 'pendiente_aprobacion') {
-      return res.status(400).json({
-        success: false,
-        message: `No se puede aprobar una orden con estado "${orden.estado}". Solo se pueden aprobar órdenes pendientes de aprobación.`
-      });
-    }
-
-    await orden.update({
-      estado: 'enviada',
-      motivo_rechazo: null,
-      aprobado_por_id: req.usuario.id,
-      fecha_aprobacion: new Date(),
-      fecha_envio: new Date()
-    });
-
-    // Notificar al creador de la orden
-    try {
-      await crearNotificacion({
-        usuario_id: orden.usuario_creador_id,
-        tipo: 'orden_estado_cambiado',
-        titulo: '✅ Orden de compra aprobada',
-        mensaje: `${req.usuario.nombre} aprobó tu orden ${orden.ticket_id}. Ya está lista para enviar al proveedor.`,
-        url: '/ordenes-compra',
-        datos_adicionales: {
-          orden_id: orden.id,
-          ticket_id: orden.ticket_id,
-          aprobado_por: req.usuario.nombre
-        }
-      });
-    } catch (notifError) {
-      console.error('Error al notificar aprobación:', notifError);
-    }
-
-    // Enviar email a usuarios de compras (fire-and-forget)
-    enviarEmailEstadoOrden(orden, 'aprobada', null, req.usuario.nombre).catch(e => {
-      console.error('❌ [aprobarOrden] Error al enviar email:', e.message);
-      console.error('   Stack:', e.stack);
-    });
-
-    // Almacén se entera de lo que va a llegar (sin importes): es quien lo va a recibir.
-    import('../services/whatsapp.service.js')
-      .then(({ avisarRequisicionesOrdenAprobada }) => avisarRequisicionesOrdenAprobada(orden))
-      .catch(e => console.error('Error al avisar a Requisiciones:', e.message));
-
-    res.json({
-      success: true,
-      message: `Orden ${orden.ticket_id} aprobada exitosamente`,
-      data: { orden }
-    });
-
-  } catch (error) {
-    console.error('Error al aprobar orden:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error al aprobar la orden',
-      error: error.message
-    });
-  }
+  const { codigo, cuerpo } = await aprobarOrdenCompra({ id: req.params.id, usuario: req.usuario });
+  return codigo === 200 ? res.json(cuerpo) : res.status(codigo).json(cuerpo);
 };
 
-/**
- * Rechazar una orden de compra (solo administradores)
- */
+// 12-dic-2026 · Devolver desde el Inicio y rechazar en Planta hacen los mismos cambios y avisos.
 export const rechazarOrden = async (req, res) => {
-  const transaction = await sequelize.transaction();
-
-  try {
-    const { id } = req.params;
-    const { motivo } = req.body;
-
-    if (!motivo || motivo.trim() === '') {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        message: 'Se requiere un motivo de rechazo'
-      });
+  const { codigo, cuerpo } = await rechazarOrdenCompra({
+    id: req.params.id,
+    usuario: req.usuario,
+    // 12-dic-2026 · Lee el cuerpo dentro de la transacción, igual que antes.
+    get motivo() {
+      const { motivo } = req.body;
+      return motivo;
     }
-
-    const orden = await OrdenCompra.findByPk(id, {
-      include: [
-        { model: Usuario, as: 'creador', attributes: ['id', 'nombre', 'email'] },
-        { model: Proveedor, as: 'proveedor', attributes: ['id', 'nombre'] }
-      ],
-      transaction
-    });
-
-    if (!orden) {
-      await transaction.rollback();
-      return res.status(404).json({ success: false, message: 'Orden no encontrada' });
-    }
-
-    if (orden.estado !== 'pendiente_aprobacion') {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        message: `No se puede rechazar una orden con estado "${orden.estado}". Solo se pueden rechazar órdenes pendientes de aprobación.`
-      });
-    }
-
-    await orden.update({
-      estado: 'rechazada',
-      motivo_rechazo: motivo.trim(),
-      aprobado_por_id: req.usuario.id,
-      fecha_aprobacion: new Date()
-    }, { transaction });
-
-    // Revertir solicitudes asociadas a esta orden (canceladas o en_orden) a pendiente
-    const solicitudesRevertidas = await SolicitudCompra.update(
-      {
-        estado: 'pendiente',
-        orden_compra_id: null,
-        observaciones: `[Revertida automáticamente] La orden ${orden.ticket_id} fue rechazada. Solicitud vuelve a estado pendiente.`
-      },
-      {
-        where: {
-          orden_compra_id: id,
-          estado: { [Op.in]: ['cancelada', 'en_orden'] }
-        },
-        transaction
-      }
-    );
-
-    if (solicitudesRevertidas[0] > 0) {
-      console.log(`✅ ${solicitudesRevertidas[0]} solicitud(es) revertidas a pendiente por rechazo de orden ${orden.ticket_id}`);
-    }
-
-    await transaction.commit();
-
-    // Notificar al creador de la orden
-    try {
-      await crearNotificacion({
-        usuario_id: orden.usuario_creador_id,
-        tipo: 'orden_estado_cambiado',
-        titulo: '❌ Orden de compra rechazada',
-        mensaje: `${req.usuario.nombre} rechazó tu orden ${orden.ticket_id}. Motivo: ${motivo.trim()}`,
-        url: '/ordenes-compra',
-        datos_adicionales: {
-          orden_id: orden.id,
-          ticket_id: orden.ticket_id,
-          rechazado_por: req.usuario.nombre,
-          motivo: motivo.trim()
-        }
-      });
-    } catch (notifError) {
-      console.error('Error al notificar rechazo:', notifError);
-    }
-
-    // Enviar email al creador (fire-and-forget)
-    enviarEmailEstadoOrden(orden, 'rechazada', motivo.trim(), req.usuario.nombre).catch(e => {
-      console.error('❌ [rechazarOrden] Error al enviar email:', e.message);
-      console.error('   Stack:', e.stack);
-    });
-
-    res.json({
-      success: true,
-      message: `Orden ${orden.ticket_id} rechazada`,
-      data: {
-        orden,
-        solicitudes_revertidas: solicitudesRevertidas[0]
-      }
-    });
-
-  } catch (error) {
-    await transaction.rollback();
-    console.error('Error al rechazar orden:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error al rechazar la orden',
-      error: error.message
-    });
-  }
+  });
+  return codigo === 200 ? res.json(cuerpo) : res.status(codigo).json(cuerpo);
 };
 
 /**

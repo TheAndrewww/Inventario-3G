@@ -246,7 +246,8 @@ export const avisarResultadoConteo = async ({ proveedor, ticketOrden, faltantes,
  * Avisa a ALMACÉN que una orden ya se autorizó: qué se pidió y cuándo se espera.
  * Va sin importes ni proveedor de más: es para que sepan qué va a llegar y lo esperen.
  */
-export const avisarRequisicionesOrdenAprobada = async (orden) => {
+// 12-dic-2026 · Al aprobar desde el Inicio se encola el mismo aviso sin registrar errores con su contenido.
+export const avisarRequisicionesOrdenAprobada = async (orden, { registroPrivado = false } = {}) => {
     if (!isWhatsAppEnabled() || !orden) return false;
 
     const articulos = (orden.detalles || []).map(d => {
@@ -283,6 +284,8 @@ export const avisarRequisicionesOrdenAprobada = async (orden) => {
         });
         return true;
     } catch (error) {
+        // 12-dic-2026 · El Inicio recibe el fallo para registrar solo su tipo.
+        if (registroPrivado) throw error;
         console.error('⚠️ No se pudo encolar el aviso de orden aprobada:', error.message);
         return false;
     }

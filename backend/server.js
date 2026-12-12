@@ -17,6 +17,8 @@ import { ejecutarAutoMigracion } from './src/utils/autoMigrate.js';
 import { verificarToken, esAdministrador, verificarTokenOpcional } from './src/middleware/auth.middleware.js';
 import { avisarConfigAlArrancar, cerrarSiFalta, cerrarTerminalSiFalta, cuerpoSalud } from './src/utils/revisarConfig.js';
 import crearPuertas from './src/routes/sistemas/index.js';
+// 12-dic-2026 · La decisión del Inicio devuelve 400 por JSON mal formado cuando la bandera está encendida.
+import { inicioDecideEncendido, jsonInvalidoDecidirInicio } from './src/routes/sistemas/decidir.js';
 import { crearRutasCalidad, PREFIJO_CALIDAD } from './src/routes/calidad.routes.js';
 import { crearRutasVistaUnica, PREFIJO_VISTA_UNICA } from './src/routes/vistaUnica.routes.js';
 
@@ -94,6 +96,8 @@ app.use(cors({
 }));
 
 app.use(express.json());
+// 12-dic-2026 · Contesta antes del manejo general de errores para no registrar el cuerpo de una decisión inválida.
+if (inicioDecideEncendido()) app.use(jsonInvalidoDecidirInicio);
 app.use(express.urlencoded({ extended: true }));
 
 // Servir archivos estáticos ANTES de otros middlewares (QR, imágenes)

@@ -41,7 +41,7 @@
  *     cerradas desde el primer día no tumban nada). Llave u origen que no corresponden: 401. Sin el alcance: 403.
  *   - 60 peticiones por minuto por origen (429 con Retry-After). Registro de hora, origen, ruta, código y duración;
  *     sin IP, sin llaves y sin contenido.
- *   - Por /api/inicio3g/v1 nadie escribe: cualquier método que no sea GET responde 405.
+ *   - 12-dic-2026 · /api/inicio3g/v1 solo lee, salvo POST /decidir con TALLER_INICIO_DECIDE encendida e inicio.decidir.
  *   - Las escrituras de /api/sistemas/v1 (PLA-14; llegan también en PLA-16, PLA-17 y PLA-20) exigen Idempotency-Key, que se
  *     recuerda 7 días (tabla idempotencia_sistemas): la misma llave con el mismo cuerpo devuelve la misma respuesta sin
  *     volver a escribir; con otro cuerpo, 409.
@@ -71,6 +71,8 @@ import { leerPreparados } from './preparados.js';
 import { leerEtapas, esCierreDeSofia, cerrarEtapaSofia } from './etapasSofia.js';
 import { panelCalidad } from '../../utils/banderasCalidad.js';
 import { recibirSugerencias } from '../../services/calidad.service.js';
+// 12-dic-2026 · La puerta nueva usa el mismo id que la lista de órdenes por autorizar.
+import { idPendienteOrden, inicioDecideEncendido, recibirDecisionInicio, RUTA_DECIDIR_INICIO } from './decidir.js';
 
 export const ALCANCE_CALIDAD = 'calidad.sugerir';
 export const ALCANCE_REABRIR = 'produccion.reabrir';
@@ -153,11 +155,19 @@ export const exigirAlgunAlcance = (alcances) => (req, res, next) => (alcances.so
     ? next()
     : error(res, 403, `Esta llave no tiene el alcance «${alcances.join('» ni «')}».`));
 
+// 12-dic-2026 · Ambas puertas comparten la limpieza de respuestas vencidas.
+let ultimaLimpieza = 0;
+const limpiarIdempotencia = async (ahora) => {
+    if (Date.now() - ultimaLimpieza > 60 * 60 * 1000) {
+        ultimaLimpieza = Date.now();
+        await Idempotencia.destroy({ where: { vence: { [Op.lte]: ahora } } });
+    }
+};
+
 /**
  * Escrituras entre sistemas: Idempotency-Key obligatoria y recordada 7 días por origen y ruta.
  * Las tareas que agreguen escrituras (PLA-14, PLA-16, PLA-17, PLA-20) las montan detrás de esto.
  */
-let ultimaLimpieza = 0;
 export const idempotente = async (req, res, next) => {
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
     const clave = String(req.get('Idempotency-Key') || '').trim();
@@ -167,10 +177,7 @@ export const idempotente = async (req, res, next) => {
     const huella = sha256(JSON.stringify(req.body ?? null)).toString('hex');
     const ahora = new Date();
     try {
-        if (Date.now() - ultimaLimpieza > 60 * 60 * 1000) {
-            ultimaLimpieza = Date.now();
-            await Idempotencia.destroy({ where: { vence: { [Op.lte]: ahora } } });
-        }
+        await limpiarIdempotencia(ahora);
         const previa = await Idempotencia.findOne({ where: { origen, clave, ruta } });
         if (previa && new Date(previa.vence) > ahora) {
             if (previa.huella_cuerpo !== huella) return error(res, 409, 'Esa Idempotency-Key ya se usó con otro contenido.');
@@ -289,7 +296,8 @@ const TITULO_CAMBIO = {
 };
 const PUESTOS = ['dir', 'oficina', 'asesor', 'supervisor', 'conta', 'almacen', 'compras', 'diseno'];
 
-export const pendientesPlanta = async ({ puesto = null } = {}) => {
+// 12-dic-2026 · Solo la lista del Inicio con su bandera anuncia decisiones en las órdenes pendientes.
+export const pendientesPlanta = async ({ puesto = null, puedeDecidir = false } = {}) => {
     const { OrdenCompra, Proveedor, SolicitudCambio, Articulo, Usuario } = await import('../../models/index.js');
     const { cancelacionProgramadaEncendida } = await import('../../controllers/ordenesCompra.controller.js');
     const ahora = Date.now();
@@ -305,7 +313,7 @@ export const pendientesPlanta = async ({ puesto = null } = {}) => {
         for (const o of ordenes) {
             const dias = (ahora - new Date(o.created_at).getTime()) / DIA_MS;
             lista.push({
-                id: `planta-oc-${String(o.ticket_id || o.id).toLowerCase().replace(/^oc-/, '')}`,
+                id: idPendienteOrden(o),
                 titulo: `Aprobar la orden de compra ${o.ticket_id}`,
                 detalle: `${o.proveedor?.nombre || 'Sin proveedor'} · ${pesos(o.total_estimado)}`,
                 monto: dinero(o.total_estimado),
@@ -322,7 +330,9 @@ export const pendientesPlanta = async ({ puesto = null } = {}) => {
                 persona: null,
                 accion: 'Aprobar',
                 url: `${frontend()}/ordenes-compra?orden=${encodeURIComponent(o.ticket_id)}`,
-                puestos: ['dir', 'compras']
+                puestos: ['dir', 'compras'],
+                // 12-dic-2026 · El Inicio pide motivo al devolver una orden.
+                ...(puedeDecidir && { decide: { opciones: ['aprobar', 'devolver'], motivo: ['devolver'] } })
             });
         }
     }
@@ -486,11 +496,15 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
     const router = express.Router();
     const registro = leerRegistro(env);
     const escribir = anotar || ((fila) => console.log('[puerta] ' + JSON.stringify(fila)));
+    // 12-dic-2026 · La escritura desde el Inicio requiere encender la bandera de Planta.
+    const puedeDecidir = inicioDecideEncendido(env);
 
     // Registro de cada petición (hora, origen, ruta, código y duración; sin IP ni contenido)
     router.use([PREFIJO_INICIO, PREFIJO_SISTEMAS], (req, res, next) => {
         const inicio = Date.now();
         const ruta = req.originalUrl.split('?')[0];
+        // 12-dic-2026 · También registra los intentos de decidir que no pasan la validación.
+        const esDecision = puedeDecidir && req.method === 'POST' && ruta.toLowerCase().replace(/\/$/, '') === RUTA_DECIDIR_INICIO;
         res.set('Cache-Control', 'no-store');
         res.on('finish', () => {
             escribir({
@@ -498,13 +512,18 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
                 origen: req.puerta ? req.puerta.origen : (/^[a-z0-9-]{2,30}$/.test(req.puertaOrigen || '') ? req.puertaOrigen : '—'),
                 ruta,
                 codigo: res.statusCode,
-                ms: Date.now() - inicio
+                ms: Date.now() - inicio,
+                // 12-dic-2026 · La bitácora de decisiones omite la persona, el motivo y las llaves.
+                ...(esDecision && { sistema: 'planta', id: null, decision: null, ...res.locals.decisionInicio })
             });
         });
         next();
     });
     router.use([PREFIJO_INICIO, PREFIJO_SISTEMAS], autenticarPuerta(registro));
-    // Por inicio3g solo se lee
+    // 12-dic-2026 · La única escritura con bandera usa la llave y los alcances de la puerta de hoy.
+    if (puedeDecidir) router.post(RUTA_DECIDIR_INICIO, exigirAlcance('inicio.decidir'), recibirDecisionInicio(limpiarIdempotencia));
+
+    // Por las demás rutas de inicio3g solo se lee
     router.use(PREFIJO_INICIO, (req, res, next) => (['GET', 'HEAD'].includes(req.method)
         ? next()
         : error(res, 405, 'Solo lectura: por /api/inicio3g nadie escribe.', { Allow: 'GET' })));
@@ -545,9 +564,10 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
     };
 
     router.get(`${PREFIJO_INICIO}/salud`, ...leer('inicio.leer', async () => cuerpoSalud({ detalle: true, piezasExtra: await piezasConBase() })));
+    // 12-dic-2026 · Anuncia opciones en las órdenes solo si Planta permite decidir desde el Inicio.
     router.get(`${PREFIJO_INICIO}/pendientes`, ...leer('inicio.leer', async (req) => {
         const puesto = puestoDe(req);
-        return puesto === '__otro__' ? { sistema: 'planta', generado: isoMexico(), pendientes: [] } : pendientesPlanta({ puesto });
+        return puesto === '__otro__' ? { sistema: 'planta', generado: isoMexico(), pendientes: [] } : pendientesPlanta({ puesto, puedeDecidir });
     }));
     router.get(`${PREFIJO_INICIO}/resumen`, ...leer('inicio.leer', async (req) => {
         const puesto = puestoDe(req);

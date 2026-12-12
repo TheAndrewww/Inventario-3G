@@ -172,6 +172,7 @@ export const eliminarNotificacion = async (req, res) => {
  * Se puede llamar desde otros controladores
  * Ahora también envía notificación push FCM
  */
+// 12-dic-2026 · Los avisos del Inicio conservan el envío sin registrar sus datos personales.
 export const crearNotificacion = async ({
   usuario_id,
   tipo,
@@ -179,7 +180,7 @@ export const crearNotificacion = async ({
   mensaje,
   url = null,
   datos_adicionales = null
-}) => {
+}, { registroPrivado = false } = {}) => {
   try {
     // Crear notificación en base de datos
     const notificacion = await Notificacion.create({
@@ -199,15 +200,15 @@ export const crearNotificacion = async ({
         url,
         tipo,
         datos: datos_adicionales || {}
-      });
+      }, { registroPrivado });
     } catch (fcmError) {
-      console.error('Error al enviar push FCM (no crítico):', fcmError.message);
+      if (!registroPrivado) console.error('Error al enviar push FCM (no crítico):', fcmError.message);
       // No lanzar error, la notificación en BD ya se creó
     }
 
     return notificacion;
   } catch (error) {
-    console.error('Error al crear notificación:', error);
+    if (!registroPrivado) console.error('Error al crear notificación:', error);
     throw error;
   }
 };
@@ -399,7 +400,8 @@ export const unregisterFCMToken = async (req, res) => {
 /**
  * Enviar notificación push FCM a un usuario específico
  */
-export const enviarPushFCM = async (usuario_id, { titulo, mensaje, url, tipo, datos = {} }) => {
+// 12-dic-2026 · El envío del Inicio no escribe el usuario ni detalles de los tokens en el registro.
+export const enviarPushFCM = async (usuario_id, { titulo, mensaje, url, tipo, datos = {} }, { registroPrivado = false } = {}) => {
   // Si messaging no está disponible, salir silenciosamente
   if (!messaging) {
     console.log('⚠️ Firebase Admin no configurado. No se envió notificación push.');
@@ -414,7 +416,7 @@ export const enviarPushFCM = async (usuario_id, { titulo, mensaje, url, tipo, da
     });
 
     if (tokens.length === 0) {
-      console.log(`ℹ️ Usuario ${usuario_id} no tiene tokens FCM registrados`);
+      if (!registroPrivado) console.log(`ℹ️ Usuario ${usuario_id} no tiene tokens FCM registrados`);
       return null;
     }
 
@@ -457,7 +459,7 @@ export const enviarPushFCM = async (usuario_id, { titulo, mensaje, url, tipo, da
       response.responses.forEach((resp, idx) => {
         if (!resp.success) {
           failedTokens.push(fcmTokens[idx]);
-          console.log(`❌ Token FCM inválido: ${resp.error?.message}`);
+          if (!registroPrivado) console.log(`❌ Token FCM inválido: ${resp.error?.message}`);
         }
       });
 
@@ -471,7 +473,7 @@ export const enviarPushFCM = async (usuario_id, { titulo, mensaje, url, tipo, da
 
     return response;
   } catch (error) {
-    console.error('❌ Error al enviar notificación FCM:', error);
+    if (!registroPrivado) console.error('❌ Error al enviar notificación FCM:', error);
     return null;
   }
 };
