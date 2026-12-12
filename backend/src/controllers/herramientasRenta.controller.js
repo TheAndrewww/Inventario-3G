@@ -502,6 +502,22 @@ export const obtenerUnidadesPorArticulo = async (req, res) => {
 
 // ============ CONTROLADORES - ASIGNACIÓN ============
 
+// 11-dic-2026 · El cajón de asignación solo necesita estos campos de los usuarios activos.
+export const obtenerDestinatarios = async (_req, res) => {
+    try {
+        const usuarios = await Usuario.findAll({
+            where: { activo: true },
+            attributes: ['id', 'nombre', 'puesto', 'rol', 'activo'],
+            order: [['nombre', 'ASC']]
+        });
+        const destinatarios = usuarios.filter((u) => u.activo).map(({ id, nombre, puesto, rol, activo }) =>
+            ({ id, nombre, puesto, rol, activo }));
+        return res.json({ success: true, data: { usuarios: destinatarios } });
+    } catch {
+        return res.status(500).json({ success: false, message: 'No se pudieron cargar los destinatarios' });
+    }
+};
+
 /**
  * Asignar herramienta a usuario o camioneta
  * POST /api/herramientas-renta/asignar

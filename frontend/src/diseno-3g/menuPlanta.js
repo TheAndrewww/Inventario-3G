@@ -6,7 +6,8 @@ import {
   PackageCheck, AlertTriangle, Truck, Factory, Gauge, Flag, CalendarDays, Briefcase, Wrench, UserRound, UserCog,
   BarChart3, ShoppingCart, History, ShoppingBag, Megaphone, Tablet,
 } from 'lucide-react';
-import { ALL_MENU_ITEMS, MENU_GRUPOS } from '../components/layout/Sidebar';
+// 11-dic-2026 · El riel y sus pestañas comparten el permiso de Herramientas de renta.
+import { ALL_MENU_ITEMS, MENU_GRUPOS, rolesDeRuta } from '../components/layout/Sidebar';
 
 // Preferencias del riel en claves PROPIAS (prefijo g3-): lo que se personaliza con Diseño 3G no toca el menú de siempre
 // (sidebar-hidden, sidebar-order y sidebar-suborder siguen siendo solo del menú de siempre).
@@ -63,12 +64,13 @@ export function heredarAjustesDelMenu(userId) {
 
 // Pestañas de un grupo (Compras) que ve el rol, en el orden que el usuario puso en el riel (o el de fábrica).
 // Misma regla que subPestanasGrupo del menú de siempre, pero con su propia clave.
-const subPestanasG3 = (grupoId, rol, userId) => {
+// 11-dic-2026 · Cada pestaña consulta los roles permitidos para su ruta.
+const subPestanasG3 = (grupoId, rol, userId, estadoAlmacen) => {
   const grupo = MENU_GRUPOS[grupoId];
   if (!grupo) return [];
   const saved = leerSubOrdenG3(userId, grupoId) || [];
   const orden = [...saved.filter((p) => grupo.orden.includes(p)), ...grupo.orden.filter((p) => !saved.includes(p))];
-  return orden.map((path) => ALL_MENU_ITEMS.find((i) => i.path === path)).filter((item) => item && item.roles.includes(rol));
+  return orden.map((path) => ALL_MENU_ITEMS.find((i) => i.path === path)).filter((item) => item && rolesDeRuta(item.path, estadoAlmacen).includes(rol));
 };
 
 // Nombre claro de cada pantalla (barra superior, riel y pestañas)
@@ -165,6 +167,8 @@ export const tituloDeSeccion = (id) => (SECCIONES_LIMPIAS[id] || SECCIONES[id])?
 
 // Pestañas visibles de una sección para el rol (y el usuario, por el orden guardado)
 export const pestanasDeSeccion = (id, rol, userId, menu) => {
+  // 11-dic-2026 · El estado del permiso aplica con cualquiera de los dos menús.
+  const estadoAlmacen = menu?.estadoAlmacen;
   // 10-dic-2026 · Se filtra cada pestaña con el rol de su vista original y la bandera de Calidad, cuando aplica.
   if (menu?.activo && SECCIONES_LIMPIAS[id]) {
     const pestanas = SECCIONES_LIMPIAS[id].pestanas;
@@ -172,15 +176,15 @@ export const pestanasDeSeccion = (id, rol, userId, menu) => {
       if (!menu.calidad || !['administrador', 'almacen'].includes(rol)) return [];
       return pestanas.filter((p) => p.path === RUTA_CALIDAD_OBRA || rolPuedeVerG3(rol, p.path));
     }
-    return pestanas.filter((p) => ALL_MENU_ITEMS.some((i) => i.path === p.path && i.roles.includes(rol)));
+    return pestanas.filter((p) => rolesDeRuta(p.path, estadoAlmacen)?.includes(rol));
   }
   if (id === 'compras') {
-    const pestanas = subPestanasG3('compras', rol, userId);
+    const pestanas = subPestanasG3('compras', rol, userId, estadoAlmacen);
     // 10-dic-2026 · Recepción sale de Compras. Un solo acceso lleva a Stock bajo y Consumo.
     return (menu?.activo ? pestanas.filter((i) => i.path !== '/recepcion-mercancia') : pestanas)
       .map((i) => ({ path: i.path, etiqueta: menu?.activo && i.path === '/stock-bajo' ? tituloDeSeccion('consumo') : TITULOS[i.path] || i.label, icono: ICONOS_COMPRAS[i.path] || i.icon }));
   }
-  return (SECCIONES[id]?.pestanas || []).filter((p) => ALL_MENU_ITEMS.some((i) => i.path === p.path && i.roles.includes(rol)));
+  return (SECCIONES[id]?.pestanas || []).filter((p) => rolesDeRuta(p.path, estadoAlmacen)?.includes(rol));
 };
 
 export const seccionDeRuta = (ruta, menu) => {
@@ -274,23 +278,28 @@ export const rielParaRol = (rol, userId, ocultos = new Set(), menu) => (menu?.ac
     if (it.seccion) {
       const pestanas = pestanasDeSeccion(it.seccion, rol, userId, menu);
       if (!pestanas.length) return null;
-      return { ...it, clave: it.seccion, destino: pestanas[0].path, rutas: pestanas.map((p) => p.path), oculto: ocultos.has(it.seccion) || pestanas.every((p) => ocultos.has(p.path)) };
+      // 11-dic-2026 · Almacén ve el nombre de la pantalla que puede abrir desde Herramienta.
+      const etiqueta = it.seccion === 'herramienta' && rol === 'almacen' ? pestanas[0].etiqueta : it.etiqueta;
+      return { ...it, etiqueta, clave: it.seccion, destino: pestanas[0].path, rutas: pestanas.map((p) => p.path), oculto: ocultos.has(it.seccion) || pestanas.every((p) => ocultos.has(p.path)) };
     }
     if (it.soloCalidad && !panelCalidadActivo) return null;
     // 10-dic-2026 · TAL-04 oculta la liga de esa cuenta. Recepción vive solo en Almacén con el menú limpio.
     if (menu?.activo && ((it.path === '/calendario' && menu.ocultarCalendario) || (g.id === 'compras' && it.path === '/recepcion-mercancia'))) return null;
     const base = it.soloG3 ? it : ALL_MENU_ITEMS.find((i) => i.path === it.path);
-    if (!base || !base.roles.includes(rol)) return null;
+    // 11-dic-2026 · Las vistas compartidas toman los roles de su ruta.
+    const roles = it.soloG3 ? it.roles : rolesDeRuta(it.path, menu?.estadoAlmacen);
+    if (!base || !roles?.includes(rol)) return null;
     return { ...it, clave: it.path, destino: it.path, rutas: [it.path], etiqueta: it.etiqueta || TITULOS[it.path] || base.label, oculto: ocultos.has(it.path) };
   }).filter(Boolean),
-})).concat(otrosParaRol(rol, ocultos)).filter((g) => g.items.length);
+})).concat(otrosParaRol(rol, ocultos, menu?.estadoAlmacen)).filter((g) => g.items.length);
 
 // Red de seguridad: si mañana se agrega una pantalla a ALL_MENU_ITEMS y no se pone en GRUPOS_RIEL, aparece en «Otros»
 // (nunca se queda sin ruta con Diseño 3G).
 const enRiel = () => new Set(GRUPOS_RIEL.flatMap((g) => g.items.flatMap((it) => (it.seccion ? SECCIONES[it.seccion].pestanas?.map((p) => p.path) || [] : [it.path]))));
-function otrosParaRol(rol, ocultos) {
+// 11-dic-2026 · Las rutas de Otros usan la misma comprobación de permisos.
+function otrosParaRol(rol, ocultos, estadoAlmacen) {
   const ya = enRiel();
-  const items = ALL_MENU_ITEMS.filter((i) => !ya.has(i.path) && i.grupo !== 'compras' && i.roles.includes(rol))
+  const items = ALL_MENU_ITEMS.filter((i) => !ya.has(i.path) && i.grupo !== 'compras' && rolesDeRuta(i.path, estadoAlmacen).includes(rol))
     .map((i) => ({ path: i.path, clave: i.path, destino: i.path, rutas: [i.path], etiqueta: TITULOS[i.path] || i.label, icono: i.icon, oculto: ocultos.has(i.path) }));
   return [{ id: 'otros', titulo: 'Otros', items }];
 }

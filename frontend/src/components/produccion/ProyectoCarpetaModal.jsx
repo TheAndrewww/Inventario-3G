@@ -111,6 +111,9 @@ const ProyectoCarpetaModal = ({ isOpen, onClose, proyecto, onSubido }) => {
               sinProduccion={noPasaPorProduccion(datosCarpeta?.proyecto || proyecto)}
               maxMB={subida.maxMB}
               maxArchivos={subida.maxArchivos}
+              // TAL-07 (11-dic-2026) · La ventana de la obra ofrece fotos si el servidor lo permite.
+              imagenes={subida.imagenes}
+              dibujoApp={subida.dibujoApp}
               resultado={resultado}
               alSubir={alSubir}
             />
