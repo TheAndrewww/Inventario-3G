@@ -1,3 +1,5 @@
+// 11-dic-2026 · La puerta conserva lo que corrigió una persona y deja el origen de su petición.
+import { conCorreccionDeEtapa, conCorreccionTaller, correccionParaCierre, dejarPropuesta, huellaCorreccion, claveCampana } from '../../services/correccionesTaller.service.js';
 import { ProduccionProyecto, CampanaControl } from '../../models/index.js';
 
 /**
@@ -57,30 +59,61 @@ async function avisarReal(datos) {
 }
 
 /** Cierra. `m` permite cambiar el modelo y el aviso en las pruebas. Devuelve { codigo, cuerpo }. */
-export async function cerrarEtapa(cuerpo, m = { ProduccionProyecto, avisar: avisarReal }) {
+export async function cerrarEtapa(cuerpo, m = { ProduccionProyecto, avisar: avisarReal }, origen = 'puerta') {
     const d = leerCierreEtapa(cuerpo);
     if (d.error) return { codigo: 400, cuerpo: { error: d.error } };
-    const p = await m.ProduccionProyecto.findByPk(d.proyectoId);
-    if (!p || p.activo === false) return { codigo: 404, cuerpo: { error: `No hay una obra activa con el proyectoId ${d.proyectoId}.` } };
-    const plan = planDeCierre(p, d.etapa);
-    if (plan.noLleva.length && d.etapa !== 'todo') {
-        return { codigo: 409, cuerpo: { error: `«${p.nombre}» no lleva ${plan.noLleva.join(' ni ')}.`, proyecto: p.nombre } };
-    }
-    if (d.etapa === 'todo' && !plan.cerrar.length && !plan.yaEstaban.length) {
-        return { codigo: 409, cuerpo: { error: `«${p.nombre}» no lleva manufactura ni herrería.`, proyecto: p.nombre } };
-    }
-    const cerradas = [];
-    let esperaCalidad = false;
-    for (const s of plan.cerrar) {
-        const previa = p.etapa_actual;
-        const r = await p.completarSubEtapaProduccion(s, null);
-        cerradas.push(s);
-        if (r.esperaCalidad) esperaCalidad = true;
-        await m.avisar({ proyecto: p, etapa: s, etapaNueva: r.proyecto.etapa_actual, etapaPrevia: r.autoAvanzado ? 'produccion' : previa, usuario: d.quien })
-            .catch((err) => console.error('⚠️ No se pudo avisar el cierre de la junta:', err.message));
-    }
-    console.log(`[puerta] ${d.quien} cerró ${cerradas.join(', ') || 'nada (ya estaba)'} de "${p.nombre}"${d.motivo ? ` (${d.motivo})` : ''}`);
-    return { codigo: 200, cuerpo: { ok: true, proyectoId: p.id, proyecto: p.nombre, cerradas, yaEstaban: plan.yaEstaban, etapa: p.etapa_actual, ...(esperaCalidad ? { esperaCalidad: true } : {}) } };
+    const avisos = [];
+    const avisar = (datos) => m.avisar(datos)
+        .catch((err) => console.error('⚠️ No se pudo avisar el cierre de la junta:', err.message));
+    const respuesta = await conCorreccionDeEtapa(d.proyectoId,
+        opciones => m.ProduccionProyecto.findByPk(d.proyectoId, opciones), async (p, registro, transaction) => {
+        if (!p || p.activo === false) return { codigo: 404, cuerpo: { error: `No hay una obra activa con el proyectoId ${d.proyectoId}.` } };
+        const plan = planDeCierre(p, d.etapa);
+        if (plan.noLleva.length && d.etapa !== 'todo') {
+            return { codigo: 409, cuerpo: { error: `«${p.nombre}» no lleva ${plan.noLleva.join(' ni ')}.`, proyecto: p.nombre } };
+        }
+        if (d.etapa === 'todo' && !plan.cerrar.length && !plan.yaEstaban.length) {
+            return { codigo: 409, cuerpo: { error: `«${p.nombre}» no lleva manufactura ni herrería.`, proyecto: p.nombre } };
+        }
+        const cerradas = [];
+        const propuestas = [];
+        let esperaCalidad = false;
+        for (const s of plan.cerrar) {
+            const previa = p.etapa_actual;
+            // 11-dic-2026 · Pedir el cierre de una etapa que una persona dejó abierta solo genera una propuesta.
+            const correccion = correccionParaCierre(registro, p, s);
+            if (correccion) {
+                propuestas.push(dejarPropuesta(registro, `puerta:${s}:${correccion.fecha}:${origen}`, {
+                    etapa: s, origen, quien: d.quien, motivo: d.motivo, correccion
+                }));
+                continue;
+            }
+            const r = await p.completarSubEtapaProduccion(s, null, transaction ? { transaction } : undefined);
+            if (registro) {
+                registro.cierres ??= {};
+                registro.cierres[s] = { origen, quien: d.quien, fecha: new Date().toISOString() };
+            }
+            cerradas.push(s);
+            if (r.esperaCalidad) esperaCalidad = true;
+            const aviso = { proyecto: p, etapa: s, etapaNueva: r.proyecto.etapa_actual, etapaPrevia: r.autoAvanzado ? 'produccion' : previa, usuario: d.quien };
+            if (transaction) avisos.push(aviso);
+            else await avisar(aviso);
+        }
+        // 11-dic-2026 · Devolver 409 solo cuando todos los cierres pendientes quedaron en propuesta.
+        if (propuestas.length && !cerradas.length) return { codigo: 409, cuerpo: {
+            ok: false, codigo: 'PROPUESTA', mensaje: 'El cierre de las etapas pendientes quedó para revisión en el tablero.',
+            cerradas, propuestas
+        } };
+        console.log(`[puerta] ${d.quien} cerró ${cerradas.join(', ') || 'nada (ya estaba)'} de "${p.nombre}"${d.motivo ? ` (${d.motivo})` : ''}`);
+        // 11-dic-2026 · Confirmar lo que sí se guardó y mostrar lo que aún requiere revisión.
+        return { codigo: 200, cuerpo: {
+            ok: true, proyectoId: p.id, proyecto: p.nombre, cerradas, yaEstaban: plan.yaEstaban, etapa: p.etapa_actual,
+            ...(registro ? { origen } : {}), ...(esperaCalidad ? { esperaCalidad: true } : {}),
+            ...(propuestas.length ? { codigo: 'PROPUESTA_PARCIAL', propuestas } : {})
+        } };
+    });
+    for (const aviso of avisos) await avisar(aviso);
+    return respuesta;
 }
 
 /** Semana ISO (lunes a domingo) y su año, como la pantalla del control de campaña. Pura. */
@@ -113,22 +146,32 @@ export const leerMarcaCampana = (b) => {
 };
 
 /** Marca ✗. `m` permite cambiar el modelo en las pruebas. Devuelve { codigo, cuerpo }. */
-export async function marcarCampana(cuerpo, m = { CampanaControl }) {
+export async function marcarCampana(cuerpo, m = { CampanaControl }, origen = 'puerta') {
     const d = leerMarcaCampana(cuerpo);
     if (d.error) return { codigo: 400, cuerpo: { error: d.error } };
     const c = celdaDeCampana(d.fecha);
     const donde = { year: c.year, quarter: c.quarter, area: d.area, week: c.week };
-    const previa = await m.CampanaControl.findOne({ where: donde });
-    const notaPrevia = String(previa?.note ?? '').trim();
-    // 24-nov (jefe): en el control de campaña se escribe en MAYÚSCULAS. Si la misma nota ya estaba en minúsculas, se
-    // reescribe en mayúsculas en su lugar (no se repite).
-    const nueva = d.nota.toLocaleUpperCase('es-MX');
-    const i = notaPrevia.toLocaleUpperCase('es-MX').indexOf(nueva);
-    const ya = previa?.status === 'bad' && i >= 0 && notaPrevia.slice(i, i + nueva.length) === nueva;
-    const nota = ya ? notaPrevia
-        : i >= 0 ? `${notaPrevia.slice(0, i)}${nueva}${notaPrevia.slice(i + nueva.length)}`
-            : (notaPrevia ? `${notaPrevia}\n• ${nueva}` : nueva).slice(0, 4000);
-    if (!ya) await m.CampanaControl.upsert({ ...donde, status: 'bad', note: nota });
-    console.log(`[puerta] ${d.quien} marcó ✗ ${d.area} semana ${c.week}${ya ? ' (ya estaba)' : ''}`);
-    return { codigo: 200, cuerpo: { ok: true, ...c, area: d.area, status: 'bad', nota, ya } };
+    // 11-dic-2026 · Identificar la celda también cuando todavía no tiene una fila.
+    return conCorreccionTaller('campana', claveCampana(donde), async (registro, transaction) => {
+        const previa = await m.CampanaControl.findOne({ where: donde, ...(transaction ? { transaction, lock: transaction.LOCK.UPDATE } : {}) });
+        // 11-dic-2026 · Una celda en bien solo cambia desde la pantalla. La puerta deja su nota aparte.
+        if (registro && previa?.status === 'good') {
+            const propuesta = dejarPropuesta(registro, huellaCorreccion([origen, d.nota.toLocaleUpperCase('es-MX')]), {
+                origen, quien: d.quien, status: 'bad', nota: d.nota.toLocaleUpperCase('es-MX')
+            });
+            return { codigo: 409, cuerpo: { ok: false, codigo: 'PROPUESTA', mensaje: 'La marca quedó para revisión en el tablero.', propuesta } };
+        }
+        const notaPrevia = String(previa?.note ?? '').trim();
+        // 24-nov (jefe): en el control de campaña se escribe en MAYÚSCULAS. Si la misma nota ya estaba en minúsculas, se
+        // reescribe en mayúsculas en su lugar (no se repite).
+        const nueva = d.nota.toLocaleUpperCase('es-MX');
+        const i = notaPrevia.toLocaleUpperCase('es-MX').indexOf(nueva);
+        const ya = previa?.status === 'bad' && i >= 0 && notaPrevia.slice(i, i + nueva.length) === nueva;
+        const nota = ya ? notaPrevia
+            : i >= 0 ? `${notaPrevia.slice(0, i)}${nueva}${notaPrevia.slice(i + nueva.length)}`
+                : (notaPrevia ? `${notaPrevia}\n• ${nueva}` : nueva).slice(0, 4000);
+        if (!ya) await m.CampanaControl.upsert({ ...donde, status: 'bad', note: nota }, transaction ? { transaction } : undefined);
+        console.log(`[puerta] ${d.quien} marcó ✗ ${d.area} semana ${c.week}${ya ? ' (ya estaba)' : ''}`);
+        return { codigo: 200, cuerpo: { ok: true, ...c, area: d.area, status: 'bad', nota, ya } };
+    });
 }

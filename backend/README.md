@@ -199,3 +199,20 @@ npm test
 ## 📝 Licencia
 
 Privado - 3G Arquitectura Textil
+
+### Correcciones del Taller y archivos de Ventas
+
+<!-- 11-dic-2026 · Documentar las banderas optativas y dónde revisar lo que dejan los procesos. -->
+
+- `TALLER_RESPETAR_EDICIONES_MANUALES=1` guarda las correcciones humanas y deja propuestas del Índice, del Libro, de los cierres por la puerta, del barrido, de los costos de factura y de las marcas de campaña. Viene apagada. Compras puede usar **Guardar cantidad** en la solicitud pendiente y ver ahí la reposición propuesta.
+- `TALLER_VENTAS_HOMONIMOS_REVISION=1` pide una coincidencia exacta por ID 3G cuando la obra ya tiene ID. Si Ventas no lo confirma, la ventana pide que la oficina valide con teléfono e ID 3G. Viene apagada y conserva las condiciones de `TALLER_ARCHIVOS_VENTAS`.
+
+El detalle de `/salud` muestra ambas banderas. Con la primera encendida, administración puede consultar `GET /api/configuracion/correcciones-taller` con `tipo=etapa|cantidad|costo|campana|factura` y seguir con `despues` usando el valor de `siguiente` que devuelve la consulta. Ahí quedan las propuestas, los orígenes de los cierres y el comprobante completo que recibió el Taller en la puerta de costos, con el UUID, la fecha, el proveedor y sus partidas. La puerta recibe esos datos sin un PDF ni un XML adjunto.
+
+<!-- 11-dic-2026 · Indicar cómo resolver lo que los procesos dejan pendiente. -->
+Con la primera bandera encendida, administración ve **Propuestas pendientes** en el tablero de producción. Para resolver un cierre, revisa la obra y marca la etapa en el tablero. Para resolver una marca de campaña, guarda la calificación y nota que correspondan en la celda indicada.
+
+<!-- 11-dic-2026 · Distinguir los cierres guardados de los que quedaron para revisión. -->
+Si todos los cierres pendientes o la marca de campaña quedan en propuesta, la puerta devuelve HTTP 409 con `ok: false` y `codigo: PROPUESTA`. Si se cerró al menos una etapa y otras quedaron en propuesta, devuelve HTTP 200 con `ok: true`, `cerradas`, `propuestas` y `codigo: PROPUESTA_PARCIAL`. El grupo de Producción recibe aviso de las etapas que sí se cerraron.
+
+El Índice no trae la hora de edición de la E. El Taller usa las marcas observadas en sus lecturas y recuerda en memoria las que siguen iguales. Si falta la referencia, la primera marca leída sirve para comparar las siguientes. En el Libro también compara `actualizado`. Para costos, las facturas con solo fecha del mismo día de la corrección y aquellas sin una fecha válida quedan para revisión.

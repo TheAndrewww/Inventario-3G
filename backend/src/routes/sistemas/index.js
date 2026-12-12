@@ -579,7 +579,8 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
     // producción) y las fallas de un área que marca ✗ en el control de campaña. Ver juntaCierres.js.
     const juntaEscribe = (alcance, ruta, fn) => router.post(`${PREFIJO_SISTEMAS}${ruta}`, exigirAlgunAlcance([alcance, ALCANCE_TICKETS, ALCANCE_ALMACEN]), async (req, res) => {
         try {
-            const { codigo, cuerpo } = await conTope(fn(req.body), 8000);
+            // 11-dic-2026 · El origen de la petición viene de la puerta autenticada.
+            const { codigo, cuerpo } = await conTope(fn(req.body, undefined, req.puerta?.origen || 'puerta'), 8000);
             res.status(codigo).json(cuerpo);
         } catch (e) {
             console.error(`[puerta] ${ruta}:`, e.message);
@@ -591,7 +592,7 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
     router.post(`${PREFIJO_SISTEMAS}/produccion/cerrar-etapa`, (req, res, next) => (esCierreDeSofia(req.body) ? next() : next('route')),
         exigirAlgunAlcance([ALCANCE_CIERRE, ALCANCE_REABRIR]), async (req, res) => {
             try {
-                const { codigo, cuerpo } = await conTope(cerrarEtapaSofia(req.body, req.puerta?.origen === 'sofia' ? 'Sofía (por Isa)' : req.puerta?.origen || 'puerta'), 8000);
+                const { codigo, cuerpo } = await conTope(cerrarEtapaSofia(req.body, req.puerta?.origen === 'sofia' ? 'Sofía (por Isa)' : req.puerta?.origen || 'puerta', undefined, req.puerta?.origen || 'puerta'), 8000);
                 res.status(codigo).json(cuerpo);
             } catch (e) {
                 console.error('[puerta] /produccion/cerrar-etapa (Sofía):', e.message);

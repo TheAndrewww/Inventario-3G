@@ -15,12 +15,15 @@
  *     Lo mismo que «✓ COMPLETADO» del tablero (completarEtapaActual + el aviso al grupo de Producción), solo si la obra
  *     SIGUE en esa etapa. La forma de Carla ({ proyectoId, etapa: manufactura|herreria…, quien }) no pasa por aquí: va a
  *     juntaCierres.js como siempre.
- *     → { ok, mensaje, proyecto: { id, nombre, etapa }, cierre: { de, a } }   ·  400 mal pedida · 404 sin obra · 409 no se puede
+ *     11-dic-2026 · El cierre devuelve de, a y el origen si quedó anotado. Una propuesta responde 409 con código PROPUESTA.
  */
 import { Op } from 'sequelize';
 import { ProduccionProyecto } from '../../models/index.js';
 import { leerQ, palabrasDeBusqueda, ordenarPorCoincidencia, tipoDeCoincidencia } from './preparados.js';
 import { sinDatos } from './produccion.js';
+
+// 11-dic-2026 · Los cierres de Diseño y Compras también pasan por la revisión de la puerta.
+import { conCorreccionDeEtapa, correccionParaCierre, dejarPropuesta } from '../../services/correccionesTaller.service.js';
 
 export const ETAPAS_SOFIA = ['diseno', 'compras'];
 const NOMBRE_ETAPA = { pendiente: 'Pendiente', diseno: 'Diseño', compras: 'Compras', produccion: 'Producción', instalacion: 'Preparado', completado: 'Completado' };
@@ -103,21 +106,37 @@ async function avisarReal(datos) {
 }
 
 /** POST /produccion/cerrar-etapa (forma de Sofía) → { codigo, cuerpo }. */
-export async function cerrarEtapaSofia(cuerpo, quien = 'Sofía', m = { ProduccionProyecto, avisar: avisarReal }) {
+export async function cerrarEtapaSofia(cuerpo, quien = 'Sofía', m = { ProduccionProyecto, avisar: avisarReal }, origen = 'puerta') {
     const d = leerCierreSofia(cuerpo);
     if (d.error) return { codigo: 400, cuerpo: { error: d.error } };
-    const p = await m.ProduccionProyecto.findByPk(d.id);
-    if (!p || p.activo === false) return { codigo: 404, cuerpo: { error: `No hay una obra activa con el proyecto ${d.id}.` } };
-    const nombre = nombreDe(p);
-    if (p.etapa_actual !== d.etapa) {
-        return { codigo: 409, cuerpo: { error: `«${nombre}» ya no está en ${NOMBRE_ETAPA[d.etapa]} (está en ${NOMBRE_ETAPA[p.etapa_actual] ?? p.etapa_actual}).`, proyecto: { id: p.id, nombre, etapa: p.etapa_actual } } };
-    }
-    const no = impedimento(p);
-    if (no) return { codigo: 409, cuerpo: { error: `No se puede cerrar ${NOMBRE_ETAPA[d.etapa]} de «${nombre}»: ${no}.`, proyecto: { id: p.id, nombre, etapa: p.etapa_actual } } };
+    const cambio = await conCorreccionDeEtapa(d.id,
+        opciones => m.ProduccionProyecto.findByPk(d.id, opciones), async (p, registro, transaction) => {
+        if (!p || p.activo === false) return { codigo: 404, cuerpo: { error: `No hay una obra activa con el proyecto ${d.id}.` } };
+        const nombre = nombreDe(p);
+        if (p.etapa_actual !== d.etapa) {
+            return { codigo: 409, cuerpo: { error: `«${nombre}» ya no está en ${NOMBRE_ETAPA[d.etapa]} (está en ${NOMBRE_ETAPA[p.etapa_actual] ?? p.etapa_actual}).`, proyecto: { id: p.id, nombre, etapa: p.etapa_actual } } };
+        }
+        const no = impedimento(p);
+        if (no) return { codigo: 409, cuerpo: { error: `No se puede cerrar ${NOMBRE_ETAPA[d.etapa]} de «${nombre}»: ${no}.`, proyecto: { id: p.id, nombre, etapa: p.etapa_actual } } };
 
-    const de = p.etapa_actual;
-    await p.completarEtapaActual(null, null);
-    const a = p.etapa_actual;
+        // 11-dic-2026 · Si la persona dejó esta etapa abierta, guardar la petición de cierre como propuesta.
+        const correccion = correccionParaCierre(registro, p, d.etapa);
+        if (correccion) {
+            const propuesta = dejarPropuesta(registro, `puerta:${d.etapa}:${correccion.fecha}:${origen}`, { etapa: d.etapa, origen, quien, correccion });
+            return { codigo: 409, cuerpo: { ok: false, codigo: 'PROPUESTA', mensaje: 'El cierre quedó para revisión en el tablero.', propuesta } };
+        }
+        const de = p.etapa_actual;
+        await p.completarEtapaActual(null, null, transaction ? { transaction } : undefined);
+        const a = p.etapa_actual;
+        if (registro) {
+            if (registro.etapas) delete registro.etapas[de];
+            registro.cierres ??= {};
+            registro.cierres[de] = { origen, quien, fecha: new Date().toISOString() };
+        }
+        return { p, nombre, de, a, anotado: Boolean(registro) };
+    });
+    if (cambio.cuerpo) return cambio;
+    const { p, nombre, de, a, anotado } = cambio;
     await m.avisar({ proyecto: p, etapa: de, etapaNueva: a, etapaPrevia: de, usuario: quien })
         .catch((err) => console.error('⚠️ No se pudo avisar el cierre de Sofía:', err.message));
     console.log(`[puerta] ${quien} cerró ${de} de "${p.nombre}" → ${a}`);
@@ -127,7 +146,8 @@ export async function cerrarEtapaSofia(cuerpo, quien = 'Sofía', m = { Produccio
             ok: true,
             mensaje: `Listo: ${nombre} cerró ${NOMBRE_ETAPA[de]} y pasó a ${NOMBRE_ETAPA[a] ?? a}.`,
             proyecto: { id: p.id, nombre, etapa: a },
-            cierre: { de, a }
+            // 11-dic-2026 · Mostrar el origen solo si quedó guardado con el cierre.
+            cierre: { de, a, ...(anotado ? { origen } : {}) }
         }
     };
 }

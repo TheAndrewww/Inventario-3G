@@ -47,6 +47,9 @@ const OrdenesCompraPage = ({ vista = 'ordenes' }) => {
   const [ordenAAnular, setOrdenAAnular] = useState(null);
   const [modalCancelarSolicitud, setModalCancelarSolicitud] = useState(false);
   const [solicitudACancelar, setSolicitudACancelar] = useState(null);
+  // 11-dic-2026 · El servidor indica si el ajuste se puede guardar en la solicitud.
+  const [guardarCantidadManual, setGuardarCantidadManual] = useState(false);
+  const [guardandoCantidad, setGuardandoCantidad] = useState(null);
   const [cantidadesSolicitudesEditadas, setCantidadesSolicitudesEditadas] = useState({});
 
   // Estados para edición de orden
@@ -129,6 +132,8 @@ const OrdenesCompraPage = ({ vista = 'ordenes' }) => {
       } else {
         const data = await ordenesCompraService.listarSolicitudes({ estado: 'pendiente' });
         setSolicitudes(data.data?.solicitudes || []);
+        // 11-dic-2026 · Las cantidades siguen siendo borradores locales con la bandera apagada.
+        setGuardarCantidadManual(data.data?.guardarCantidadManual === true);
         setSolicitudesSeleccionadas([]); // Limpiar selección al cambiar vista
         setCantidadesSolicitudesEditadas({}); // Limpiar cantidades editadas
       }
@@ -166,6 +171,22 @@ const OrdenesCompraPage = ({ vista = 'ordenes' }) => {
       ...prev,
       [solicitudId]: cantidad
     }));
+  };
+
+  // 11-dic-2026 · Confirmar el ajuste antes de quitar la propuesta que revisó Compras.
+  const guardarCantidad = async (id, cantidad) => {
+    if (guardandoCantidad !== null || cantidad === '') return;
+    setGuardandoCantidad(id);
+    try {
+      const respuesta = await ordenesCompraService.guardarCantidadSolicitud(id, cantidad);
+      setSolicitudes(prev => prev.map(s => s.id === id
+        ? { ...s, cantidad_solicitada: respuesta.data.cantidad, propuestaBarrido: null } : s));
+      toast.success('Cantidad guardada');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'No se pudo guardar la cantidad.');
+    } finally {
+      setGuardandoCantidad(null);
+    }
   };
 
   // Helper: Obtener el proveedor correcto (de artículo o herramienta)
@@ -923,6 +944,8 @@ const OrdenesCompraPage = ({ vista = 'ordenes' }) => {
         solicitudes={solicitudes}
         cantidadesSolicitudesEditadas={cantidadesSolicitudesEditadas}
         cambiarCantidad={handleCantidadSolicitudChange}
+        guardarCantidad={guardarCantidadManual && ['compras', 'almacen', 'administrador', 'diseñador'].includes(user?.rol) ? guardarCantidad : undefined}
+        guardandoCantidad={guardandoCantidad}
         obtenerProveedorSolicitud={obtenerProveedorSolicitud}
         armarOrden={handleClickSolicitud}
         abrirCancelar={handleAbrirModalCancelarSolicitud}

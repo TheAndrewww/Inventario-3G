@@ -25,6 +25,8 @@ export const useProduccionData = ({
     const [ultimaSync, setUltimaSync] = useState(null);
     // 10-dic-2026 · El texto de «Traer obras» sigue la bandera del servidor.
     const [traerDesdeOperacion, setTraerDesdeOperacion] = useState(false);
+    // 11-dic-2026 · Solo el tablero autorizado recibe la opción de revisar propuestas.
+    const [correccionesTaller, setCorreccionesTaller] = useState(false);
 
     const mountedRef = useRef(true);
 
@@ -128,6 +130,7 @@ export const useProduccionData = ({
 
             if (response.success && mountedRef.current) {
                 setTraerDesdeOperacion(response.data.taller2027SinDrive === true);
+                setCorreccionesTaller(response.data.correccionesTaller === true);
                 // C9 · PLA-07: festivos del negocio que manda el servidor (si no manda, solo los oficiales)
                 ponerFestivosNegocio(response.data.calendarioLaboral?.festivosNegocio);
                 let proys = flattenProyectos(response.data.resumen);
@@ -157,6 +160,11 @@ export const useProduccionData = ({
             const response = await produccionService.sincronizarConSheets();
             // 10-dic-2026 · Un fallo del Libro se muestra aunque los pedidos sí se hayan importado.
             const lecturas = response.data?.lecturas;
+            // 11-dic-2026 · Avisar al traer obras si quedó una diferencia para revisar.
+            const diferencias = response.data?.diferenciasEtapa;
+            if (diferencias > 0 && mountedRef.current) {
+                toast(diferencias === 1 ? 'Hay una diferencia de etapa para revisar.' : `Hay ${diferencias} diferencias de etapa para revisar.`);
+            }
             if (lecturas && mountedRef.current) {
                 const estados = { fallo: 'sin leer', sin_meses: 'sin meses', parcial: 'lectura parcial' };
                 const estado = (valor) => estados[valor] || 'leído';
@@ -388,6 +396,7 @@ export const useProduccionData = ({
         sincronizando,
         ultimaSync,
         traerDesdeOperacion,
+        correccionesTaller,
         cargarDatos,
         sincronizarSheets,
         sincronizarDrive,

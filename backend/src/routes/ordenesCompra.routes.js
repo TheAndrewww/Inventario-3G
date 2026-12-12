@@ -1,9 +1,12 @@
 import express from 'express';
+// 11-dic-2026 · La ruta nueva existe solo cuando Compras puede guardar el ajuste.
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
 import {
   crearOrdenCompra,
   listarOrdenesCompra,
   obtenerOrdenCompra,
   listarSolicitudesCompra,
+  guardarCantidadSolicitud,
   enviarOrdenCompra,
   actualizarEstadoOrden,
   actualizarOrdenCompra,
@@ -157,6 +160,13 @@ router.put(
 
 // Rutas de solicitudes de compra
 router.get('/solicitudes-compra', listarSolicitudesCompra);
+// 11-dic-2026 · Guardar la cantidad desde la misma pantalla que arma la orden.
+router.patch(
+  '/solicitudes-compra/:id/cantidad',
+  (req, res, next) => respetarEdicionesManuales() ? next() : next('route'),
+  verificarRol('compras', 'almacen', 'administrador', 'diseñador'),
+  guardarCantidadSolicitud
+);
 router.post(
   '/solicitudes-compra',
   verificarRol('compras', 'almacen', 'administrador', 'diseñador'),

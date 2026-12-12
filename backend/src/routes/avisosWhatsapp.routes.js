@@ -27,6 +27,10 @@ import { puedeCambiarDecision, ROLES_CANCELAN } from '../utils/ordenesWhatsapp.j
 import { taller2027SinDrive } from '../config/taller2027.js';
 import { leerCitasDelCorte, recuperarFechasHistoricas } from '../services/fechaInstalacion.service.js';
 
+// 11-dic-2026 · Guardar la evidencia del CFDI antes de responder qué costo se pudo aplicar.
+import { conCorreccionTaller, dejarPropuesta, facturaEsPosterior, huellaCorreccion } from '../services/correccionesTaller.service.js';
+import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
+
 const router = express.Router();
 
 /**
@@ -642,9 +646,26 @@ const normalizarTexto = (s) => String(s || '')
 
 router.post('/costos', async (req, res) => {
     try {
-        const { uuid, proveedor_rfc, proveedor_nombre, partidas } = req.body || {};
+        const { uuid, proveedor_rfc, proveedor_nombre, fecha, partidas } = req.body || {};
         if (!Array.isArray(partidas) || partidas.length === 0) {
             return res.status(400).json({ success: false, message: 'La factura no trae partidas con precio' });
+        }
+
+        // 11-dic-2026 · Conservar el comprobante recibido completo una sola vez, incluso si un costo queda pendiente.
+        let facturaId;
+        if (respetarEdicionesManuales()) {
+            const factura = {
+                uuid: uuid ?? null, fecha: fecha ?? null, proveedor_rfc: proveedor_rfc ?? null,
+                proveedor_nombre: proveedor_nombre ?? null,
+                partidas: partidas.map(partida => ({
+                    descripcion: partida?.descripcion, codigo: partida?.codigo, unidad: partida?.unidad,
+                    cantidad: partida?.cantidad, valor_unitario: partida?.valor_unitario
+                }))
+            };
+            facturaId = huellaCorreccion(factura);
+            await conCorreccionTaller('factura', facturaId, registro => {
+                registro.factura ??= { ...factura, registrada: new Date().toISOString() };
+            });
         }
 
         // El proveedor se busca por RFC (la prueba dura del CFDI) y si no, por nombre.
@@ -657,6 +678,9 @@ router.post('/costos', async (req, res) => {
         }
 
         const resultado = { uuid, proveedor: proveedor?.nombre || null, actualizados: 0, sin_cruce: 0, unidad_distinta: 0 };
+
+        // 11-dic-2026 · Devolver los precios que quedaron pendientes de revisión.
+        if (respetarEdicionesManuales()) resultado.diferencias = [];
 
         for (const partida of partidas) {
             const precio = parseFloat(partida.valor_unitario) || 0;
@@ -694,17 +718,45 @@ router.post('/costos', async (req, res) => {
                 continue;
             }
 
-            // Precio del proveedor (se crea la relación si no existía) y costo del artículo,
-            // que es el que la orden de compra usa para calcular su total.
-            if (proveedor) {
-                const [rel] = await ArticuloProveedor.findOrCreate({
-                    where: { articulo_id: articulo.id, proveedor_id: proveedor.id },
-                    defaults: { articulo_id: articulo.id, proveedor_id: proveedor.id, costo_unitario: precio, sku_proveedor: codigo || null }
-                });
-                await rel.update({ costo_unitario: precio, ...(codigo && !rel.sku_proveedor ? { sku_proveedor: codigo } : {}) });
-            }
-            await articulo.update({ costo_unitario: precio });
-            resultado.actualizados += 1;
+            // 11-dic-2026 · Comparar con la corrección del artículo y con la de este proveedor.
+            const cambio = await conCorreccionTaller('costo', articulo.id, async (registro, transaction) => {
+                let huella, evidencia;
+                if (registro) {
+                    await articulo.reload({ transaction, lock: transaction.LOCK.UPDATE });
+                    evidencia = {
+                        origen: 'factura', facturaId, uuid: uuid ?? null, fechaFactura: fecha ?? null,
+                        articuloId: articulo.id, proveedorId: proveedor?.id ?? null,
+                        proveedor: { nombre: proveedor_nombre ?? null, rfc: proveedor_rfc ?? null },
+                        partida: { descripcion: partida.descripcion, codigo, unidad: partida.unidad, cantidad: partida.cantidad, precio }
+                    };
+                    huella = huellaCorreccion(evidencia);
+                    registro.facturas ??= {};
+                    if (registro.facturas[huella]) return registro.facturas[huella];
+                    const correcciones = [registro.manual, registro.proveedores?.[proveedor?.id]]
+                        .filter(manual => manual && !facturaEsPosterior(fecha, manual));
+                    if (correcciones.length) {
+                        const propuesta = dejarPropuesta(registro, huella, {
+                            ...evidencia, costoActual: articulo.costo_unitario, correcciones
+                        });
+                        return registro.facturas[huella] = { aplicada: false, propuesta };
+                    }
+                }
+                // Precio del proveedor (se crea la relación si no existía) y costo del artículo,
+                // que es el que la orden de compra usa para calcular su total.
+                if (proveedor) {
+                    const [rel] = await ArticuloProveedor.findOrCreate({
+                        where: { articulo_id: articulo.id, proveedor_id: proveedor.id },
+                        defaults: { articulo_id: articulo.id, proveedor_id: proveedor.id, costo_unitario: precio, sku_proveedor: codigo || null },
+                        ...(transaction ? { transaction } : {})
+                    });
+                    await rel.update({ costo_unitario: precio, ...(codigo && !rel.sku_proveedor ? { sku_proveedor: codigo } : {}) }, transaction ? { transaction } : undefined);
+                }
+                await articulo.update({ costo_unitario: precio }, transaction ? { transaction } : undefined);
+                if (registro) registro.facturas[huella] = { ...evidencia, aplicada: true, registrada: new Date().toISOString() };
+                return { aplicada: true };
+            });
+            if (cambio.aplicada) resultado.actualizados += 1;
+            else resultado.diferencias.push(cambio.propuesta);
         }
 
         console.log(`🏷️ Costos de ${resultado.proveedor || proveedor_nombre || 'proveedor'}: ${resultado.actualizados} actualizados, ${resultado.sin_cruce} sin cruce`);

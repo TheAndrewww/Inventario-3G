@@ -155,6 +155,9 @@ export const banderasPlanta = async () => {
     const { BANDERA_TALLER_2027, taller2027SinDrive } = await import('../config/taller2027.js');
     // TAL-06 (10-dic): se lee la misma bandera que usan el calendario y el tablero.
     const { BANDERA_ARCHIVOS_VENTAS, archivosVentasEncendida } = await import('../services/archivosVentas.service.js');
+    // 11-dic-2026 · Mostrar las dos banderas nuevas con su estado efectivo.
+    const { BANDERA_EDICIONES_MANUALES, BANDERA_HOMONIMOS_VENTAS, respetarEdicionesManuales, revisarHomonimosVentas } =
+        await import('../config/correccionesTaller.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
@@ -207,6 +210,9 @@ export const banderasPlanta = async () => {
         { nombre: 'TALLER_MENU_LIMPIO', encendida: menuTallerLimpio() },
         // TAL-06 (10-dic): archivos de Ventas de las obras de 2027 por la puerta de Ventas
         { nombre: BANDERA_ARCHIVOS_VENTAS, encendida: archivosVentasEncendida() },
+        // 11-dic-2026 · Correcciones humanas y revisión de ID en la lista de banderas de /salud.
+        { nombre: BANDERA_EDICIONES_MANUALES, encendida: respetarEdicionesManuales() },
+        { nombre: BANDERA_HOMONIMOS_VENTAS, encendida: revisarHomonimosVentas() },
         // Frente 03 (3-dic): obras de 2027 desde los pedidos de Operación
         { nombre: 'TALLER_OBRAS_DESDE_OPERACION', encendida: obrasDesdeOperacion() },
         { nombre: 'TALLER_CARPETA_ESTABLE', encendida: carpetaEstable() },

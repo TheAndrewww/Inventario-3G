@@ -83,6 +83,12 @@ const ordenesCompraService = {
     return response.data;
   },
 
+  // 11-dic-2026 · Guardar la cantidad sin convertir la solicitud en orden.
+  guardarCantidadSolicitud: async (id, cantidad) => {
+    const response = await api.patch(`/solicitudes-compra/${id}/cantidad`, { cantidad });
+    return response.data;
+  },
+
   // Cancelar solicitud de compra
   cancelarSolicitud: async (id, motivo) => {
     const response = await api.put(`/solicitudes-compra/${id}/cancelar`, { motivo });

@@ -1,3 +1,5 @@
+// 11-dic-2026 · Registrar la fecha de cambios de costo que sí hizo una persona.
+import { conCorreccionTaller } from '../services/correccionesTaller.service.js';
 import { Op } from 'sequelize';
 import { Articulo, Categoria, Ubicacion, Almacen, Proveedor, ArticuloProveedor, DetalleMovimiento, Movimiento, Usuario, SolicitudCompra, DetalleOrdenCompra, TipoHerramientaRenta, ChecklistItemArticulo, ConteoArticulo, AlmacenCategoria, Seccion } from '../models/index.js';
 
@@ -907,52 +909,79 @@ export const updateArticulo = async (req, res) => {
         // Si el usuario que edita es admin o encargado, marcar como revisado
         const esAdminOEncargado = ['administrador', 'encargado'].includes(req.usuario?.rol);
 
-        // Actualizar artículo
-        await articulo.update({
-            ...(codigo_ean13 && { codigo_ean13 }),
-            ...(codigo_tipo && { codigo_tipo }),
-            ...(nombre && { nombre }),
-            ...(descripcion !== undefined && { descripcion }),
-            ...(categoria_id && { categoria_id }),
-            ...(ubicacion_id && { ubicacion_id }),
-            ...(seccion_id !== undefined && { seccion_id: seccion_id || null }),
-            ...(proveedor_id !== undefined && { proveedor_id }),
-            ...(stock_actual !== undefined && { stock_actual }),
-            ...(stock_minimo !== undefined && { stock_minimo }),
-            ...(stock_maximo !== undefined && { stock_maximo }),
-            ...(unidad && { unidad }),
-            ...(costo_unitario !== undefined && { costo_unitario }),
-            ...(imagen !== undefined && { imagen }),
-            // Activar/desactivar directo solo lo puede hacer el administrador.
-            // Almacén (y compras) deben pasar por una solicitud de reactivación.
-            ...(activo !== undefined && req.usuario?.rol === 'administrador' && { activo }),
-            ...(es_herramienta !== undefined && { es_herramienta }),
-            // pendiente_revision (Nuevos Registros):
-            //  - mantener_pendiente:true  → NO se toca (el admin sigue editando la fila)
-            //  - pendiente_revision explícito de admin/encargado → se aplica (botón Autorizar)
-            //  - cualquier otra edición de admin/encargado → se marca revisado (comportamiento previo)
-            ...(esAdminOEncargado && mantener_pendiente !== true && {
-                pendiente_revision: pendiente_revision !== undefined ? !!pendiente_revision : false
-            })
-        });
-
-        // Actualizar múltiples proveedores si se proporcionaron
-        if (proveedores_ids && Array.isArray(proveedores_ids)) {
-            // Eliminar todas las asociaciones actuales
-            await ArticuloProveedor.destroy({ where: { articulo_id: id } });
-
-            // Crear nuevas asociaciones
-            for (const proveedorData of proveedores_ids) {
-                const { proveedor_id: provId, costo_unitario: costoProveedor, es_preferido } = proveedorData;
-
-                await ArticuloProveedor.create({
-                    articulo_id: id,
-                    proveedor_id: provId,
-                    costo_unitario: costoProveedor || 0,
-                    es_preferido: es_preferido || false
-                });
+        // 11-dic-2026 · Escribir el catálogo y su corrección en la misma transacción que consulta la factura.
+        const hayProveedores = Array.isArray(proveedores_ids);
+        const guardarArticulo = async (registro, transaction) => {
+            if (registro) {
+                await articulo.reload({ transaction, lock: transaction.LOCK.UPDATE });
+                const manual = { quien: req.usuario?.id ?? null, fecha: new Date().toISOString() };
+                if (costo_unitario !== undefined && Number(articulo.costo_unitario) !== Number(costo_unitario)) {
+                    registro.manual = { ...manual, costo: costo_unitario };
+                }
+                if (hayProveedores) {
+                    const anteriores = await ArticuloProveedor.findAll({ where: { articulo_id: id }, transaction });
+                    const nuevos = new Map(proveedores_ids.map(p => [String(p.proveedor_id), Number(p.costo_unitario || 0)]));
+                    for (const anterior of anteriores) {
+                        const proveedor = String(anterior.proveedor_id);
+                        if (!nuevos.has(proveedor)) nuevos.set(proveedor, null);
+                        else if (Number(anterior.costo_unitario) === nuevos.get(proveedor)) nuevos.delete(proveedor);
+                    }
+                    for (const [proveedor, costo] of nuevos) {
+                        registro.proveedores ??= {};
+                        registro.proveedores[proveedor] = { ...manual, costo };
+                    }
+                }
             }
-        }
+            // Actualizar artículo
+            await articulo.update({
+                ...(codigo_ean13 && { codigo_ean13 }),
+                ...(codigo_tipo && { codigo_tipo }),
+                ...(nombre && { nombre }),
+                ...(descripcion !== undefined && { descripcion }),
+                ...(categoria_id && { categoria_id }),
+                ...(ubicacion_id && { ubicacion_id }),
+                ...(seccion_id !== undefined && { seccion_id: seccion_id || null }),
+                ...(proveedor_id !== undefined && { proveedor_id }),
+                ...(stock_actual !== undefined && { stock_actual }),
+                ...(stock_minimo !== undefined && { stock_minimo }),
+                ...(stock_maximo !== undefined && { stock_maximo }),
+                ...(unidad && { unidad }),
+                ...(costo_unitario !== undefined && { costo_unitario }),
+                ...(imagen !== undefined && { imagen }),
+                // Activar/desactivar directo solo lo puede hacer el administrador.
+                // Almacén (y compras) deben pasar por una solicitud de reactivación.
+                ...(activo !== undefined && req.usuario?.rol === 'administrador' && { activo }),
+                ...(es_herramienta !== undefined && { es_herramienta }),
+                // pendiente_revision (Nuevos Registros):
+                //  - mantener_pendiente:true  → NO se toca (el admin sigue editando la fila)
+                //  - pendiente_revision explícito de admin/encargado → se aplica (botón Autorizar)
+                //  - cualquier otra edición de admin/encargado → se marca revisado (comportamiento previo)
+                ...(esAdminOEncargado && mantener_pendiente !== true && {
+                    pendiente_revision: pendiente_revision !== undefined ? !!pendiente_revision : false
+                })
+            }, transaction ? { transaction } : undefined);
+
+            // Actualizar múltiples proveedores si se proporcionaron
+            if (proveedores_ids && Array.isArray(proveedores_ids)) {
+                // Eliminar todas las asociaciones actuales
+                await ArticuloProveedor.destroy({ where: { articulo_id: id }, ...(transaction ? { transaction } : {}) });
+
+                // Crear nuevas asociaciones
+                for (const proveedorData of proveedores_ids) {
+                    const { proveedor_id: provId, costo_unitario: costoProveedor, es_preferido } = proveedorData;
+
+                    await ArticuloProveedor.create({
+                        articulo_id: id,
+                        proveedor_id: provId,
+                        costo_unitario: costoProveedor || 0,
+                        es_preferido: es_preferido || false
+                    }, transaction ? { transaction } : undefined);
+                }
+            }
+
+        };
+        if (costo_unitario !== undefined || hayProveedores) await conCorreccionTaller('costo', articulo.id, guardarArticulo);
+        else await guardarArticulo();
 
         // 🔧 SINCRONIZAR UNIDADES: Si es herramienta y cambió el stock, crear nuevas unidades
         // Recargar el artículo para obtener el valor actualizado de es_herramienta
