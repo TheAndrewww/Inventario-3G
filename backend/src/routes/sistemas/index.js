@@ -15,6 +15,8 @@
  *   GET /api/sistemas/v1/proveedores  alcance «proveedores.credito»  la ficha maestra de proveedores para Julia (B3 · PLA-20)
  *   POST /api/sistemas/v1/almacen/solicitudes  alcance «almacen.solicitar»  pedidos de los encargados a Almacén (23-oct; origen «operacion»)
  *   POST /api/sistemas/v1/almacen/tickets/:folio/cerrar  alcance «almacen.tickets» o «almacen.solicitar»  Carla cierra el ticket que ENCARGADO A ya surtió (13-nov; tickets.js)
+ *   GET  /api/sistemas/v1/almacen/por-recibir · POST /almacen/ordenes/:folio/recibir  alcance «almacen.recibir» (o los de arriba)
+ *       Carla pregunta por lo que ya debió llegar y registra la entrada con la cantidad confirmada (12-dic; recepciones.js)
  *   GET /api/sistemas/v1/almacen/solicitudes   alcance «almacen.solicitar»  ?encargado= · el estado de esos pedidos para la tableta
  *   GET /api/sistemas/v1/produccion/cerradas   alcance «produccion.leer»  ?desde=&despuesDe= · obras que cerraron producción (Carla 3G, flujo C)
  *   GET /api/sistemas/v1/produccion/estado     alcance «produccion.leer»  ?obras=3G-AA-NNNN,… · ¿sigue cerrada? justo antes de llamar
@@ -65,6 +67,7 @@ import { registrarPronostico } from './pronostico.js';
 import { ALCANCE_PROVEEDORES, recibirCredito, leerProveedores } from './proveedores.js';
 import { ALCANCE_ALMACEN, registrarSolicitudAlmacen, listarSolicitudesAlmacen, TEXTO_TIPO } from './almacen.js';
 import { ALCANCE_TICKETS, cerrarTicket } from './tickets.js';
+import { ALCANCE_RECIBIR, leerPorRecibir, recibirPorLlamada } from './recepciones.js';
 import { ALCANCE_CIERRE, ALCANCE_CAMPANA, cerrarEtapa, marcarCampana, corregirCampana } from './juntaCierres.js';
 import { ALCANCE_PRODUCCION, leerCerradas, leerEstado, leerEnCurso } from './produccion.js';
 import { leerPreparados } from './preparados.js';
@@ -584,6 +587,18 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
             error(res, e?.message === 'tiempo' ? 504 : 500, 'Planta no pudo cerrar el ticket; intenta de nuevo.');
         }
     });
+    // 12-dic: Carla pregunta en la llamada por lo que ya debió llegar y registra la entrada con la cantidad confirmada (recepciones.js)
+    const recepcion = (metodo, ruta, tope, fn) => router[metodo](`${PREFIJO_SISTEMAS}${ruta}`, exigirAlgunAlcance([ALCANCE_RECIBIR, ALCANCE_TICKETS, ALCANCE_ALMACEN]), async (req, res) => {
+        try {
+            const { codigo, cuerpo } = await conTope(fn(req), tope);
+            res.status(codigo).json(cuerpo);
+        } catch (e) {
+            console.error(`[puerta] ${ruta}:`, e.message);
+            error(res, e?.message === 'tiempo' ? 504 : 500, 'Planta no pudo con la recepción; revisa la orden antes de repetirla.');
+        }
+    });
+    recepcion('get', '/almacen/por-recibir', 8000, () => leerPorRecibir());
+    recepcion('post', '/almacen/ordenes/:folio/recibir', 20000, (req) => recibirPorLlamada(req.params.folio, req.body));
     // 23-nov (jefe: «si Carla queda en cerrar, debe cerrar»): lo que Carla dijo en la junta que cerraba (una etapa de
     // producción) y las fallas de un área que marca ✗ en el control de campaña. Ver juntaCierres.js.
     const juntaEscribe = (alcance, ruta, fn) => router.post(`${PREFIJO_SISTEMAS}${ruta}`, exigirAlgunAlcance([alcance, ALCANCE_TICKETS, ALCANCE_ALMACEN]), async (req, res) => {
