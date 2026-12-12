@@ -7,6 +7,10 @@ import {
   fichaVacia, fichaAFormulario, fichaParaGuardar,
 } from '../components/proveedores/fichaDatos';
 import VistaProveedores from '../rediseno2/gestion/VistaProveedores';
+// 12-dic-2026 · Dentro del panel, el Inicio abre la pantalla de crédito.
+import { avisar, useEnMarco } from '../marco/enMarco.js';
+
+const abrirFinanzasEnInicio = () => avisar('abrir', { sistema: 'administracion', ruta: '/admin#credito' });
 
 // B3 paso 1 · PLA-11 (solo con Diseño 3G): liga a la otra mitad de «Proveedores», que vive en Finanzas.
 // Desde Diseño 3G v2.1.0 la dirección sale de G3.sistemas (dominio oficial https://finanzas.3gvelarias.com) y es enlace.
@@ -22,6 +26,8 @@ const urlFinanzas = () => {
 };
 
 const ProveedoresPage = () => {
+  // 12-dic-2026 · La liga de siempre se usa al abrir Taller como página normal.
+  const enMarco = useEnMarco();
   const [proveedores, setProveedores] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -251,6 +257,7 @@ const ProveedoresPage = () => {
       fichasListas={fichasListas} vista={vista} verVista={verVista} reporte={reporte} cargandoReporte={cargandoReporte}
       errorReporte={errorReporte} cargarReporte={cargarReporte} abrirFicha={abrirFicha} fichaForm={fichaForm} setFichaForm={setFichaForm}
       urlFinanzas={urlFinanzas}
+      abrirFinanzas={enMarco ? abrirFinanzasEnInicio : undefined}
     />
   );
 };

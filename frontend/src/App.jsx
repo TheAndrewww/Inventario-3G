@@ -58,12 +58,23 @@ import VistaInicio from './rediseno2/inicio/VistaInicio';
 import { useVistaUnica } from './rediseno2/inicio/useVistaUnica';
 import { rutaDeEntrada, almacenDelNavegador } from './rediseno2/inicio/vistaUnica';
 // Sofía (7-nov-2026): su ventana flotante, solo en pantallas internas y solo con VITE_SOFIA_FLOTANTE_URL (ver src/sofia)
-import SofiaFlotante from './sofia/SofiaFlotante.jsx';
+import SofiaDeTaller from './sofia/SofiaFlotante.jsx';
+// 12-dic-2026 · El Inicio aporta su propia Sofía y el acceso del marco ocurre fuera de Taller.
+import { entradaIncrustada, useEstadoMarco } from './marco/enMarco.js';
+import { VistaAccesoMarco } from './marco/VistaAccesoMarco.jsx';
+import NavegacionMarco from './marco/NavegacionMarco.jsx';
+
+const SofiaFlotante = () => useEstadoMarco() === 'normal' ? <SofiaDeTaller /> : null;
 
 // La entrada de siempre; Inicio solo si el servidor ya dijo que es la entrada de esta persona (PLANTA_VISTA_UNICA_ARRANQUE).
 // Apagada, rutaDeEntrada da lo mismo que rutaInicialPorRol (no hay nada guardado en el navegador).
 const IndexRedirect = () => {
   const { user } = useAuth();
+  // 12-dic-2026 · La portada del marco abre el tablero si el rol lo ve.
+  const estadoMarco = useEstadoMarco();
+  if (estadoMarco === 'activo' && rolPuedeVer(user?.rol, '/produccion')) {
+    return <Navigate to="/produccion?marco=inicio" replace />;
+  }
   return <Navigate to={rutaDeEntrada({ rol: user?.rol, userId: user?.id, almacen: almacenDelNavegador(), rutaDeSiempre: rutaInicialPorRol })} replace />;
 };
 
@@ -117,8 +128,11 @@ const OrdenesCompraRuta = () => {
 function App() {
   // Auto-reload cuando se detecta nueva versión en producción
   useVersionCheck();
+  // 12-dic-2026 · Una pantalla del marco conserva su navegación y ofrece una tarjeta al pedir el acceso.
+  const estadoMarco = useEstadoMarco();
   return (
     <Router>
+      {estadoMarco !== 'normal' && <NavegacionMarco />}
       <RutaDiseno3G />
       <Routes>
         {/* Rutas 100% públicas - completamente fuera del AuthProvider */}
@@ -132,6 +146,7 @@ function App() {
         <Route path="/terminal/:area" element={<TerminalAreaPage />} />
         {/* Regreso de Cuentas 3G (E1 · PLA-24): pública y fuera del AuthProvider. Solo con VITE_CUENTAS3G_MODO en «ambos»
             (por omisión) o «solo»; con «apagado», la ruta no existe. */}
+        {/* 12-dic-2026 · El regreso canjea la entrada de Cuentas 3G también en el marco. */}
         {modoCuentas3g() !== 'apagado' && <Route path="/entrar/regreso" element={<EntrarRegresoPage />} />}
         {/* Entrada directa con Cuentas 3G (3-dic-2026): /entrar/cuentas3g?despues=/ruta, pública y fuera del AuthProvider.
             Existe siempre: si Cuentas 3G está apagada, manda a /login con el mismo destino. */}
@@ -147,7 +162,7 @@ function App() {
 
                   <Routes>
                     {/* Ruta de login */}
-                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/login" element={entradaIncrustada ? <VistaAccesoMarco /> : <LoginPage />} />
 
                     {/* Rutas privadas */}
                     <Route

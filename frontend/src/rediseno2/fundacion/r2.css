@@ -131,6 +131,10 @@
 }
 :root[data-diseno="3g"] .r2-columna { min-width: 0; display: flex; flex-direction: column; }
 
+/* 12-dic-2026 · En el panel, las pestañas ocupan el lugar de la barra para lo que queda fijo al desplazar. */
+:root[data-diseno="3g"] .r2-columna--marco { --r2-barra-alto: 0px; min-height: 100vh; min-height: 100dvh; }
+:root[data-diseno="3g"] .r2-columna--marco > .r2-pestanas + .r2-contenido { --r2-barra-alto: 45px; }
+
 /* Riel */
 :root[data-diseno="3g"] .r2-riel {
   position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; min-width: 0;

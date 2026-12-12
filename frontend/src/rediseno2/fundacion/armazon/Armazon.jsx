@@ -31,6 +31,13 @@ import { MENU_GRUPOS } from '../../../components/layout/Sidebar';
 import { clases } from '../formato';
 // 11-dic-2026 · El riel consulta el permiso de Almacén desde la sesión.
 import { usePermisosAlmacen } from '../../gestion/usePermisosAlmacen';
+// 12-dic-2026 · En el marco el Inicio lleva las barras y recibe el título y la sesión.
+import { pestanasDeSeccion } from '../../../diseno-3g/menuPlanta';
+import { marco } from '../../../marco/enMarco.js';
+import { personaDeSesion, rutaConMarco, tokenVencido } from '../../../marco/protocolo.js';
+// 12-dic-2026 · El marco pide al servidor que confirme la sesión antes de avisar listo.
+import authService from '../../../services/auth.service';
+import { vencerSesionMarco } from '../../../services/api.js';
 
 const leerJSON = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } };
 const guardarJSON = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
@@ -45,7 +52,8 @@ export default function Armazon() {
   const [ocultos, setOcultos] = useState(() => { heredarAjustesDelMenu(user?.id); return new Set(leerJSON(claveOcultosG3(user?.id), [])); });
   const [orden, setOrden] = useState(() => leerJSON(claveOrdenG3(user?.id), []));
   const [versionSub, setVersionSub] = useState(0);
-  const [paginas, setPaginas] = useState([]);
+  // 12-dic-2026 · Los dos armazones reciben el título y el menú de la misma manera.
+  const { paginas, registrarPagina } = useRegistroPagina();
   const arrastre = useRef(null);
 
   useEffect(() => { heredarAjustesDelMenu(user?.id); setOcultos(new Set(leerJSON(claveOcultosG3(user?.id), []))); setOrden(leerJSON(claveOrdenG3(user?.id), [])); }, [user?.id]);
@@ -66,20 +74,10 @@ export default function Armazon() {
   const estadoAlmacen = usePermisosAlmacen(user);
   useEffect(() => { setAbierto(false); }, [pathname]);
 
-  // Las vistas nuevas (<Pagina>) se registran aquí
-  const registrarPagina = useCallback((titulo) => {
-    const marca = { titulo };
-    setPaginas((p) => [...p, marca]);
-    return () => setPaginas((p) => p.filter((x) => x !== marca));
-  }, []);
   // 10-dic-2026 · Encabezados, Inicio y riel pintan el mismo menú y respetan el panel de Calidad.
   const calidad = !!panelCalidad.activo && ROLES_CALIDAD.includes(user?.rol);
   // 12-dic-2026 · El permiso de Almacén llega a Inicio y a las pestañas, y la salida se muestra aunque el menú limpio esté apagado.
-  const menu = useMemo(() => {
-    const menuDeSiempre = menuTaller?.activo ? { ...menuTaller, calidad } : undefined;
-    const conAlmacen = estadoAlmacen?.activo ? { ...menuDeSiempre, estadoAlmacen } : menuDeSiempre;
-    return salidaSinTicket?.activo ? { ...conAlmacen, salidaSinTicket: true } : conAlmacen;
-  }, [menuTaller, calidad, estadoAlmacen, salidaSinTicket]);
+  const menu = useMenuArmazon(menuTaller, calidad, estadoAlmacen, salidaSinTicket);
   const rutaMenu = rutaDeMenuR2(pathname, search, menu);
   const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu }), [user, registrarPagina, menu]);
 
@@ -166,6 +164,85 @@ export default function Armazon() {
           </main>
         </div>
         <BarraInferior destinos={destinos} rutaActual={rutaMenu} masAbierto={abierto} alMas={() => setAbierto(true)} />
+      </div>
+    </ContextoArmazon.Provider>
+  );
+}
+
+// 12-dic-2026 · Las páginas se registran con cualquiera de los dos armazones.
+function useRegistroPagina() {
+  const [paginas, setPaginas] = useState([]);
+  const registrarPagina = useCallback((titulo) => {
+    const marca = { titulo };
+    setPaginas((p) => [...p, marca]);
+    return () => setPaginas((p) => p.filter((x) => x !== marca));
+  }, []);
+  return { paginas, registrarPagina };
+}
+
+// 12-dic-2026 · El menú conserva sus permisos y preferencias en el marco.
+function useMenuArmazon(menuTaller, calidad, estadoAlmacen, salidaSinTicket) {
+  return useMemo(() => {
+    const menuDeSiempre = menuTaller?.activo ? { ...menuTaller, calidad } : undefined;
+    const conAlmacen = estadoAlmacen?.activo ? { ...menuDeSiempre, estadoAlmacen } : menuDeSiempre;
+    return salidaSinTicket?.activo ? { ...conAlmacen, salidaSinTicket: true } : conAlmacen;
+  }, [menuTaller, calidad, estadoAlmacen, salidaSinTicket]);
+}
+
+// 12-dic-2026 · En el panel, Taller aporta las pestañas de producción y el contenido.
+export function ArmazonMarco() {
+  const { user, menuTaller, salidaSinTicket } = useAuth();
+  const { pathname } = useLocation();
+  const { paginas, registrarPagina } = useRegistroPagina();
+  const panelCalidad = usePanelCalidad();
+  const estadoAlmacen = usePermisosAlmacen(user);
+  const calidad = !!panelCalidad.activo && ROLES_CALIDAD.includes(user?.rol);
+  const menu = useMenuArmazon(menuTaller, calidad, estadoAlmacen, salidaSinTicket);
+  const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu, enMarco: true }), [user, registrarPagina, menu]);
+  const pestanas = pestanasDeSeccion('tablero', user?.rol, user?.id, { activo: true });
+  const titulo = paginas.at(-1)?.titulo || tituloDeRutaR2(pathname);
+
+  // 12-dic-2026 · Confirmar la sesión por separado permite avisar listo aunque fallen los datos de la pantalla.
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!user || !token) return undefined;
+    if (tokenVencido(token)) {
+      vencerSesionMarco();
+      return undefined;
+    }
+    let vigente = true;
+    const sigueVigente = () => vigente && token === localStorage.getItem('token') && !marco.sesionVencida();
+    const avisarFallo = () => {
+      if (sigueVigente()) marco.avisar('error', { motivo: 'verificar-sesion' });
+    };
+    authService.verifyToken().then(async (respuesta) => {
+      if (!respuesta?.success) return avisarFallo();
+      if (!sigueVigente()) return;
+      const persona = await personaDeSesion(token);
+      if (sigueVigente()) marco.listo(persona);
+    }).catch(avisarFallo);
+    return () => { vigente = false; };
+  }, [user]);
+
+  // 12-dic-2026 · El último título se guarda para repetirlo después de listo.
+  useEffect(() => {
+    marco.titulo(titulo);
+  }, [titulo]);
+
+  return (
+    <ContextoArmazon.Provider value={contexto}>
+      <div className="r2-columna r2-columna--marco">
+        {pestanas.length > 0 && (
+          <nav className="r2-pestanas r2-pestanas--heredadas" aria-label="Pantallas de producción">
+            {pestanas.map((p) => (
+              <Link key={p.path} to={rutaConMarco(p.path)} className="r2-pestana"
+                aria-current={p.path === pathname ? 'page' : undefined}>{p.etiqueta}</Link>
+            ))}
+          </nav>
+        )}
+        <main id="r2-contenido" tabIndex={-1} className={clases('r2-contenido', !paginas.length && 'g3-zona r2-contenido--heredado')}>
+          <Outlet />
+        </main>
       </div>
     </ContextoArmazon.Provider>
   );

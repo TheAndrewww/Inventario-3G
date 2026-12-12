@@ -1,4 +1,6 @@
 import api from './api';
+// 12-dic-2026 · El Inicio puede borrar la sesión de Taller sin navegar.
+import { marco } from '../marco/enMarco.js';
 
 const authService = {
   // Login
@@ -65,5 +67,12 @@ const authService = {
     return !!localStorage.getItem('token');
   },
 };
+
+// 12-dic-2026 · Taller cierra su sesión local y actualiza el contexto abierto.
+marco.escuchar((evento) => {
+  if (evento !== 'salir') return;
+  authService.logout();
+  window.dispatchEvent(new Event('auth:logout'));
+});
 
 export default authService;

@@ -70,14 +70,25 @@ export async function irACuentas3g(destino) {
   window.location.assign(`${C3G.emisor}/autorizar?${q}`);
 }
 
-/** Al regresar: compara el state, canjea en el servidor de Planta y devuelve { token, usuario, destino }. */
-export async function regresoDeCuentas3g(busqueda) {
-  const q = new URLSearchParams(busqueda);
+// 12-dic-2026 · El regreso en marco necesita el destino antes de que el canje consuma la ida.
+function leerIdaCuentas3g(consumir) {
   let ida = null;
   try {
     ida = JSON.parse(sessionStorage.getItem(IDA) || 'null');
-    sessionStorage.removeItem(IDA);
+    if (consumir) sessionStorage.removeItem(IDA);
   } catch { /* sin almacenamiento */ }
+  return ida;
+}
+
+export function destinoRegresoCuentas3g(busqueda) {
+  return destinoInterno(leerIdaCuentas3g(false)?.destino) ||
+    destinoInterno(new URLSearchParams(busqueda).get('volver'));
+}
+
+/** Al regresar: compara el state, canjea en el servidor de Planta y devuelve { token, usuario, destino }. */
+export async function regresoDeCuentas3g(busqueda) {
+  const q = new URLSearchParams(busqueda);
+  const ida = leerIdaCuentas3g(true);
   if (q.get('error')) {
     throw new Error(q.get('error') === 'access_denied'
       ? 'No terminaste de entrar con tu cuenta 3G. Vuelve a intentarlo.'

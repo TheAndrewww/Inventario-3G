@@ -52,6 +52,17 @@ npm run build
 npm run preview
 ```
 
+<!-- 12-dic-2026 · El panel de Dirección se habilita en orden para proteger las pantallas de entrada. -->
+
+## Panel de Dirección
+
+1. Enciende primero `PLANTA_MARCO_INICIO=https://app.3gvelarias.com` en Vercel. Vacía o con otro valor queda apagada.
+2. En la vista previa, revisa con `curl -I` que `/`, `/produccion`, `/entrar/cuentas3g` y `/entrar/regreso` tengan `frame-ancestors 'self' https://app.3gvelarias.com`. Comprueba que `/login` tenga `frame-ancestors 'none'`, que un archivo de `/assets/` conserve sus cabeceras y que una ruta profunda muestre Taller.
+3. Luego compila con `VITE_PLANTA_EN_MARCO=1`. Con otro valor, o al abrir Taller directamente, se usa la vista de siempre.
+
+<!-- 12-dic-2026 · La primera visita al panel pasa por la entrada directa de Cuentas 3G. -->
+La primera vez, el Inicio abre `/entrar/cuentas3g?despues=%2Fproduccion%3Fmarco%3Dinicio` en el iframe de Taller. Al terminar la entrada, Taller carga `/produccion?marco=inicio`. Si hace falta la contraseña, la tarjeta «Entrar a Taller» abre el acceso en otra pestaña. Cuando vence una sesión, la persona vuelve a abrir Taller desde el aviso del Inicio.
+
 ## 📁 Estructura del Proyecto
 
 ```

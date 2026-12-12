@@ -16,6 +16,8 @@ import VistaAvance from '../rediseno2/produccion/VistaAvance';
 import produccionService from '../services/produccion.service';
 import { flattenProyectos, sortProyectosPorUrgencia, esProyectoMTO, esUrgenteMTO } from '../utils/produccion';
 import toast from 'react-hot-toast';
+// 12-dic-2026 · Avance también pausa sus lecturas cuando el Inicio oculta Taller.
+import { marco } from '../marco/enMarco.js';
 
 // ─── Configuración de etapas ───
 // Herrería se subdivide en dos sub-pasos: Soldadura y Pintura. Cuando ambos están
@@ -107,6 +109,8 @@ const AvanceProduccionPage = () => {
     const [confirmModal, setConfirmModal] = useState({ open: false, proyecto: null, etapa: null });
     const [procesando, setProcesando] = useState(false);
     const mountedRef = useRef(true);    
+    // 12-dic-2026 · Una respuesta exitosa cuenta aunque la lista de obras esté vacía.
+    const datosCargados = useRef(false);
     // Rediseño 2: el error de la última carga, para que la vista nueva diga qué pasó y ofrezca «Reintentar»
     // (la petición y el aviso flotante de siempre no cambian; apagado no se pinta)
     const [errorCarga, setErrorCarga] = useState(null);
@@ -118,6 +122,8 @@ const AvanceProduccionPage = () => {
 
     // Cargar proyectos
     const cargarProyectos = useCallback(async (showLoader = true) => {
+        // 12-dic-2026 · La pestaña oculta espera al siguiente aviso del Inicio.
+        if (marco.pausado()) return;
         try {
             if (showLoader) setLoading(true);
             else setRefreshing(true);
@@ -127,10 +133,19 @@ const AvanceProduccionPage = () => {
                 const proys = flattenProyectos(response.data.resumen);
                 setProyectos(proys);
                 setErrorCarga(null);
+                // 12-dic-2026 · Una carga correcta quita el aviso inicial del Inicio.
+                datosCargados.current = true;
+                marco.cargaRecuperada();
+            } else if (mountedRef.current && showLoader && !datosCargados.current) {
+                marco.falloDeCarga('datos-produccion');
             }
         } catch (error) {
             console.error('Error loading projects:', error);
             toast.error('Error al cargar proyectos');
+            // 12-dic-2026 · Solo la carga sin datos avisa al Inicio. El 401 tiene su propio aviso.
+            if (mountedRef.current && showLoader && !datosCargados.current && error.response?.status !== 401) {
+                marco.falloDeCarga('datos-produccion');
+            }
             if (mountedRef.current) setErrorCarga(error.response?.data?.message || error.message || 'Error al cargar proyectos');
         } finally {
             if (mountedRef.current) {
@@ -143,7 +158,14 @@ const AvanceProduccionPage = () => {
     useEffect(() => {
         cargarProyectos();
         const interval = setInterval(() => cargarProyectos(false), 30000);
-        return () => clearInterval(interval);
+        // 12-dic-2026 · La pestaña que se abrió oculta hace su primera carga cuando se muestra.
+        const dejarDeEscuchar = marco.escuchar((evento) => {
+            if (evento === 'visible') cargarProyectos(!datosCargados.current);
+        });
+        return () => {
+            clearInterval(interval);
+            dejarDeEscuchar();
+        };
     }, [cargarProyectos]);
 
     // Filtrar proyectos

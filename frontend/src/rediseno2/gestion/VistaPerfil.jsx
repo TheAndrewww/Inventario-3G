@@ -35,10 +35,13 @@ export default function VistaPerfil({ user, handleLogout }) {
           </li>
         </ul>
       </Seccion>
-      <div className="r2g-perfil-salir">
-        <Boton nivel="contorno" icono={LogOut} alHacer={handleLogout}>Cerrar sesión</Boton>
-        <span className="r2g-sec">Sales de Taller en este equipo.</span>
-      </div>
+      {/* 12-dic-2026 · Si el Inicio lleva la sesión, su propio botón cierra Taller. */}
+      {handleLogout && (
+        <div className="r2g-perfil-salir">
+          <Boton nivel="contorno" icono={LogOut} alHacer={handleLogout}>Cerrar sesión</Boton>
+          <span className="r2g-sec">Sales de Taller en este equipo.</span>
+        </div>
+      )}
     </Pagina>
   );
 }
