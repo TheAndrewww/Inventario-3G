@@ -19,6 +19,8 @@ import { CajonNuevoProyecto } from './CajonNuevoProyecto';
 // N.º 38 (junta del 5-dic) · «Subir producción» arriba, con la lista de obras (TALLER_SUBIR_PRODUCCION_ARRIBA, apagada)
 import { useSubirProduccion } from './useSubirProduccion';
 import { CajonSubirProduccion } from './CajonSubirProduccion';
+// 11-dic-2026 · El Tablero consulta el permiso de Almacén para crear proyectos.
+import { usePermisosAlmacen } from '../gestion/usePermisosAlmacen';
 import './produccion.css';
 
 // Estructura de antes con el diseño nuevo (19-oct-2026, a pedido del usuario): una TARJETA por obra con sus botones de
@@ -109,6 +111,9 @@ export default function VistaTablero({
   traerDesdeOperacion, correccionesTaller,
 }) {
   const celular = useEsCelular();
+  // 11-dic-2026 · Almacén ve el botón «Nuevo proyecto» con el permiso activo.
+  const estadoAlmacen = usePermisosAlmacen(usuario);
+  const puedeCrear = !esAlmacen || estadoAlmacen?.activo === true;
   const [ordenando, setOrdenando] = useState(false);
   // «Subir producción» de arriba: solo si el servidor lo enciende para quien sube (administración y diseño). Apagado, el
   // encabezado queda como hoy (sin botones secundarios) y el cajón no existe.
@@ -180,7 +185,7 @@ export default function VistaTablero({
         extra={conSubirArriba && celular
           ? <Boton nivel="contorno" icono={Upload} alHacer={() => setSubiendoArriba(true)} aria-label="Subir producción">Subir</Boton>
           : undefined}
-        principal={esAlmacen ? null : { texto: 'Nuevo proyecto', corto: 'Nuevo', icono: Plus, alHacer: () => setModalOpen(true) }} />
+        principal={puedeCrear ? { texto: 'Nuevo proyecto', corto: 'Nuevo', icono: Plus, alHacer: () => setModalOpen(true) } : null} />
 
       {/* 11-dic-2026 · La consulta y la sección existen solo con la bandera del servidor. */}
       {correccionesTaller && <PropuestasTaller alBuscar={nombre => { setFiltro('todos'); setBusqueda(nombre); }} />}

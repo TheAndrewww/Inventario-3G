@@ -29,6 +29,8 @@ import { useVistaUnica } from '../../inicio/useVistaUnica';
 import { grupoInicioRiel, RUTA_INICIO } from '../../inicio/vistaUnica';
 import { MENU_GRUPOS } from '../../../components/layout/Sidebar';
 import { clases } from '../formato';
+// 11-dic-2026 · El riel consulta el permiso de Almacén desde la sesión.
+import { usePermisosAlmacen } from '../../gestion/usePermisosAlmacen';
 
 const leerJSON = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; } };
 const guardarJSON = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
@@ -60,6 +62,8 @@ export default function Armazon() {
   // Pregunta una vez si el panel de calidad está encendido (solo administración y almacén; apagado no cambia nada)
   const panelCalidad = usePanelCalidad();
   const vistaUnica = useVistaUnica();
+  // 11-dic-2026 · Comparte la consulta con Renta y el Tablero de producción.
+  const estadoAlmacen = usePermisosAlmacen(user);
   useEffect(() => { setAbierto(false); }, [pathname]);
 
   // Las vistas nuevas (<Pagina>) se registran aquí
@@ -70,7 +74,11 @@ export default function Armazon() {
   }, []);
   // 10-dic-2026 · Encabezados, Inicio y riel pintan el mismo menú y respetan el panel de Calidad.
   const calidad = !!panelCalidad.activo && ROLES_CALIDAD.includes(user?.rol);
-  const menu = useMemo(() => (menuTaller?.activo ? { ...menuTaller, calidad } : undefined), [menuTaller, calidad]);
+  // 11-dic-2026 · El permiso de Almacén también llega a Inicio y a las pestañas.
+  const menu = useMemo(() => {
+    const menuDeSiempre = menuTaller?.activo ? { ...menuTaller, calidad } : undefined;
+    return estadoAlmacen?.activo ? { ...menuDeSiempre, estadoAlmacen } : menuDeSiempre;
+  }, [menuTaller, calidad, estadoAlmacen]);
   const rutaMenu = rutaDeMenuR2(pathname, search, menu);
   const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu }), [user, registrarPagina, menu]);
 

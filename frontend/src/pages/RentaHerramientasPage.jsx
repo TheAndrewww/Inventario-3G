@@ -10,6 +10,8 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import VistaRenta from '../rediseno2/gestion/VistaRenta';
 import { CajonAsignar, CajonDevolver, CajonNuevoTipo, CajonCondicion } from '../rediseno2/gestion/CajonesRenta';
+// 11-dic-2026 · La página consulta los permisos de Almacén en la sesión.
+import { consultarPermisosAlmacen, usePermisosAlmacen } from '../rediseno2/gestion/usePermisosAlmacen';
 
 const RentaHerramientasPage = () => {
     const navigate = useNavigate();
@@ -28,6 +30,11 @@ const RentaHerramientasPage = () => {
 
     // Solo administradores, almacenistas y encargados pueden gestionar
     const puedeGestionar = ['administrador', 'almacenista', 'almacen', 'encargado'].includes(user?.rol);
+
+    // 11-dic-2026 · Con el permiso activo, Almacén también puede dar de alta un tipo.
+    const estadoAlmacen = usePermisosAlmacen(user);
+    const puedeCrear = user?.rol === 'administrador' || user?.rol === 'almacenista'
+        || (estadoAlmacen?.activo === true && user?.rol === 'almacen');
 
     useEffect(() => {
         if (puedeGestionar) {
@@ -140,7 +147,7 @@ const RentaHerramientasPage = () => {
         <VistaRenta
             puedeGestionar={puedeGestionar} tipos={tipos} tiposFiltrados={tiposFiltrados} tiposExpandidos={tiposExpandidos}
             unidadesPorTipo={unidadesPorTipo} loading={loading} errorCarga={errorCargaR2} recargar={fetchTipos} searchTerm={searchTerm}
-            setSearchTerm={setSearchTerm} stats={stats} puedeCrear={user?.rol === 'administrador' || user?.rol === 'almacenista'}
+            setSearchTerm={setSearchTerm} stats={stats} puedeCrear={puedeCrear}
             toggleTipo={toggleTipo} handleAsignar={handleAsignar} handleDevolver={handleDevolver} handleCambiarEstado={handleCambiarEstado}
             handleImprimirCodigos={handleImprimirCodigos} setModalNuevoTipo={setModalNuevoTipo} mapearEstadoACondicion={mapearEstadoACondicion}
             estaAsignada={estaAsignada}
@@ -201,6 +208,8 @@ const RentaHerramientasPage = () => {
 
 // Modal para asignar herramienta
 const ModalAsignar = ({ isOpen, unidad, onClose, onSuccess }) => {
+    // 11-dic-2026 · El cajón comparte la consulta de permisos de la sesión.
+    const { user } = useAuth();
     const [tipoAsignacion, setTipoAsignacion] = useState('usuario'); // 'usuario' o 'camioneta'
     const [usuarioSeleccionado, setUsuarioSeleccionado] = useState('');
     const [observaciones, setObservaciones] = useState('');
@@ -216,8 +225,11 @@ const ModalAsignar = ({ isOpen, unidad, onClose, onSuccess }) => {
 
     const fetchDatos = async () => {
         try {
+            // 11-dic-2026 · Espera la bandera antes de elegir la lista de usuarios, aunque el cajón se abra enseguida.
             const [usuariosData, camionetasData] = await Promise.all([
-                usuariosService.obtenerTodos(),
+                consultarPermisosAlmacen(user).then((estado) => estado?.activo
+                    ? herramientasRentaService.obtenerDestinatarios()
+                    : usuariosService.obtenerTodos()),
                 camionetasService.obtenerTodos()
             ]);
             // Ambos servicios devuelven { data: { usuarios/camionetas: [...] } }

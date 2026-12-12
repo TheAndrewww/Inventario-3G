@@ -59,18 +59,23 @@ export const guardarSubOrden = (userId, grupoId, paths) => {
   window.dispatchEvent(new Event(EVENTO_SUBORDEN));
 };
 
-// ¿El rol puede entrar a esta ruta del menú? Rutas fuera del menú: sí.
-export const rolPuedeVer = (rol, path) => {
-  const item = ALL_MENU_ITEMS.find(i => i.path === path);
-  return !item || item.roles.includes(rol);
+// 11-dic-2026 · Almacén ve Herramientas de renta cuando el servidor activa el permiso.
+export const rolesDeRuta = (path, estadoAlmacen = null) => {
+  const roles = ALL_MENU_ITEMS.find(i => i.path === path)?.roles;
+  return path === '/renta-herramientas' && estadoAlmacen?.activo ? [...roles, 'almacen'] : roles;
 };
+
+// 11-dic-2026 · El filtro respeta la bandera y deja pasar las rutas que están fuera del menú.
+export const rolPuedeVer = (rol, path, estadoAlmacen = null) =>
+  rolesDeRuta(path, estadoAlmacen)?.includes(rol) ?? true;
 
 // Pantalla de inicio según el rol: Inventario si lo tiene; compras va a sus
 // órdenes; el resto, a la primera vista de su menú (encargado → Calendario,
 // operador → Mi Equipo). Antes todos caían en Inventario aunque no lo tuvieran.
-export const rutaInicialPorRol = (rol) => {
+// 11-dic-2026 · La búsqueda de una vista del menú usa la misma lista de roles.
+export const rutaInicialPorRol = (rol, estadoAlmacen = null) => {
   // Compras arrancaba en la vista de solicitudes; ahora es su propia sub-pestaña
   if (rol === 'compras') return '/solicitudes-compra';
-  if (rolPuedeVer(rol, '/inventario')) return '/inventario';
-  return ALL_MENU_ITEMS.find(i => i.roles.includes(rol))?.path || '/perfil';
+  if (rolPuedeVer(rol, '/inventario', estadoAlmacen)) return '/inventario';
+  return ALL_MENU_ITEMS.find(i => rolesDeRuta(i.path, estadoAlmacen).includes(rol))?.path || '/perfil';
 };
