@@ -4,14 +4,17 @@ import { test } from 'node:test';
 import express from 'express';
 
 process.env.NODE_ENV = 'production';
-const { Articulo, Camioneta, Configuracion, DetalleMovimiento, Movimiento, Notificacion, OrdenCompra, SolicitudCambio, Usuario, sequelize } =
+const { Articulo, Camioneta, Configuracion, DetalleMovimiento, Movimiento, Notificacion, OrdenCompra, SolicitudCambio, Ubicacion, Usuario, sequelize } =
     await import('../src/models/index.js');
 const { aplicarCambioSolicitud } = await import('../src/controllers/solicitudesCambio.controller.js');
 const salidas = (await import('../src/routes/salidasSinTicket.routes.js')).default;
 const movimientos = (await import('../src/routes/movimientos.routes.js')).default;
 const descuentos = (await import('../src/routes/descontarAlmacen.routes.js')).default;
 const solicitudes = (await import('../src/routes/solicitudesCambio.routes.js')).default;
-const { BANDERA_SALIDA_SIN_TICKET, decidirSalida, salidaSinTicketActiva } = await import('../src/utils/salidaSinTicket.js');
+// 12-dic-2026 · Se comprueban el candado de artículos y la respuesta de las salidas cerradas.
+const articulos = (await import('../src/routes/articulos.routes.js')).default;
+const { CLAVE_EDICION_ALMACEN } = await import('../src/controllers/configuracion.controller.js');
+const { BANDERA_SALIDA_SIN_TICKET, MENSAJE_SALIDA_CERRADA, decidirSalida, salidaSinTicketActiva } = await import('../src/utils/salidaSinTicket.js');
 
 const RAIZ = '/api/salidas-sin-ticket';
 const cuerpo = () => ({
@@ -30,6 +33,8 @@ function pedir(peticion, usuario) {
     router.use('/api/movimientos', movimientos);
     router.use('/api/descontar-almacen', descuentos);
     router.use('/api/solicitudes-cambio', solicitudes);
+    // 12-dic-2026 · La edición se prueba por su ruta habitual.
+    router.use('/api/articulos', articulos);
     return new Promise((resolve, reject) => {
         const req = { headers: {}, usuario, ...peticion };
         const res = {
@@ -90,6 +95,8 @@ function modelosFalsos(t) {
         if (!articulo) return null;
         return {
             ...articulo,
+            // 12-dic-2026 · La edición vuelve a cargar el artículo después de guardar.
+            reload: async () => {},
             update: async (cambios, opciones) => {
                 escrituras.stock.push({ id, cambios, opciones });
                 Object.assign(articulo, cambios);
@@ -184,7 +191,8 @@ test('Almacén saca una membrana a una camioneta por el movimiento rápido con l
     bandera(t, false);
     const { escrituras, inventario, transaction, resoluciones } = modelosFalsos(t);
     const membrana = inventario.get(702);
-    membrana.ubicacion = { almacen: 'Otro almacén de prueba', almacen_ref: { nombre: 'Membranas' } };
+    // 12-dic-2026 · La ubicación de Membranas manda aunque su referencia diga otra cosa.
+    membrana.ubicacion = { almacen: 'Membranas', almacen_ref: { nombre: 'Otro almacén de prueba' } };
     sesionFalsa(t, movimientos, '/rapido', 'post');
     const peticion = { method: 'POST', url: '/api/movimientos/rapido', body: {
         operacion: 'salida', destino_tipo: 'camioneta', camioneta_id: 501,
@@ -211,11 +219,31 @@ test('Almacén saca una membrana a una camioneta por el movimiento rápido con l
     assert.equal(escrituras.avisos.length, 0);
 });
 
+// 12-dic-2026 · Compras y Encargado no registran un retiro, aunque todo sea de Membranas.
+test('encendida, el retiro rápido de solo membranas se cierra para Compras y Encargado', async (t) => {
+    bandera(t, true);
+    const { escrituras, inventario, resoluciones } = modelosFalsos(t);
+    inventario.get(702).ubicacion = { almacen: 'Membranas' };
+    sesionFalsa(t, movimientos, '/rapido', 'post');
+    const peticion = { method: 'POST', url: '/api/movimientos/rapido', body: {
+        ...cuerpo(), operacion: 'salida', articulos: [{ articulo_id: 702, cantidad: 1 }]
+    } };
+    for (const rol of ['compras', 'encargado']) {
+        assert.deepEqual(await pedir(peticion, persona(rol)), {
+            codigo: 409, data: { success: false, message: MENSAJE_SALIDA_CERRADA }
+        });
+    }
+    assert.deepEqual(resoluciones(), { commits: 0, rollbacks: 2 });
+    assert.equal(escrituras.movimientos.length, 0);
+    assert.equal(escrituras.stock.length, 0);
+    assert.equal(inventario.get(702).stock_actual, '2.50');
+});
+
 // 12-dic-2026 · Una salida mezclada se rechaza completa en ambas rutas, incluso para Dirección.
 test('el movimiento rápido bloquea los artículos normales de Almacén y ambas rutas rechazan una mezcla', async (t) => {
     bandera(t, true);
     const { escrituras, inventario } = modelosFalsos(t);
-    inventario.get(701).ubicacion = { almacen: 'Membranas', almacen_ref: { nombre: 'Otro almacén de prueba' } };
+    inventario.get(701).ubicacion = { almacen: 'Otro almacén de prueba', almacen_ref: { nombre: 'Membranas' } };
     inventario.get(702).ubicacion = { almacen: 'Membranas' };
     sesionFalsa(t, movimientos, '/rapido', 'post');
     sesionFalsa(t, salidas, '/', 'post');
@@ -233,6 +261,51 @@ test('el movimiento rápido bloquea los artículos normales de Almacén y ambas 
     }
     assert.deepEqual(Object.values(escrituras).map((lista) => lista.length), [0, 0, 0, 0, 0]);
     assert.deepEqual([...inventario.values()].map((a) => a.stock_actual), ['5.00', '2.50']);
+});
+
+// 12-dic-2026 · El candado solo restringe la existencia y ubicación de Almacén con la edición cerrada.
+test('la edición de artículos respeta la bandera, el permiso de Almacén y a Dirección', async (t) => {
+    const cambios = { stock_actual: 4, ubicacion_id: 502 };
+    const descripcion = 'Descripción de prueba';
+    const casos = [
+        { nombre: 'encendida y cerrada: cambia la existencia', body: { stock_actual: 4 }, codigo: 403 },
+        { nombre: 'encendida y cerrada: cambia la ubicación', body: { ubicacion_id: 502 }, codigo: 403 },
+        { nombre: 'encendida y cerrada: reenvía los valores actuales', body: { stock_actual: 5, ubicacion_id: '501' }, guardado: { descripcion } },
+        { nombre: 'encendida y cerrada: solo cambia la descripción', body: {}, guardado: { descripcion } },
+        { nombre: 'encendida y abierta', abierta: true, body: cambios, guardado: cambios },
+        { nombre: 'apagada y cerrada', activa: false, body: cambios, guardado: cambios },
+        { nombre: 'Dirección con edición de Almacén cerrada', rol: 'administrador', body: cambios, guardado: cambios }
+    ];
+    for (const { nombre, activa = true, abierta = false, rol = 'almacen', body, codigo = 200, guardado } of casos) {
+        await t.test(nombre, async (caso) => {
+            bandera(caso, activa);
+            const { escrituras, inventario } = modelosFalsos(caso);
+            const articulo = inventario.get(701);
+            articulo.ubicacion_id = 501;
+            sesionFalsa(caso, articulos, '/:id', 'put');
+            const consultar = caso.mock.method(Configuracion, 'findOne', async ({ where }) => {
+                assert.equal(where.clave, CLAVE_EDICION_ALMACEN);
+                return { valor: String(abierta) };
+            });
+            caso.mock.method(Ubicacion, 'findByPk', async (id) => ({ id }));
+            const respuesta = await pedir({
+                method: 'PUT', url: '/api/articulos/701', body: { descripcion, ...body }
+            }, persona(rol));
+            assert.equal(respuesta.codigo, codigo);
+            assert.equal(consultar.mock.callCount(), activa && rol === 'almacen' && Object.keys(body).length ? 1 : 0);
+            if (codigo === 403) {
+                assert.deepEqual(respuesta.data, { success: false, message: 'Ese cambio lo autoriza Dirección' });
+                assert.equal(escrituras.stock.length, 0);
+                assert.equal(articulo.stock_actual, '5.00');
+                assert.equal(articulo.ubicacion_id, 501);
+            } else {
+                assert.equal(escrituras.stock.length, 1);
+                assert.deepEqual(escrituras.stock[0].cambios, {
+                    descripcion, ...guardado, ...(rol === 'administrador' && { pendiente_revision: false })
+                });
+            }
+        });
+    }
 });
 
 // 12-dic-2026 · La ruta nueva también registra Membranas como retiro rápido para los dos roles.

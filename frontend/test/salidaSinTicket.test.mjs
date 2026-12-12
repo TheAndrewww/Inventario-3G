@@ -125,11 +125,15 @@ test('la pantalla registra Membranas por el movimiento rápido y conserva la aut
   const { transform } = await import('esbuild');
   const fuente = await readFile(new URL('../src/pages/EntradasSalidasPage.jsx', import.meta.url), 'utf8');
   const { code } = await transform(fuente, { loader: 'jsx', format: 'cjs' });
+  // 12-dic-2026 · La ubicación determina si es membrana aunque la referencia indique otro almacén.
   const membrana = {
     id: 701, nombre: 'Membrana de prueba', stock_actual: 5, unidad: 'metros',
-    ubicacion: { almacen_ref: { nombre: 'Membranas' } },
+    ubicacion: { almacen: 'Membranas', almacen_ref: { nombre: 'Otro almacén de prueba' } },
   };
-  const pieza = { id: 702, nombre: 'Pieza de prueba', stock_actual: 5, unidad: 'piezas' };
+  const pieza = {
+    id: 702, nombre: 'Pieza de prueba', stock_actual: 5, unidad: 'piezas',
+    ubicacion: { almacen: 'Otro almacén de prueba', almacen_ref: { nombre: 'Membranas' } },
+  };
   const destino = { tipo: 'area', valor: 'manufactura', nombre: 'Manufactura' };
 
   for (const caso of ['dirección', 'almacén', 'apagada', 'ubicación']) {
@@ -193,6 +197,8 @@ test('la pantalla registra Membranas por el movimiento rápido y conserva la aut
 
     if (caso === 'almacén') {
       pantalla().agregarArticulo(pieza);
+      // 12-dic-2026 · La lista mezclada todavía se reconoce como una lista con membranas.
+      assert.equal(pantalla().hayMembranas, true);
       await pantalla().confirmar();
       assert.match(error.mock.calls[0].arguments[0], /membranas en una salida separada/);
       assert.equal(rapido.mock.callCount(), 0);
@@ -220,10 +226,58 @@ test('la pantalla registra Membranas por el movimiento rápido y conserva la aut
 
     if (caso === 'almacén') {
       pantalla().agregarArticulo(pieza);
+      // 12-dic-2026 · Una referencia a Membranas por sí sola sigue el flujo de autorización.
+      assert.equal(pantalla().hayMembranas, false);
       await pantalla().confirmar();
       assert.equal(rapido.mock.callCount(), 1);
       assert.equal(solicitar.mock.callCount(), 1);
       assert.equal(solicitar.mock.calls[0].arguments[0].articulos[0].articulo_id, pieza.id);
     }
+  }
+});
+
+// 12-dic-2026 · Se verifica la liga que recibe Dirección según el almacén y la lista capturada.
+test('la liga a Rollos de membrana aparece solo para Dirección con Membranas', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { runInNewContext } = await import('node:vm');
+  const { transform } = await import('esbuild');
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const router = await import('react-router-dom');
+  const fuente = await readFile(new URL('../src/rediseno2/tickets/VistaEntradasSalidas.jsx', import.meta.url), 'utf8');
+  const { code } = await transform(fuente, { loader: 'jsx', jsx: 'automatic', format: 'cjs' });
+  const mostrarHijos = ({ children }) => children;
+  const modulos = {
+    react: await import('react'),
+    'react/jsx-runtime': await import('react/jsx-runtime'),
+    'react-router-dom': router,
+    'lucide-react': { ChevronDown: () => null },
+    '../fundacion': {
+      Pagina: mostrarHijos, EncabezadoPagina: () => null, Segmentado: () => null,
+      Vacio: () => null, Boton: () => null, useEsCelular: () => false,
+    },
+    './comunes': { CampoEscaner: () => null, EstadoPistola: () => null, ListaResultados: () => null },
+  };
+  const module = { exports: {} };
+  runInNewContext(code, { module, require: (nombre) => modulos[nombre] });
+
+  const direccion = { activo: true, puedeAutorizar: true };
+  const almacen = { activo: true, puedeAutorizar: false };
+  for (const [salidaSinTicket, nombreAlmacen, hayMembranas, visible] of [
+    [direccion, 'Membranas', false, true],
+    [direccion, null, true, true],
+    [direccion, 'Otro almacén de prueba', true, true],
+    [direccion, 'Otro almacén de prueba', false, false],
+    [almacen, 'Membranas', true, false],
+    [null, null, false, false],
+  ]) {
+    const s = {
+      salidaSinTicket, hayMembranas, operacion: 'salida', camionetas: [], AREAS: [],
+      ubicacion: nombreAlmacen ? { almacen: nombreAlmacen, almacenes: [] } : null,
+      resultados: [], seleccionados: [], sinStock: [],
+    };
+    const html = renderToStaticMarkup(createElement(router.MemoryRouter, null, createElement(module.exports.default, { s })));
+    const liga = /<a\b[^>]*href="\/rollos-membrana"[^>]*>Descontar metros en Rollos de membrana<\/a>/;
+    assert.equal(liga.test(html), visible);
   }
 });

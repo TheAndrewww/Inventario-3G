@@ -81,9 +81,9 @@ const EntradasSalidasPage = ({ salidaSinTicket = null, modo = null, selectorModo
                 imagen_url: articulo.imagen_url,
                 stock_actual: parseFloat(articulo.stock_actual) || 0,
                 cantidad: 1,
-                // 12-dic-2026 · La lista recuerda el almacén aunque se cambie la búsqueda.
-                ...(capturarSalida && {
-                    esMembrana: (articulo.ubicacion?.almacen_ref?.nombre ?? articulo.ubicacion?.almacen) === 'Membranas'
+                // 12-dic-2026 · La pantalla nueva usa el mismo almacén de la ubicación que Rollos de membrana.
+                ...(salidaSinTicket && {
+                    esMembrana: articulo.ubicacion?.almacen === 'Membranas'
                 })
             }];
         });
@@ -175,10 +175,11 @@ const EntradasSalidasPage = ({ salidaSinTicket = null, modo = null, selectorModo
         ? seleccionados.filter(a => (parseFloat(a.cantidad) || 0) > a.stock_actual)
         : [];
 
+    // 12-dic-2026 · Cualquier renglón de membrana permite ofrecer la liga, incluso en una lista mezclada.
+    const hayMembranas = seleccionados.some(a => a.esMembrana);
     // 12-dic-2026 · Las membranas salen directas, en su propia lista y con destino.
-    const hayMembranas = capturarSalida && seleccionados.some(a => a.esMembrana);
-    const salidaMembranas = hayMembranas && seleccionados.every(a => a.esMembrana);
-    const faltaMembranas = hayMembranas && !salidaMembranas
+    const salidaMembranas = capturarSalida && hayMembranas && seleccionados.every(a => a.esMembrana);
+    const faltaMembranas = capturarSalida && hayMembranas && !salidaMembranas
         ? 'Registra las membranas en una salida separada de los demás artículos'
         : salidaMembranas && !destino ? 'Elige la camioneta o el área para las membranas' : null;
 
@@ -257,8 +258,8 @@ const EntradasSalidasPage = ({ salidaSinTicket = null, modo = null, selectorModo
             // 11-dic-2026 · Los campos adicionales solo se pintan en la salida autorizada.
             salidaSinTicket, selectorModo, capturarSalida, puedeBuscar, ubicacion: porUbicacion ? ubicacion : null,
             observaciones, setObservaciones,
-            // 12-dic-2026 · La barra indica que las membranas se registran directo.
-            salidaMembranas, faltaMembranas,
+            // 12-dic-2026 · La vista distingue si hay membranas y si toda la salida es de membranas.
+            hayMembranas, salidaMembranas, faltaMembranas,
         }} />
     );
 };

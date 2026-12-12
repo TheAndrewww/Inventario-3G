@@ -2,6 +2,9 @@
 import { conCorreccionTaller } from '../services/correccionesTaller.service.js';
 import { Op } from 'sequelize';
 import { Articulo, Categoria, Ubicacion, Almacen, Proveedor, ArticuloProveedor, DetalleMovimiento, Movimiento, Usuario, SolicitudCompra, DetalleOrdenCompra, TipoHerramientaRenta, ChecklistItemArticulo, ConteoArticulo, AlmacenCategoria, Seccion } from '../models/index.js';
+// 12-dic-2026 · La salida sin ticket respeta el permiso vigente para editar existencias y ubicaciones.
+import { esEdicionAlmacenActiva } from './configuracion.controller.js';
+import { salidaSinTicketActiva } from '../utils/salidaSinTicket.js';
 
 /**
  * Elimina una categoría si se quedó sin SKUs activos y sin otras dependencias
@@ -853,6 +856,17 @@ export const updateArticulo = async (req, res) => {
             });
         }
 
+        // 12-dic-2026 · Almacén puede reenviar los valores actuales al editar otros campos.
+        const edicionRestringida = salidaSinTicketActiva() && req.usuario?.rol === 'almacen'
+            && (stock_actual !== undefined || ubicacion_id !== undefined) && !(await esEdicionAlmacenActiva());
+        if (edicionRestringida) {
+            const numero = (valor) => typeof valor === 'string' && valor.trim() !== '' ? Number(valor) : valor;
+            if ((stock_actual !== undefined && numero(stock_actual) !== numero(articulo.stock_actual))
+                || (ubicacion_id !== undefined && numero(ubicacion_id) !== numero(articulo.ubicacion_id))) {
+                return res.status(403).json({ success: false, message: 'Ese cambio lo autoriza Dirección' });
+            }
+        }
+
         // Capturar categoría anterior para limpieza si cambia
         const categoriaAnteriorId = articulo.categoria_id;
 
@@ -932,6 +946,7 @@ export const updateArticulo = async (req, res) => {
                     }
                 }
             }
+            // 12-dic-2026 · Los valores protegidos que siguen iguales se conservan para no pisar otro cambio.
             // Actualizar artículo
             await articulo.update({
                 ...(codigo_ean13 && { codigo_ean13 }),
@@ -939,10 +954,10 @@ export const updateArticulo = async (req, res) => {
                 ...(nombre && { nombre }),
                 ...(descripcion !== undefined && { descripcion }),
                 ...(categoria_id && { categoria_id }),
-                ...(ubicacion_id && { ubicacion_id }),
+                ...(!edicionRestringida && ubicacion_id && { ubicacion_id }),
                 ...(seccion_id !== undefined && { seccion_id: seccion_id || null }),
                 ...(proveedor_id !== undefined && { proveedor_id }),
-                ...(stock_actual !== undefined && { stock_actual }),
+                ...(!edicionRestringida && stock_actual !== undefined && { stock_actual }),
                 ...(stock_minimo !== undefined && { stock_minimo }),
                 ...(stock_maximo !== undefined && { stock_maximo }),
                 ...(unidad && { unidad }),
@@ -990,7 +1005,8 @@ export const updateArticulo = async (req, res) => {
 
         console.log(`🔍 Verificando sincronización: artículo ${id}, es_herramienta=${esHerramientaActual}, stock_actual=${stock_actual}`);
 
-        if (esHerramientaActual && stock_actual !== undefined) {
+        // 12-dic-2026 · Reenviar el stock sin permiso de edición tampoco cambia las unidades de herramienta.
+        if (esHerramientaActual && !edicionRestringida && stock_actual !== undefined) {
             try {
                 const { TipoHerramientaRenta, UnidadHerramientaRenta } = await import('../models/index.js');
 

@@ -5,6 +5,8 @@
 // el destino la franja se resume en una línea («Salida a Equipo I · Cambiar destino») → buscador/escáner grande → la lista
 // como tabla (existencia, cantidad con − y +, «⋯ Quitar») → barra fija «Confirmar salida» / «Confirmar entrada».
 import { useState } from 'react';
+// 12-dic-2026 · Dirección puede ir directo a descontar metros por rollo.
+import { Link } from 'react-router-dom';
 import { ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, PackageOpen, Trash2, Truck } from 'lucide-react';
 import {
   Pagina, EncabezadoPagina, BarraAccion, Boton, Segmentado, Tabla, Lista, MenuAcciones, Miniatura, Vacio, ErrorCarga, Cargando,
@@ -104,6 +106,11 @@ export default function VistaEntradasSalidas({ s }) {
             </span>
           </label>
         </section>
+      )}
+
+      {/* 12-dic-2026 · Solo en salidas: la liga aparece si Dirección elige Membranas o agrega una membrana (no al regresar material). */}
+      {s.capturarSalida && s.salidaSinTicket?.puedeAutorizar && (s.ubicacion?.almacen === 'Membranas' || s.hayMembranas) && (
+        <Link className="r2-boton r2-boton--fantasma" to="/rollos-membrana">Descontar metros en Rollos de membrana</Link>
       )}
 
       {(s.errorCarga || s.ubicacion?.error) && (

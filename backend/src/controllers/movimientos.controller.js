@@ -533,6 +533,12 @@ export const crearMovimientoRapido = async (req, res) => {
 
         // 12-dic-2026 · La lista se revisa antes de registrar un retiro, con la misma transacción.
         if (salidaSinTicketActiva() && operacion === 'salida') {
+            // 12-dic-2026 · El retiro directo solo queda disponible para Dirección y Almacén.
+            const { rol } = req.usuario;
+            if (rol !== 'administrador' && rol !== 'almacen') {
+                await transaction.rollback();
+                return res.status(409).json({ success: false, message: MENSAJE_SALIDA_CERRADA });
+            }
             const { hayMembranas, soloMembranas } = await clasificarMembranas(articulos, transaction);
             if (hayMembranas && !soloMembranas) {
                 await transaction.rollback();
@@ -543,7 +549,7 @@ export const crearMovimientoRapido = async (req, res) => {
                 await transaction.rollback();
                 return res.status(409).json({ success: false, message: 'Cambió el almacén de un artículo. Vuelve a buscarlo para registrar la salida' });
             }
-            if (!soloMembranas && req.usuario.rol !== 'administrador') {
+            if (rol === 'almacen' && !soloMembranas) {
                 await transaction.rollback();
                 return res.status(409).json({ success: false, message: MENSAJE_SALIDA_CERRADA });
             }

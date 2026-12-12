@@ -1,6 +1,6 @@
 // 11-dic-2026 · R2-17: Dirección decide si la salida se registra o queda por autorizar.
 // 12-dic-2026 · El almacén del artículo se comprueba en el inventario.
-import { Almacen, Articulo, Ubicacion } from '../models/index.js';
+import { Articulo, Ubicacion } from '../models/index.js';
 
 export const BANDERA_SALIDA_SIN_TICKET = 'TALLER_SALIDA_SIN_TICKET';
 export const ORIGEN_SALIDA_SIN_TICKET = 'salida_sin_ticket';
@@ -24,7 +24,7 @@ export const esSolicitudSalidaSinTicket = (solicitud) =>
 export const MENSAJE_SALIDA_MEZCLADA = 'Registra las membranas en una salida separada de los demás artículos';
 export const MENSAJE_SALIDA_CERRADA = 'Las salidas sin ticket ahora pasan por “Salida sin ticket” y las autoriza Dirección';
 
-// 12-dic-2026 · La referencia al almacén prevalece sobre el nombre anterior de la ubicación.
+// 12-dic-2026 · Rollos de membrana usa el almacén escrito en la ubicación.
 export async function clasificarMembranas(articulos, transaction) {
     if (!Array.isArray(articulos) || !articulos.length) return { hayMembranas: false, soloMembranas: false };
     const ids = new Set(articulos.map((fila) => {
@@ -39,15 +39,11 @@ export async function clasificarMembranas(articulos, transaction) {
     const encontrados = await Articulo.findAll({
         where: { id: validos },
         attributes: ['id'],
-        include: [{
-            model: Ubicacion, as: 'ubicacion', attributes: ['almacen'],
-            include: [{ model: Almacen, as: 'almacen_ref', attributes: ['nombre'] }]
-        }],
+        include: [{ model: Ubicacion, as: 'ubicacion', attributes: ['almacen'] }],
         // 12-dic-2026 · El artículo no puede cambiar de ubicación entre la revisión y el retiro.
         ...(transaction && { transaction, lock: { level: transaction.LOCK.UPDATE, of: Articulo }, order: [['id', 'ASC']] })
     });
-    const membranas = encontrados.filter(({ ubicacion }) =>
-        (ubicacion?.almacen_ref?.nombre ?? ubicacion?.almacen) === 'Membranas');
+    const membranas = encontrados.filter(({ ubicacion }) => ubicacion?.almacen === 'Membranas');
     return { hayMembranas: membranas.length > 0, soloMembranas: membranas.length === ids.size };
 }
 
