@@ -85,6 +85,12 @@ const herramientasRentaService = {
 
     // ========== ASIGNACIÓN Y DEVOLUCIÓN ==========
 
+    // 11-dic-2026 · El cajón pide solo los datos necesarios para elegir a quién prestar.
+    obtenerDestinatarios: async () => {
+        const respuesta = await api.get('/herramientas-renta/destinatarios');
+        return respuesta.data;
+    },
+
     /**
      * Asignar una herramienta a un usuario o equipo
      */

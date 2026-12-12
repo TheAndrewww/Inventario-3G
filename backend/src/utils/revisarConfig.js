@@ -147,6 +147,8 @@ export const banderasPlanta = async () => {
     const { calendarioSoloVer } = await import('./calendarioSoloVer.js');
     // 10-dic-2026 · Usa la misma bandera que la consulta del menú.
     const { menuTallerLimpio } = await import('./menuTaller.js');
+    // 11-dic-2026 · Salud usa la misma bandera que el servidor de renta y producción.
+    const { BANDERA_PERMISOS_ALMACEN, permisosAlmacenEncendida } = await import('./permisosAlmacen.js');
     const { vistaUnicaEncendida, arranqueEncendido } = await import('../services/vistaUnica.service.js');
     const { obrasDesdeOperacion, libroObras } = await import('../services/obrasOperacion.service.js');
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
@@ -208,6 +210,8 @@ export const banderasPlanta = async () => {
         { nombre: 'TALLER_CALENDARIO_SOLO_VER', encendida: calendarioSoloVer() },
         // 10-dic-2026 · Etapa 1: muestra el estado de la bandera del menú en /salud.
         { nombre: 'TALLER_MENU_LIMPIO', encendida: menuTallerLimpio() },
+        // 11-dic-2026 · Muestra si el permiso de Almacén está activo.
+        { nombre: BANDERA_PERMISOS_ALMACEN, encendida: permisosAlmacenEncendida() },
         // TAL-06 (10-dic): archivos de Ventas de las obras de 2027 por la puerta de Ventas
         { nombre: BANDERA_ARCHIVOS_VENTAS, encendida: archivosVentasEncendida() },
         // 11-dic-2026 · Correcciones humanas y revisión de ID en la lista de banderas de /salud.
