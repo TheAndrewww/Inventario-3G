@@ -27,7 +27,8 @@ const secundarioDe = (p) => [
   p.cliente && p.cliente.trim().toLowerCase() !== String(p.nombre ?? '').trim().toLowerCase() ? p.cliente : null,
 ].filter(Boolean).join(' · ') || null;
 
-export function CajonSubirProduccion({ abierto, alCerrar, obras = [], maxMB = 25, maxArchivos = 10, alSubir, elegidaInicial = null }) {
+// TAL-07 (11-dic-2026) · Al elegir una obra, el cajón pasa las opciones de dibujo al formulario compartido.
+export function CajonSubirProduccion({ abierto, alCerrar, obras = [], maxMB = 25, maxArchivos = 10, imagenes, dibujoApp, alSubir, elegidaInicial = null }) {
   const [busqueda, setBusqueda] = useState('');
   const [elegida, setElegida] = useState(elegidaInicial);
   const [carpeta, setCarpeta] = useState(SIN_CARPETA);
@@ -98,6 +99,8 @@ export function CajonSubirProduccion({ abierto, alCerrar, obras = [], maxMB = 25
             sinProduccion={noPasaPorProduccion(deEsta.datos.proyecto || elegida)}
             maxMB={maxMB}
             maxArchivos={maxArchivos}
+            imagenes={imagenes}
+            dibujoApp={dibujoApp}
             resultado={resultado}
             alSubir={subido}
           />

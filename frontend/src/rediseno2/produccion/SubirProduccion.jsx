@@ -19,9 +19,10 @@ import {
 } from './reglasSubida';
 import './produccion.css';
 
+// TAL-07 (11-dic-2026) · Las dos entradas a la subida pueden ofrecer fotos y el acceso a dibujo.
 export function SubirProduccion({
   proyectoId, archivosCarpeta = [], sinCarpeta = false, sinProduccion = false, maxMB = 25, maxArchivos = 10, resultado = null,
-  alSubir,
+  imagenes = false, dibujoApp, alSubir,
 }) {
   const idArea = useId();
   const entrada = useRef(null);
@@ -33,9 +34,12 @@ export function SubirProduccion({
   const [error, setError] = useState(null);
   const [encima, setEncima] = useState(false);
 
-  const revisados = useMemo(() => revisarArchivos(area, archivos, { maxMB }), [area, archivos, maxMB]);
+  // TAL-07 (11-dic-2026) · La revisión y los textos siguen el tipo de archivo que permite el servidor.
+  const tipoArchivo = imagenes ? 'archivos' : 'PDF';
+  const aceptar = imagenes ? 'application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png' : 'application/pdf,.pdf';
+  const revisados = useMemo(() => revisarArchivos(area, archivos, { maxMB, imagenes }), [area, archivos, maxMB, imagenes]);
   const opciones = useMemo(() => opcionesReemplazo(archivosCarpeta, area), [archivosCarpeta, area]);
-  const { listo, motivo } = puedeSubir({ area, revisados, maxArchivos, subiendo, sinCarpeta });
+  const { listo, motivo } = puedeSubir({ area, revisados, maxArchivos, subiendo, sinCarpeta, imagenes });
 
   const elegirArea = (valor) => { setArea(valor); setReemplaza(new Set()); setError(null); };
   const sumar = (lista) => {
@@ -88,6 +92,15 @@ export function SubirProduccion({
           </div>
         )}
 
+        {/* TAL-07 (11-dic-2026) · El enlace directo permite abrir también esquemas de app de la tableta. */}
+        {imagenes && dibujoApp && (
+          <div>
+            <a className="r2-boton r2-boton--contorno r2-boton--normal" href={dibujoApp} target="_blank" rel="noopener noreferrer">
+              <span className="r2-boton-texto">Dibujar a mano</span>
+            </a>
+          </div>
+        )}
+
         {sinCarpeta && sinProduccion ? (
           <Nota>Esta obra no pasa por producción (mantenimiento o garantía sin extensivo, o MTO PREMIUM): el taller no le busca carpeta en Drive, así que aquí no se le sube producción.</Nota>
         ) : sinCarpeta ? (
@@ -100,21 +113,24 @@ export function SubirProduccion({
                 deshabilitado={subiendo} />
             </div>
 
+            {/* TAL-07 (11-dic-2026) · El selector ofrece los formatos que se pueden soltar o elegir. */}
             <label
               className={clases('r2-prod-subir-zona', encima && 'r2-prod-subir-zona--encima', subiendo && 'r2-prod-subir-zona--apagada')}
               onDragOver={(e) => { e.preventDefault(); if (!subiendo) setEncima(true); }}
               onDragLeave={() => setEncima(false)}
               onDrop={(e) => { e.preventDefault(); setEncima(false); if (!subiendo) sumar(e.dataTransfer?.files); }}
             >
-              <input ref={entrada} type="file" accept="application/pdf,.pdf" multiple className="r2-prod-subir-input"
+              <input ref={entrada} type="file" accept={aceptar} multiple className="r2-prod-subir-input"
                 disabled={subiendo} onChange={(e) => { sumar(e.target.files); e.target.value = ''; }} />
               <Upload size={24} aria-hidden="true" />
-              <span className="r2-prod-subir-zona-texto">Suelta aquí los PDF o toca para elegirlos</span>
-              <span className="r2-prod-subir-zona-ayuda">{`Hasta ${maxArchivos} PDF de ${maxMB} MB cada uno`}</span>
+              <span className="r2-prod-subir-zona-texto">{imagenes
+                ? 'PDF o foto del dibujo (JPG o PNG). Suelta el archivo aquí o toca para elegirlo'
+                : 'Suelta aquí los PDF o toca para elegirlos'}</span>
+              <span className="r2-prod-subir-zona-ayuda">{`Hasta ${maxArchivos} ${tipoArchivo} de ${maxMB} MB cada uno`}</span>
             </label>
 
             {revisados.length > 0 && (
-              <ul className="r2-prod-subir-lista" aria-label="PDF por subir">
+              <ul className="r2-prod-subir-lista" aria-label={`${tipoArchivo} por subir`}>
                 {revisados.map((r, i) => (
                   <li key={`${r.nombre}-${r.archivo?.size}-${i}`} className={clases('r2-prod-subir-fila', r.problema && 'r2-prod-subir-fila--mal')}>
                     <FileText size={18} aria-hidden="true" />
@@ -147,7 +163,7 @@ export function SubirProduccion({
               <Boton nivel="principal" icono={Upload} cargando={subiendo} deshabilitado={!listo} motivo={motivo} alHacer={subir}>
                 {subiendo
                   ? `Subiendo… ${progreso} %`
-                  : `Subir ${revisados.length ? plural(revisados.length, 'PDF', 'PDF') : 'producción'}`}
+                  : `Subir ${revisados.length ? plural(revisados.length, imagenes ? 'archivo' : 'PDF', tipoArchivo) : 'producción'}`}
               </Boton>
             </div>
           </>

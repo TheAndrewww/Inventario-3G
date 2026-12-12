@@ -242,8 +242,10 @@ export default function VistaTablero({
 
       <CajonNuevoProyecto abierto={modalOpen} alCerrar={() => setModalOpen(false)} onCrear={crearProyecto} />
 
+      {/* TAL-07 (11-dic-2026) · El cajón de arriba recibe las mismas opciones de dibujo que la obra. */}
       {conSubirArriba && (
         <CajonSubirProduccion abierto={subiendoArriba} alCerrar={() => setSubiendoArriba(false)} obras={proyectosVisibles}
+          imagenes={subida.imagenes} dibujoApp={subida.dibujoApp}
           maxMB={subida.maxMB} maxArchivos={subida.maxArchivos} alSubir={cargarDatos} />
       )}
 

@@ -20,6 +20,9 @@
  * nunca su valor. Las tareas nuevas se suman en BANDERAS.
  */
 
+// TAL-07 (11-dic-2026) · El arranque y /salud leen la misma bandera que la subida de fotos.
+import { BANDERA_DIBUJO_TABLETA, dibujoTabletaEncendida, ligaAppDibujo } from './dibujoTableta.js';
+
 const SI = new Set(['1', 'true', 'si', 'sí', 'on']);
 const valor = (nombre) => String(process.env[nombre] ?? '').trim();
 const encendidaSiNo = (nombre) => SI.has(valor(nombre).toLowerCase());
@@ -206,6 +209,8 @@ export const banderasPlanta = async () => {
         // Junta de faltantes (10-dic-2026), TAL-01: solo cuenta con TALLER_PRODUCCION_B2 encendida.
         { nombre: 'TALLER_TICKETS_B2', encendida: ticketsB2Encendida() },
         { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
+        // TAL-07 (11-dic-2026) · Muestra si está encendida la bandera de fotos del taller.
+        { nombre: BANDERA_DIBUJO_TABLETA, encendida: dibujoTabletaEncendida() },
         // Junta con Isa del 5-dic, n.º 3: el calendario del Taller dice que es solo para ver (se mueve en la agenda de Operación)
         { nombre: 'TALLER_CALENDARIO_SOLO_VER', encendida: calendarioSoloVer() },
         // 10-dic-2026 · Etapa 1: muestra el estado de la bandera del menú en /salud.
@@ -231,6 +236,10 @@ export const banderasPlanta = async () => {
 /** Una línea al arrancar, solo con nombres. */
 export const avisarConfigAlArrancar = async () => {
     try {
+        // TAL-07 (11-dic-2026) · Si falta la liga solo se avisa; las fotos se pueden subir igual.
+        if (dibujoTabletaEncendida() && !ligaAppDibujo()) {
+            console.warn('[config] TALLER_DIBUJO_TABLETA está encendida sin una liga válida en TALLER_DIBUJO_APP_URL.');
+        }
         const c = await revisarConfig();
         if (c.completa) {
             console.log(`[config] completa (FALLA_CERRADA ${c.fallaCerrada ? 'encendida' : 'apagada'})`);
