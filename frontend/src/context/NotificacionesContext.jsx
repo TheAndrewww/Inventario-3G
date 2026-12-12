@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef } f
 import notificacionesService from '../services/notificaciones.service';
 import pushNotificationService from '../services/push-notifications.service';
 import fcmNotificationService from '../services/fcm-notifications.service';
+// 12-dic-2026 · El marco solo sondea avisos mientras Taller tiene una pestaña visible y una sesión.
+import { marco } from '../marco/enMarco.js';
 
 const NotificacionesContext = createContext();
 
@@ -217,11 +219,16 @@ export const NotificacionesProvider = ({ children }) => {
     if (initialized.current) return;
     initialized.current = true;
 
-    fetchNotificaciones();
-    fetchCount();
+    // 12-dic-2026 · La tarjeta de entrada no necesita las peticiones de avisos.
+    const puedeSondear = () => marco.estado() === 'normal' || (!marco.pausado() && localStorage.getItem('token'));
+    if (puedeSondear()) {
+      fetchNotificaciones();
+      fetchCount();
+    }
 
     // Polling: actualizar cada 30 segundos
     const interval = setInterval(() => {
+      if (!puedeSondear()) return;
       fetchCount();
       fetchNotificaciones();
     }, 30000);

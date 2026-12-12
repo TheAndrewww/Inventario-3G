@@ -52,7 +52,9 @@ export function EncabezadoPagina({ titulo, dato, ayuda, pestanas, principal, sec
   const ruta = rutaDeMenuR2(pathname, search, menu);
   const seccion = pestanas === 'seccion' || (menu?.activo && !pestanas)
     ? pestanasDeRuta(ruta, armazon?.usuario?.rol, armazon?.usuario?.id, menu) : null;
-  const lista = (seccion ? seccion.pestanas : Array.isArray(pestanas) ? pestanas : []);
+  // 12-dic-2026 · El armazón del Inicio ya pinta las pestañas del Tablero.
+  const lista = armazon?.enMarco && seccion?.seccion === 'tablero'
+    ? [] : (seccion ? seccion.pestanas : Array.isArray(pestanas) ? pestanas : []);
   const conPestanas = lista.length > 1;
   const activa = lista.find((p) => p.activa);
   // 10-dic-2026 · En Calidad se indica dónde abrir la hoja y Recepción conserva su título al salir de Compras.

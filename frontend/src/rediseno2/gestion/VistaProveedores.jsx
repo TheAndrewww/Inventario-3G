@@ -16,15 +16,16 @@ import { motivoError } from './comunes';
 import './gestion.css';
 
 // La liga a Finanzas (la misma regla de la página: solo si una página con sesión la configuró)
-function LigaFinanzas({ urlFinanzas }) {
+function LigaFinanzas({ urlFinanzas, abrirFinanzas }) {
   const [url, setUrl] = useState(urlFinanzas);
   useEffect(() => {
     const actualizar = () => setUrl(urlFinanzas());
     window.addEventListener('g3:sistemas', actualizar);
     return () => window.removeEventListener('g3:sistemas', actualizar);
   }, [urlFinanzas]);
-  return url
-    ? <Boton nivel="tonal" tamano="chico" icono={ExternalLink} href={url}>Abrir en Finanzas</Boton>
+  // 12-dic-2026 · El Inicio decide cómo abrir Finanzas desde el panel.
+  return abrirFinanzas || url
+    ? <Boton nivel="tonal" tamano="chico" icono={ExternalLink} href={abrirFinanzas ? undefined : url} alHacer={abrirFinanzas}>Abrir en Finanzas</Boton>
     : <span className="r2g-sec">Ábrela desde Inicio 3G › Proveedores.</span>;
 }
 
@@ -32,7 +33,7 @@ export default function VistaProveedores(p) {
   const {
     proveedores, loading, errorCarga, recargar, searchTerm, setSearchTerm, filteredProveedores, showModal, editingProveedor, formData,
     handleInputChange, handleOpenModal, handleCloseModal, handleSubmit, handleDelete, puedeEditar, fichas, credito, fichasListas, vista,
-    verVista, reporte, cargandoReporte, errorReporte, cargarReporte, abrirFicha, fichaForm, setFichaForm, urlFinanzas,
+    verVista, reporte, cargandoReporte, errorReporte, cargarReporte, abrirFicha, fichaForm, setFichaForm, urlFinanzas, abrirFinanzas,
   } = p;
   const [abiertoId, setAbiertoId] = useState(null); // ficha abierta (solo lectura, con «Editar» arriba)
   const [saberMas, setSaberMas] = useState(false);
@@ -110,7 +111,7 @@ export default function VistaProveedores(p) {
         {saberMas && (
           <div className="r2g-ayuda-detalle">
             <p className="r2g-parrafo">El crédito y el plazo de cada proveedor los lleva Contabilidad en Finanzas › Por pagar › Proveedores a crédito. Aquí quedan sus datos y artículos.</p>
-            <LigaFinanzas urlFinanzas={urlFinanzas} />
+            <LigaFinanzas urlFinanzas={urlFinanzas} abrirFinanzas={abrirFinanzas} />
           </div>
         )}
       </div>

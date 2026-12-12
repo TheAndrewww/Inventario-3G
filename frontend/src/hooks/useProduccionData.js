@@ -3,6 +3,8 @@ import produccionService from '../services/produccion.service';
 import { obtenerCalendarioActualPublico, obtenerCalendarioMesPublico } from '../services/calendario.service';
 import { flattenProyectos, aplicarFechasCalendario, calcularDiasHabiles, getHoyStr, ponerFestivosNegocio } from '../utils/produccion';
 import toast from 'react-hot-toast';
+// 12-dic-2026 · Taller deja de sondear cuando el Inicio oculta su pestaña.
+import { marco } from '../marco/enMarco.js';
 
 /**
  * Hook para gestionar datos del dashboard de producción
@@ -29,14 +31,19 @@ export const useProduccionData = ({
     const [correccionesTaller, setCorreccionesTaller] = useState(false);
 
     const mountedRef = useRef(true);
+    // 12-dic-2026 · Se recuerda la primera carga, incluso si devuelve una lista vacía.
+    const cargaMarco = useRef('sin-iniciar');
 
     /**
      * Obtiene las citas del calendario y las aplica a una lista de proyectos.
      * Retorna los proyectos con fecha_limite actualizada según el calendario.
      */
     const aplicarCalendarioAProyectos = useCallback(async (proys) => {
+        // 12-dic-2026 · La lectura puede quedar en pausa entre un mes y el siguiente.
+        if (marco.pausado()) return proys;
         try {
             const calResponse = await obtenerCalendarioActualPublico();
+            if (marco.pausado()) return proys;
             const operativo = calResponse?.mesOperativo;
             if (calResponse?.success && (operativo || calResponse?.data?.proyectos?.length)) {
                 const now = new Date();
@@ -76,6 +83,8 @@ export const useProduccionData = ({
                 // colgados en Preparados sin cerrar (al cambiar de pestaña se
                 // perderían de vista).
                 let citasPasadas = [];
+                // 12-dic-2026 · Si se ocultó mientras leíamos el mes siguiente, la próxima carga lee el resto.
+                if (marco.pausado()) return proys;
                 try {
                     const prevResp = await leerVecino(-1);
                     const proysPrev = prevResp?.data?.proyectos || [];
@@ -121,7 +130,12 @@ export const useProduccionData = ({
     }, []);
 
     // Cargar datos del dashboard
-    const cargarDatos = useCallback(async () => {
+    const cargarDatos = useCallback(async (sondeo = false) => {
+        // 12-dic-2026 · No inicia otra lectura si el marco está oculto o la sesión venció.
+        if (marco.pausado()) return;
+        // 12-dic-2026 · Solo la primera lectura visible puede abrir un aviso de datos.
+        const primeraCarga = sondeo !== true && cargaMarco.current === 'sin-iniciar';
+        if (primeraCarga) cargaMarco.current = 'iniciada';
         try {
             setLoading(true);
             const response = isPublic
@@ -140,10 +154,21 @@ export const useProduccionData = ({
 
                 setProyectos(proys);
                 setEstadisticas(response.data.estadisticas);
+                // 12-dic-2026 · Cualquier lectura correcta puede recuperar la carga inicial.
+                if (!isPublic && mountedRef.current) {
+                    cargaMarco.current = 'con-datos';
+                    marco.cargaRecuperada();
+                }
+            } else if (!isPublic && mountedRef.current && primeraCarga && cargaMarco.current !== 'con-datos') {
+                marco.falloDeCarga('datos-produccion');
             }
         } catch (error) {
             console.error('Error al cargar dashboard:', error);
             if (!isPublic) {
+                // 12-dic-2026 · El 401 tiene su aviso de sesión y el sondeo conserva los datos anteriores.
+                if (mountedRef.current && primeraCarga && cargaMarco.current !== 'con-datos' && error.response?.status !== 401) {
+                    marco.falloDeCarga('datos-produccion');
+                }
                 toast.error('Error al cargar el dashboard');
             }
         } finally {
@@ -155,6 +180,8 @@ export const useProduccionData = ({
 
     // Sincronizar con Google Sheets
     const sincronizarSheets = useCallback(async () => {
+        // 12-dic-2026 · La sincronización espera a que se muestre Taller.
+        if (marco.pausado()) return;
         try {
             setSincronizando(true);
             const response = await produccionService.sincronizarConSheets();
@@ -199,6 +226,8 @@ export const useProduccionData = ({
 
     // Sincronizar con Google Drive
     const sincronizarDrive = useCallback(async () => {
+        // 12-dic-2026 · La lectura de Drive también espera a que se muestre Taller.
+        if (marco.pausado()) return;
         try {
             setSincronizando(true);
             toast.loading('Sincronizando con Drive...', { id: 'sync-drive' });
@@ -330,6 +359,8 @@ export const useProduccionData = ({
         mountedRef.current = true;
 
         const inicializar = async () => {
+            // 12-dic-2026 · Una pantalla abierta en segundo plano no sincroniza.
+            if (marco.pausado()) return;
             if (autoSync) {
                 setSincronizando(true);
                 try {
@@ -348,18 +379,21 @@ export const useProduccionData = ({
 
         // Auto-refresh completo (datos + calendario)
         const interval = setInterval(() => {
+            // 12-dic-2026 · El sondeo evita tanto la sincronización como la lectura de datos.
+            if (marco.pausado()) return;
             if (autoSync) {
                 produccionService.sincronizarConSheets()
                     .then(() => setUltimaSync(new Date()))
                     .catch(console.error);
             }
-            cargarDatos();
+            cargarDatos(true);
         }, refreshInterval);
 
         // Auto-refresh de solo calendario (cada 2 min, ligero)
         const CAL_REFRESH_MS = 2 * 60 * 1000;
         const calInterval = setInterval(async () => {
-            if (!mountedRef.current) return;
+            // 12-dic-2026 · El calendario ligero sigue la misma pausa que el tablero.
+            if (!mountedRef.current || marco.pausado()) return;
             try {
                 const proysActuales = await new Promise(resolve => {
                     setProyectos(prev => { resolve(prev); return prev; });
@@ -382,10 +416,15 @@ export const useProduccionData = ({
             }
         }, CAL_REFRESH_MS);
 
+        // 12-dic-2026 · Al volver al Tablero se recarga una vez, sin repetir la sincronización inicial.
+        const dejarDeEscuchar = marco.escuchar((evento) => {
+            if (evento === 'visible') cargarDatos();
+        });
         return () => {
             mountedRef.current = false;
             clearInterval(interval);
             clearInterval(calInterval);
+            dejarDeEscuchar();
         };
     }, [autoSync, refreshInterval, cargarDatos, aplicarCalendarioAProyectos]);
 
