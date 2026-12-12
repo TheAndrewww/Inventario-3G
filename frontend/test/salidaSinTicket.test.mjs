@@ -263,16 +263,19 @@ test('la liga a Rollos de membrana aparece solo para Dirección con Membranas', 
 
   const direccion = { activo: true, puedeAutorizar: true };
   const almacen = { activo: true, puedeAutorizar: false };
-  for (const [salidaSinTicket, nombreAlmacen, hayMembranas, visible] of [
+  // 12-dic-2026 · Al regresar material la liga no aparece (capturarSalida es falso, como en EntradasSalidasPage).
+  for (const [salidaSinTicket, nombreAlmacen, hayMembranas, visible, esSalida = true] of [
     [direccion, 'Membranas', false, true],
     [direccion, null, true, true],
     [direccion, 'Otro almacén de prueba', true, true],
     [direccion, 'Otro almacén de prueba', false, false],
     [almacen, 'Membranas', true, false],
     [null, null, false, false],
+    [direccion, 'Membranas', true, false, false],
   ]) {
+    const capturarSalida = Boolean(salidaSinTicket) && esSalida;
     const s = {
-      salidaSinTicket, hayMembranas, operacion: 'salida', camionetas: [], AREAS: [],
+      salidaSinTicket, hayMembranas, capturarSalida, operacion: esSalida ? 'salida' : 'entrada', camionetas: [], AREAS: [],
       ubicacion: nombreAlmacen ? { almacen: nombreAlmacen, almacenes: [] } : null,
       resultados: [], seleccionados: [], sinStock: [],
     };
