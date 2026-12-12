@@ -10,6 +10,8 @@
 //    siempre (paneles ocultos, orden y orden de las pestañas de Compras); el armazón lo llama igual que el marco anterior.
 import { ShoppingBag, Package, ClipboardList, CalendarDays, Factory, UserRound, Flag, ArrowUpDown, PackageCheck, AlertCircle, FileText, Truck } from 'lucide-react';
 import { rutaInicialPorRol } from '../../../components/layout/Sidebar';
+// 11-dic-2026 · El acceso del celular lleva a la misma salida que el riel.
+import { RUTA_SALIDA_SIN_TICKET, TITULO_SALIDA_SIN_TICKET } from '../../../diseno-3g/menuSalidaSinTicket';
 import {
   rielParaRol, pestanasDeSeccion, seccionDeRuta, SECCIONES, TITULOS, tituloDeSeccion, RUTA_CALIDAD_OBRA,
   claveOcultosG3, claveOrdenG3, guardarSubOrdenG3, EVENTO_SUBORDEN_G3, heredarAjustesDelMenu, EVENTO_PANEL_CALIDAD,
@@ -110,6 +112,11 @@ export function inferiorR2(rol, grupos, menu) {
   const todos = grupos.flatMap((g) => g.items);
   const porClave = (c) => todos.find((it) => it.clave === c);
   return (INFERIOR[rol] || []).map(([clave, texto, icono]) => {
+    // 11-dic-2026 · Almacén abre la salida autorizada desde la barra del celular.
+    if (menu?.salidaSinTicket && clave === '/entradas-salidas') {
+      clave = RUTA_SALIDA_SIN_TICKET;
+      texto = TITULO_SALIDA_SIN_TICKET;
+    }
     // 10-dic-2026 · Se conservan los botones de Tablero y Recepción del celular con sus nuevas ubicaciones.
     if (menu?.activo && clave === 'compras:/recepcion-mercancia') clave = '/recepcion-mercancia';
     if (menu?.activo && clave === '/produccion') {

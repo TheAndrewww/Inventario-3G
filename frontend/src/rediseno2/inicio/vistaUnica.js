@@ -64,6 +64,8 @@ export const PANTALLAS = {
   '/historial': ['Historial de tickets', 'Tickets anteriores, por día'],
   '/pedidos-encargados': ['Pedidos de encargados', 'Lo que piden los encargados desde su tableta'],
   '/entradas-salidas': ['Entradas y salidas', 'Movimientos de material del almacén'],
+  // 11-dic-2026 · Inicio muestra el acceso que recibe del riel cuando está activo.
+  '/salida-sin-ticket': ['Salida sin ticket', 'Salidas por autorizar y regreso de material'],
   '/conteo-ciclico': ['Conteo cíclico', 'Conteo de hoy y reportes de diferencias'],
   '/solicitudes-cambio': ['Cambios por autorizar', 'Cambios a artículos que esperan autorización'],
   '/rollos-membrana': ['Rollos de membrana', 'Metros disponibles de cada rollo'],

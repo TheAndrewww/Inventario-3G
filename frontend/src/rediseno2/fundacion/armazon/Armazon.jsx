@@ -38,7 +38,7 @@ const guardarJSON = (k, v) => { try { if (v == null) localStorage.removeItem(k);
 export default function Armazon() {
   const { pathname, search } = useLocation();
   const navegar = useNavigate();
-  const { user, logout, menuTaller } = useAuth();
+  const { user, logout, menuTaller, salidaSinTicket } = useAuth();
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(false);
   // La primera vez se heredan los paneles ocultos y el orden del menú de siempre (una vez por usuario y navegador)
@@ -74,11 +74,12 @@ export default function Armazon() {
   }, []);
   // 10-dic-2026 · Encabezados, Inicio y riel pintan el mismo menú y respetan el panel de Calidad.
   const calidad = !!panelCalidad.activo && ROLES_CALIDAD.includes(user?.rol);
-  // 11-dic-2026 · El permiso de Almacén también llega a Inicio y a las pestañas.
+  // 12-dic-2026 · El permiso de Almacén llega a Inicio y a las pestañas, y la salida se muestra aunque el menú limpio esté apagado.
   const menu = useMemo(() => {
     const menuDeSiempre = menuTaller?.activo ? { ...menuTaller, calidad } : undefined;
-    return estadoAlmacen?.activo ? { ...menuDeSiempre, estadoAlmacen } : menuDeSiempre;
-  }, [menuTaller, calidad, estadoAlmacen]);
+    const conAlmacen = estadoAlmacen?.activo ? { ...menuDeSiempre, estadoAlmacen } : menuDeSiempre;
+    return salidaSinTicket?.activo ? { ...conAlmacen, salidaSinTicket: true } : conAlmacen;
+  }, [menuTaller, calidad, estadoAlmacen, salidaSinTicket]);
   const rutaMenu = rutaDeMenuR2(pathname, search, menu);
   const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu }), [user, registrarPagina, menu]);
 

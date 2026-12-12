@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import VistaDescontar from '../rediseno2/inventario/VistaDescontar';
+// 11-dic-2026 · La búsqueda se comparte con la salida de varios artículos.
+import { buscarAlmacenes, buscarArticulosPorAlmacen } from '../services/salidaSinTicket.service';
 
 const API = '/descontar-almacen';
 const API_ROLLOS = '/rollos-membrana';
@@ -41,8 +43,7 @@ const DescontarAlmacenPage = () => {
     const cargarAlmacenes = async () => {
         setLoading(true);
         try {
-            const res = await api.get(`${API}/almacenes`);
-            setAlmacenes(res.data.data || []);
+            setAlmacenes(await buscarAlmacenes());
             setErrorCargaR2(null);
         } catch (error) {
             setErrorCargaR2({ de: 'almacenes', motivo: error?.response?.data?.message || error?.message || 'Error al cargar almacenes' });
@@ -62,9 +63,7 @@ const DescontarAlmacenPage = () => {
     const cargarArticulos = async (almacen, search) => {
         setLoadingArticulos(true);
         try {
-            const params = search ? `?search=${encodeURIComponent(search)}` : '';
-            const res = await api.get(`${API}/${encodeURIComponent(almacen)}/articulos${params}`);
-            setArticulos(res.data.data || []);
+            setArticulos(await buscarArticulosPorAlmacen(almacen, search));
             setErrorCargaR2(null);
         } catch (error) {
             setErrorCargaR2({ de: 'articulos', motivo: error?.response?.data?.message || error?.message || 'Error cargando artículos' });

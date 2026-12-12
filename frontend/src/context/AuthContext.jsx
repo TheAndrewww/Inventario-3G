@@ -1,11 +1,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import authService from '../services/auth.service';
+// 11-dic-2026 · El servidor confirma la salida nueva una vez por sesión.
+import { estadoSalidaSinTicket } from '../services/salidaSinTicket.service';
 
 const AuthContext = createContext();
 
 // 10-dic-2026 · Vercel habilita la consulta del menú. Apagada, la sesión hace las mismas peticiones de siempre.
 const CONSULTAR_MENU_TALLER = ['1', 'true', 'si', 'sí', 'on', 'encendida']
   .includes(String(import.meta.env.VITE_TALLER_MENU_LIMPIO ?? '').trim().toLowerCase());
+
+// 11-dic-2026 · La consulta de salida se habilita al compilar el Taller.
+const CONSULTAR_SALIDA_SIN_TICKET = ['1', 'true', 'si', 'sí', 'on', 'encendida']
+  .includes(String(import.meta.env.VITE_TALLER_SALIDA_SIN_TICKET ?? '').trim().toLowerCase());
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -29,6 +35,17 @@ export const AuthProvider = ({ children }) => {
     }).catch(() => {
       if (vigente) setPreferenciaMenu(null);
     });
+    return () => { vigente = false; };
+  }, [user]);
+
+  // 11-dic-2026 · La consulta requiere la bandera y su respuesta es solo para la sesión actual.
+  const [salidaConsultada, setSalidaConsultada] = useState(null);
+  useEffect(() => {
+    if (!CONSULTAR_SALIDA_SIN_TICKET || !user) return undefined;
+    let vigente = true;
+    estadoSalidaSinTicket()
+      .then((estado) => { if (vigente) setSalidaConsultada({ user, estado }); })
+      .catch(() => { if (vigente) setSalidaConsultada({ user, estado: null }); });
     return () => { vigente = false; };
   }, [user]);
 
@@ -94,6 +111,9 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated,
     login,
     logout,
+    // 11-dic-2026 · La pantalla solo espera al servidor cuando la consulta está habilitada.
+    salidaSinTicket: CONSULTAR_SALIDA_SIN_TICKET && salidaConsultada?.user === user ? salidaConsultada?.estado : null,
+    consultandoSalidaSinTicket: CONSULTAR_SALIDA_SIN_TICKET && Boolean(user) && salidaConsultada?.user !== user,
     // 10-dic-2026 · Una respuesta vieja no se aplica a otra sesión.
     menuTaller: preferenciaMenu?.user === user ? preferenciaMenu?.estado : null,
   };

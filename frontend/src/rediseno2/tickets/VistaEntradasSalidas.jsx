@@ -5,7 +5,9 @@
 // el destino la franja se resume en una línea («Salida a Equipo I · Cambiar destino») → buscador/escáner grande → la lista
 // como tabla (existencia, cantidad con − y +, «⋯ Quitar») → barra fija «Confirmar salida» / «Confirmar entrada».
 import { useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Check, PackageOpen, Trash2, Truck } from 'lucide-react';
+// 12-dic-2026 · Dirección puede ir directo a descontar metros por rollo.
+import { Link } from 'react-router-dom';
+import { ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, PackageOpen, Trash2, Truck } from 'lucide-react';
 import {
   Pagina, EncabezadoPagina, BarraAccion, Boton, Segmentado, Tabla, Lista, MenuAcciones, Miniatura, Vacio, ErrorCarga, Cargando,
   useEsCelular, cantidad, numero, plural, clases,
@@ -18,7 +20,15 @@ export default function VistaEntradasSalidas({ s }) {
   const celular = useEsCelular();
   const [cambiando, setCambiando] = useState(false);
   const esSalida = s.operacion === 'salida';
-  const eligiendo = !s.destino || cambiando;
+  // 11-dic-2026 · Por ubicación se puede dejar la salida sin destino.
+  const titulo = s.salidaSinTicket ? 'Salida sin ticket' : 'Entradas y salidas';
+  const eligiendo = (!s.destino && !s.ubicacion) || cambiando;
+  const puedeBuscar = s.salidaSinTicket ? s.puedeBuscar : Boolean(s.destino);
+  const textoBloqueado = s.ubicacion ? 'Elige un almacén con artículos' : 'Primero elige el destino';
+  // 12-dic-2026 · Almacén también registra directo cuando la lista solo tiene membranas.
+  const textoSalida = s.capturarSalida
+    ? (s.salidaMembranas || s.salidaSinTicket.puedeAutorizar ? 'Registrar salida' : 'Pedir autorización')
+    : 'Confirmar salida';
   const destinos = [
     ...s.camionetas.map((c) => ({ clave: `cam-${c.id}`, nombre: c.nombre, icono: Truck, activo: s.destino?.tipo === 'camioneta' && s.destino.id === c.id,
       elegir: () => s.setDestino({ tipo: 'camioneta', id: c.id, nombre: c.nombre }) })),
@@ -29,7 +39,7 @@ export default function VistaEntradasSalidas({ s }) {
   const idResultados = 'r2-tk-resultados-es';
   const verResultados = s.resultados.length > 0;
 
-  const operacion = (
+  const operacion = s.salidaSinTicket ? null : (
     <Segmentado etiqueta="Operación" valor={s.operacion} alCambiar={s.setOperacion} anchoCompleto={celular}
       opciones={[
         { valor: 'salida', texto: 'Salida', icono: ArrowUpFromLine },
@@ -54,31 +64,57 @@ export default function VistaEntradasSalidas({ s }) {
   const resultados = s.resultados.map((a) => ({
     id: a.id, original: a, nombre: a.nombre, foto: getImageUrl(a.imagen_url) || null,
     // «Hay 120 piezas» no se parte en dos renglones (espacios que no cortan)
+    marca: s.ubicacion ? a.ubicacion?.codigo : undefined,
     detalle: `${a.sku ? `Clave ${a.sku} · ` : ''}${`Hay ${s.formatCantidad(a.stock_actual)} ${a.unidad || ''}`.trim().replace(/ /g, '\u00a0')}`,
   }));
 
   if (s.cargando) {
     return (
-      <Pagina titulo="Entradas y salidas" densidad="comoda">
-        <EncabezadoPagina titulo="Entradas y salidas" />
+      <Pagina titulo={titulo} densidad="comoda" className="">
+        <EncabezadoPagina titulo={titulo} />
+        {s.selectorModo}
         <Cargando forma="lista" filas={3} etiqueta="Cargando destinos y artículos…" />
       </Pagina>
     );
   }
 
   const n = s.seleccionados.length;
-  const falta = s.sinStock.length > 0
+  // 12-dic-2026 · La barra explica qué falta para registrar las membranas.
+  const falta = s.faltaMembranas || (s.sinStock.length > 0
     ? `Solo hay ${[String(s.formatCantidad(s.sinStock[0].stock_actual)), s.sinStock[0].unidad].filter(Boolean).join(' ')} de ${s.sinStock[0].nombre}`
-    : null;
+    : null);
 
   return (
-    <Pagina titulo="Entradas y salidas" densidad="comoda" espacioInferior={n > 0} className="r2-tk-pagina-barra">
-      <EncabezadoPagina titulo="Entradas y salidas"
-        ayuda={celular ? null : 'Material que se lleva o regresa una camioneta o un área de planta. No genera ticket.'}
-        extra={celular ? null : <EstadoPistola activa={Boolean(s.destino)} />} />
+    <Pagina titulo={titulo} densidad="comoda" espacioInferior={n > 0} className="r2-tk-pagina-barra">
+      <EncabezadoPagina titulo={titulo}
+        ayuda={celular || s.salidaSinTicket ? null : 'Material que se lleva o regresa una camioneta o un área de planta. No genera ticket.'}
+        extra={celular || s.ubicacion ? null : <EstadoPistola activa={Boolean(s.destino)} />} />
 
-      {s.errorCarga && (
-        <ErrorCarga mensaje="No se pudieron cargar los artículos." motivo={s.errorCarga?.message}
+      {/* 11-dic-2026 · La búsqueda por almacén conserva los artículos que ya se juntaron. */}
+      {s.selectorModo}
+      {s.ubicacion && (
+        <section className="r2-tk-franja" aria-label="Almacén de origen">
+          <label className="r2-campo r2-tk-almacen-salida">
+            <span className="r2-campo-etiqueta">Almacén de origen</span>
+            <span className="r2-selector-caja">
+              <select className="r2-entrada r2-selector" value={s.ubicacion.almacen}
+                onChange={(e) => { s.ubicacion.elegirAlmacen(e.target.value); s.setBusqueda(''); }}>
+                <option value="">Elige un almacén</option>
+                {s.ubicacion.almacenes.map((a) => <option key={a.almacen} value={a.almacen}>{a.almacen}</option>)}
+              </select>
+              <ChevronDown size={18} className="r2-selector-flecha" aria-hidden="true" />
+            </span>
+          </label>
+        </section>
+      )}
+
+      {/* 12-dic-2026 · Solo en salidas: la liga aparece si Dirección elige Membranas o agrega una membrana (no al regresar material). */}
+      {s.capturarSalida && s.salidaSinTicket?.puedeAutorizar && (s.ubicacion?.almacen === 'Membranas' || s.hayMembranas) && (
+        <Link className="r2-boton r2-boton--fantasma" to="/rollos-membrana">Descontar metros en Rollos de membrana</Link>
+      )}
+
+      {(s.errorCarga || s.ubicacion?.error) && (
+        <ErrorCarga mensaje="No se pudieron cargar los artículos." motivo={(s.errorCarga || s.ubicacion?.error)?.message}
           alReintentar={() => window.location.reload()} />
       )}
 
@@ -86,7 +122,9 @@ export default function VistaEntradasSalidas({ s }) {
       {eligiendo ? (
         <section className="r2-tk-franja r2-tk-franja--es" aria-label="Destino y operación">
           <div className="r2-tk-paso">
-            <h2 className="r2-tk-paso-titulo">¿A dónde va o de dónde regresa?</h2>
+            <h2 className="r2-tk-paso-titulo">{s.salidaSinTicket
+              ? (esSalida ? '¿A dónde va el material?' : '¿De dónde regresa el material?')
+              : '¿A dónde va o de dónde regresa?'}</h2>
             <div className="r2-tk-destinos" role="radiogroup" aria-label="Destino">
               {destinos.map((d) => (
                 <button key={d.clave} type="button" role="radio" aria-checked={d.activo}
@@ -99,19 +137,30 @@ export default function VistaEntradasSalidas({ s }) {
             </div>
             {s.camionetas.length === 0 && <p className="r2-tk-paso-nota">No hay camionetas registradas; usa las áreas.</p>}
           </div>
-          <div className="r2-tk-paso r2-tk-paso--operacion">
-            <h2 className="r2-tk-paso-titulo">¿Sale o regresa?</h2>
-            {operacion}
-          </div>
+          {/* 11-dic-2026 · En el modo por ubicación se puede quitar el destino. */}
+          {s.ubicacion && (
+            <button type="button" className="r2-boton r2-boton--fantasma"
+              onClick={() => { s.setDestino(null); setCambiando(false); }}>Dejar sin destino</button>
+          )}
+          {operacion && (
+            <div className="r2-tk-paso r2-tk-paso--operacion">
+              <h2 className="r2-tk-paso-titulo">¿Sale o regresa?</h2>
+              {operacion}
+            </div>
+          )}
         </section>
       ) : (
         <section className="r2-tk-franja r2-tk-franja--resumen" aria-label="Destino y operación">
           {operacion}
-          <span className="r2-tk-destino-elegido">
-            <DestinoIcono size={20} aria-hidden="true" />
-            <span>{esSalida ? 'Sale a' : 'Regresa de'} <strong>{s.destino.nombre}</strong></span>
-          </span>
-          <Boton nivel="fantasma" alHacer={() => setCambiando(true)}>Cambiar destino</Boton>
+          {s.destino && (
+            <span className="r2-tk-destino-elegido">
+              <DestinoIcono size={20} aria-hidden="true" />
+              <span>{esSalida ? 'Sale a' : 'Regresa de'} <strong>{s.destino.nombre}</strong></span>
+            </span>
+          )}
+          {/* 12-dic-2026 · Las membranas necesitan destino también al buscar por ubicación. */}
+          <Boton nivel="fantasma" alHacer={() => setCambiando(true)}>{s.destino ? 'Cambiar destino'
+            : s.salidaMembranas ? 'Elegir destino' : 'Agregar destino (opcional)'}</Boton>
         </section>
       )}
 
@@ -120,15 +169,23 @@ export default function VistaEntradasSalidas({ s }) {
         <div className="r2-tk-buscador-fila">
           <div className="r2-tk-buscador-campo">
             <CampoEscaner ref={s.inputBusquedaRef} valor={s.busqueda} alCambiar={s.setBusqueda} alTecla={s.handleEnterBusqueda}
-              alLimpiar={() => s.setBusqueda('')} deshabilitado={!s.destino}
-              texto={s.destino ? (celular ? 'Escanea o busca' : 'Escanea el código o busca por nombre o clave') : 'Primero elige el destino'}
-              etiqueta="Escanear o buscar artículo" controla={idResultados} expandido={verResultados} />
-            {verResultados && (
+              alLimpiar={() => s.setBusqueda('')} deshabilitado={!puedeBuscar}
+              texto={puedeBuscar ? (s.ubicacion ? 'Busca por nombre o clave' : celular ? 'Escanea o busca' : 'Escanea el código o busca por nombre o clave') : textoBloqueado}
+              etiqueta={s.ubicacion ? 'Buscar artículo en el almacén' : 'Escanear o buscar artículo'} controla={s.ubicacion ? undefined : idResultados} expandido={verResultados} />
+            {!s.ubicacion && verResultados && (
               <ListaResultados id={idResultados} items={resultados} alElegir={s.agregarArticulo} etiqueta="Artículos encontrados" />
             )}
           </div>
         </div>
-        {celular && <p className="r2-tk-buscador-ayuda"><EstadoPistola activa={Boolean(s.destino)} /></p>}
+        {/* 11-dic-2026 · El listado del almacén se puede recorrer sin tapar los artículos capturados. */}
+        {s.ubicacion && puedeBuscar && !s.ubicacion.error && (
+          <div className="r2-tk-resultados-ubicacion">
+            <ListaResultados id={idResultados} items={resultados} alElegir={s.agregarArticulo}
+              buscando={s.ubicacion.consultando} etiqueta="Artículos del almacén"
+              vacio={<p className="r2-tk-resultados-vacio">No se encontraron artículos.</p>} />
+          </div>
+        )}
+        {celular && !s.ubicacion && <p className="r2-tk-buscador-ayuda"><EstadoPistola activa={Boolean(s.destino)} /></p>}
       </section>
 
       {/* Lista capturada */}
@@ -137,10 +194,10 @@ export default function VistaEntradasSalidas({ s }) {
         {n === 0 ? (
           <div className="r2-tabla-vacia">
             <Vacio icono={PackageOpen}
-              titulo={s.destino ? 'Escanea o busca las piezas' : 'Primero elige el destino'}
-              texto={s.destino
+              titulo={puedeBuscar ? 'Escanea o busca las piezas' : textoBloqueado}
+              texto={s.ubicacion ? undefined : (puedeBuscar
                 ? 'Con la pistola no hace falta tocar el campo: cada lectura suma una pieza.'
-                : 'Elige la camioneta o el área de arriba; después escanea o busca las piezas.'} />
+                : 'Elige la camioneta o el área de arriba; después escanea o busca las piezas.')} />
           </div>
         ) : celular ? (
           <Lista etiqueta="Piezas capturadas" className="r2-tk-lista-orden">
@@ -176,12 +233,20 @@ export default function VistaEntradasSalidas({ s }) {
         )}
       </section>
 
+      {/* 11-dic-2026 · Las observaciones viajan con la lista que revisa Dirección. */}
+      {s.capturarSalida && n > 0 && (
+        <label className="r2-campo">
+          <span className="r2-campo-etiqueta">Observaciones (opcional)</span>
+          <textarea className="r2-entrada r2-area" value={s.observaciones}
+            onChange={(e) => s.setObservaciones(e.target.value)} rows={2} />
+        </label>
+      )}
       {n > 0 && (
         <BarraAccion
-          resumen={`${esSalida ? 'Salida a' : 'Entrada de'} ${s.destino?.nombre || '—'} · ${plural(n, 'artículo', 'artículos')} · ${cantidad(s.formatCantidad(s.totalPiezas), 'piezas')}`}
+          resumen={`${s.ubicacion && !s.destino ? 'Salida sin destino' : `${esSalida ? 'Salida a' : 'Entrada de'} ${s.destino?.nombre || '—'}`} · ${plural(n, 'artículo', 'artículos')} · ${cantidad(s.formatCantidad(s.totalPiezas), 'piezas')}`}
           falta={falta}
           principal={{
-            texto: s.guardando ? 'Guardando…' : (esSalida ? 'Confirmar salida' : 'Confirmar entrada'),
+            texto: s.guardando ? 'Guardando…' : (esSalida ? textoSalida : 'Confirmar entrada'),
             icono: Check, alHacer: s.confirmar, cargando: s.guardando, deshabilitado: s.guardando,
           }} />
       )}

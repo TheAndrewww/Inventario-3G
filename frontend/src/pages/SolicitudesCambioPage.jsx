@@ -167,7 +167,26 @@ const SolicitudesCambioPage = () => {
 
   const filtradas = solicitudes.filter(s => s.estado === tabActivo);
 
+  // 11-dic-2026 · Dirección revisa la lista y el destino antes de aprobar o rechazar.
+  const resumenSalida = (s) => {
+    if (s.tipo !== 'salida_stock' || s.articulo_id != null || s.payload?.origen !== 'salida_sin_ticket') return null;
+    const datosGuardados = Array.isArray(s.snapshot?.articulos) ? s.snapshot.articulos : [];
+    const capturados = new Map(datosGuardados.filter(Boolean).map((a) => [a.articulo_id, a]));
+    const filas = Array.isArray(s.payload.articulos) ? s.payload.articulos : [];
+    const articulos = filas.filter((a) => a?.articulo_id && ['number', 'string'].includes(typeof a.cantidad))
+      .map(({ articulo_id, cantidad }) => {
+        const articulo = capturados.get(articulo_id);
+        return { articulo_id, texto: `${articulo?.nombre || 'Artículo'} · ${cantidad}${articulo?.unidad ? ` ${articulo.unidad}` : ''}` };
+      });
+    const destino = s.snapshot?.destino || (typeof s.payload.destino_area === 'string' ? s.payload.destino_area : '')
+      || (s.payload.camioneta_id ? `Camioneta ${s.payload.camioneta_id}` : 'Sin destino');
+    return { articulos, destino };
+  };
+
   const describirCambio = (s) => {
+    // 11-dic-2026 · La confirmación usa el mismo resumen que el renglón.
+    const salida = resumenSalida(s);
+    if (salida) return [...salida.articulos.map((a) => a.texto), salida.destino].join(' · ');
     switch (s.tipo) {
       case 'cambio_ubicacion': {
         const idAnt = s.snapshot?.ubicacion_id;
@@ -194,7 +213,7 @@ const SolicitudesCambioPage = () => {
   return (
     <VistaSolicitudesCambio menuLimpio={menuLimpio} s={{
       esAdmin, esCompras, puedeResolver, solicitudes, filtradas, tabActivo, setTabActivo, loading, procesandoId,
-      ajusteDirecto, cambiandoAjuste, toggleAjusteDirecto, cargar, aprobar, rechazar, describirCambio, TIPO_LABEL, errorCargaR2,
+      ajusteDirecto, cambiandoAjuste, toggleAjusteDirecto, cargar, aprobar, rechazar, describirCambio, resumenSalida, TIPO_LABEL, errorCargaR2,
     }} />
   );
 };

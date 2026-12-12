@@ -6,6 +6,9 @@ import camionetasService from '../services/camionetas.service';
 import movimientosService from '../services/movimientos.service';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import VistaEntradasSalidas from '../rediseno2/tickets/VistaEntradasSalidas';
+// 11-dic-2026 · La salida nueva conserva la captura y el escáner.
+import { registrarSalidaSinTicket } from '../services/salidaSinTicket.service';
+import useBusquedaSalidaUbicacion from '../hooks/useBusquedaSalidaUbicacion';
 
 // Áreas de planta que reciben material sin pasar por un ticket de diseño
 const AREAS = [
@@ -19,17 +22,24 @@ const formatCantidad = (n) => {
     return Number.isInteger(v) ? v : parseFloat(v.toFixed(2));
 };
 
-const EntradasSalidasPage = () => {
+// 11-dic-2026 · La misma lista sirve para los dos modos y para el regreso.
+const EntradasSalidasPage = ({ salidaSinTicket = null, modo = null, selectorModo = null }) => {
+    const porUbicacion = Boolean(salidaSinTicket) && modo === 'ubicacion';
+    const capturarSalida = Boolean(salidaSinTicket) && modo !== 'regreso';
+    const [observaciones, setObservaciones] = useState('');
     const [articulos, setArticulos] = useState([]);
     const [camionetas, setCamionetas] = useState([]);
     const [cargando, setCargando] = useState(true);
 
     const [destino, setDestino] = useState(null);       // { tipo: 'camioneta'|'area', id?, valor?, nombre }
-    const [operacion, setOperacion] = useState('salida');
+    const [operacion, setOperacion] = useState(modo === 'regreso' ? 'entrada' : 'salida');
     const [seleccionados, setSeleccionados] = useState([]);
     const [busqueda, setBusqueda] = useState('');
     const [guardando, setGuardando] = useState(false);
 
+    // 11-dic-2026 · En el modo por ubicación solo se busca dentro del almacén elegido.
+    const ubicacion = useBusquedaSalidaUbicacion(porUbicacion, busqueda);
+    const puedeBuscar = porUbicacion ? Boolean(ubicacion.almacen) : Boolean(destino);
     const inputBusquedaRef = useRef(null);
     // Rediseño 2: la vista nueva enseña el error de carga (el aviso flotante de siempre no cambia)
     const [errorCargaR2, setErrorCargaR2] = useState(null);
@@ -39,9 +49,10 @@ const EntradasSalidasPage = () => {
             try {
                 setCargando(true);
                 const [arts, cams] = await Promise.all([
-                    articulosService.getAll(),
+                    porUbicacion ? Promise.resolve([]) : articulosService.getAll(),
                     camionetasService.obtenerTodos().catch(() => ({ data: { camionetas: [] } }))
                 ]);
+                // 12-dic-2026 · El buscador incluye las membranas para la salida a un destino.
                 setArticulos((arts || []).filter(a => a.activo !== false && !a.es_herramienta));
                 setCamionetas((cams?.data?.camionetas || []).filter(c => c.activo !== false));
             } catch (error) {
@@ -53,14 +64,15 @@ const EntradasSalidasPage = () => {
             }
         };
         cargar();
-    }, []);
+    }, [porUbicacion]);
 
     // Agrega el artículo o le suma 1 si ya está en la lista
     const agregarArticulo = (articulo) => {
         setSeleccionados(prev => {
             const existente = prev.find(a => a.id === articulo.id);
             if (existente) {
-                return prev.map(a => a.id === articulo.id ? { ...a, cantidad: a.cantidad + 1 } : a);
+                // 11-dic-2026 · Si se vació la cantidad, una lectura empieza otra vez en uno.
+                return prev.map(a => a.id === articulo.id ? { ...a, cantidad: (salidaSinTicket ? Number(a.cantidad) : a.cantidad) + 1 } : a);
             }
             return [...prev, {
                 id: articulo.id,
@@ -68,16 +80,22 @@ const EntradasSalidasPage = () => {
                 unidad: articulo.unidad,
                 imagen_url: articulo.imagen_url,
                 stock_actual: parseFloat(articulo.stock_actual) || 0,
-                cantidad: 1
+                cantidad: 1,
+                // 12-dic-2026 · La pantalla nueva usa el mismo almacén de la ubicación que Rollos de membrana.
+                ...(salidaSinTicket && {
+                    esMembrana: articulo.ubicacion?.almacen === 'Membranas'
+                })
             }];
         });
         setBusqueda('');
     };
 
+    // 11-dic-2026 · La búsqueda de ubicación usa los resultados del almacén seleccionado.
+    const articulosParaCodigo = porUbicacion ? ubicacion.articulos : articulos;
     const buscarPorCodigo = (codigo) => (
-        articulos.find(a => a.codigo_ean13 === codigo)
-        || articulos.find(a => a.sku === codigo)
-        || articulos.find(a => a.codigo_ean13?.includes(codigo))
+        articulosParaCodigo.find(a => a.codigo_ean13 === codigo)
+        || articulosParaCodigo.find(a => a.sku === codigo)
+        || articulosParaCodigo.find(a => a.codigo_ean13?.includes(codigo))
     );
 
     // Pistola de códigos: busca por código y agrega sin tocar el teclado
@@ -100,6 +118,8 @@ const EntradasSalidasPage = () => {
 
         const texto = busqueda.trim();
         if (!texto) return;
+        // 11-dic-2026 · La búsqueda remota puede seguir en curso al pulsar Enter.
+        if (porUbicacion && ubicacion.consultando) return;
 
         const porCodigo = buscarPorCodigo(texto);
         if (porCodigo) {
@@ -108,15 +128,17 @@ const EntradasSalidasPage = () => {
             return;
         }
 
-        if (resultados.length > 0) {
-            agregarArticulo(resultados[0]);
+        const coincidencias = porUbicacion ? ubicacion.articulos : resultados;
+        if (coincidencias.length > 0) {
+            agregarArticulo(coincidencias[0]);
             return;
         }
 
         toast.error(`No se encontró: ${texto}`);
     };
 
-    useBarcodeScanner(handleEscaneo, { enabled: !cargando && !!destino });
+    // 11-dic-2026 · La pistola automática sigue disponible en el modo por destino y en el regreso.
+    useBarcodeScanner(handleEscaneo, { enabled: !cargando && !porUbicacion && puedeBuscar });
 
     const resultados = useMemo(() => {
         const texto = busqueda.trim().toLowerCase();
@@ -153,12 +175,30 @@ const EntradasSalidasPage = () => {
         ? seleccionados.filter(a => (parseFloat(a.cantidad) || 0) > a.stock_actual)
         : [];
 
+    // 12-dic-2026 · Cualquier renglón de membrana permite ofrecer la liga, incluso en una lista mezclada.
+    const hayMembranas = seleccionados.some(a => a.esMembrana);
+    // 12-dic-2026 · Las membranas salen directas, en su propia lista y con destino.
+    const salidaMembranas = capturarSalida && hayMembranas && seleccionados.every(a => a.esMembrana);
+    const faltaMembranas = capturarSalida && hayMembranas && !salidaMembranas
+        ? 'Registra las membranas en una salida separada de los demás artículos'
+        : salidaMembranas && !destino ? 'Elige la camioneta o el área para las membranas' : null;
+
     const confirmar = async () => {
-        if (!destino) {
+        // 12-dic-2026 · Se conserva la lista para separar los artículos o elegir el destino.
+        if (faltaMembranas) {
+            toast.error(faltaMembranas);
+            return;
+        }
+        if (!destino && !porUbicacion) {
             toast.error('Elige el destino');
             return;
         }
         const validos = seleccionados.filter(a => (parseFloat(a.cantidad) || 0) > 0);
+        // 11-dic-2026 · Una salida nueva confirma toda su lista.
+        if (capturarSalida && validos.length !== seleccionados.length) {
+            toast.error('Indica la cantidad de cada artículo');
+            return;
+        }
         if (validos.length === 0) {
             toast.error('Agrega al menos un artículo');
             return;
@@ -170,19 +210,25 @@ const EntradasSalidasPage = () => {
 
         try {
             setGuardando(true);
-            const respuesta = await movimientosService.registrarRapido({
-                operacion,
-                destino_tipo: destino.tipo,
-                camioneta_id: destino.tipo === 'camioneta' ? destino.id : undefined,
-                destino_area: destino.tipo === 'area' ? destino.valor : undefined,
+            const datos = {
+                destino_tipo: destino?.tipo,
+                camioneta_id: destino?.tipo === 'camioneta' ? destino.id : undefined,
+                destino_area: destino?.tipo === 'area' ? destino.valor : undefined,
                 articulos: validos.map(a => ({ articulo_id: a.id, cantidad: parseFloat(a.cantidad) }))
-            });
+            };
+            // 12-dic-2026 · Las membranas usan el mismo retiro directo de Entradas y salidas.
+            const respuesta = capturarSalida && !salidaMembranas
+                ? await registrarSalidaSinTicket({ ...datos, modo, observaciones })
+                : await movimientosService.registrarRapido({ operacion, ...datos, ...(salidaMembranas && { observaciones }) });
 
             toast.success(respuesta.message || 'Movimiento registrado');
 
             // Refleja el nuevo stock sin recargar toda la página
             const signo = operacion === 'salida' ? -1 : 1;
-            setArticulos(prev => prev.map(art => {
+            // 12-dic-2026 · El retiro directo actualiza la existencia sin esperar una aprobación.
+            const aplicada = !capturarSalida || salidaMembranas || respuesta.aplicada;
+            if (porUbicacion && aplicada) ubicacion.actualizar();
+            if (aplicada) setArticulos(prev => prev.map(art => {
                 const usado = validos.find(v => v.id === art.id);
                 if (!usado) return art;
                 return { ...art, stock_actual: (parseFloat(art.stock_actual) || 0) + signo * parseFloat(usado.cantidad) };
@@ -191,10 +237,13 @@ const EntradasSalidasPage = () => {
             // Se queda listo para el siguiente registro con el mismo destino
             setSeleccionados([]);
             setBusqueda('');
+            // 11-dic-2026 · Cada captura nueva empieza con sus propias observaciones.
+            if (capturarSalida) setObservaciones('');
             inputBusquedaRef.current?.blur(); // devuelve el teclado a la pistola
         } catch (error) {
             console.error('Error al registrar:', error);
-            toast.error(error.message || 'Error al registrar el movimiento');
+            // 11-dic-2026 · La salida muestra el nombre del artículo que ya no alcanza.
+            toast.error((capturarSalida && error.response?.data?.message) || error.message || 'Error al registrar el movimiento');
         } finally {
             setGuardando(false);
         }
@@ -204,8 +253,13 @@ const EntradasSalidasPage = () => {
         <VistaEntradasSalidas s={{
             camionetas, cargando, errorCarga: errorCargaR2, AREAS, formatCantidad,
             destino, setDestino, operacion, setOperacion, seleccionados, busqueda, setBusqueda, guardando,
-            inputBusquedaRef, handleEnterBusqueda, resultados, agregarArticulo, cambiarCantidad, fijarCantidad, quitar,
-            totalPiezas, sinStock, confirmar,
+            inputBusquedaRef, handleEnterBusqueda, resultados: porUbicacion ? ubicacion.articulos : resultados,
+            agregarArticulo, cambiarCantidad, fijarCantidad, quitar, totalPiezas, sinStock, confirmar,
+            // 11-dic-2026 · Los campos adicionales solo se pintan en la salida autorizada.
+            salidaSinTicket, selectorModo, capturarSalida, puedeBuscar, ubicacion: porUbicacion ? ubicacion : null,
+            observaciones, setObservaciones,
+            // 12-dic-2026 · La vista distingue si hay membranas y si toda la salida es de membranas.
+            hayMembranas, salidaMembranas, faltaMembranas,
         }} />
     );
 };

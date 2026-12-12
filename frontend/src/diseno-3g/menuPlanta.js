@@ -7,7 +7,9 @@ import {
   BarChart3, ShoppingCart, History, ShoppingBag, Megaphone, Tablet,
 } from 'lucide-react';
 // 11-dic-2026 · El riel y sus pestañas comparten el permiso de Herramientas de renta.
-import { ALL_MENU_ITEMS, MENU_GRUPOS, rolesDeRuta } from '../components/layout/Sidebar';
+import { ALL_MENU_ITEMS, MENU_GRUPOS, opcionesMenu, rolesDeRuta } from '../components/layout/Sidebar';
+// 11-dic-2026 · La salida sin ticket se ubica en el mismo grupo de Almacén.
+import { menuSalidaSinTicket, RUTA_SALIDA_SIN_TICKET, TITULO_SALIDA_SIN_TICKET } from './menuSalidaSinTicket';
 
 // Preferencias del riel en claves PROPIAS (prefijo g3-): lo que se personaliza con Diseño 3G no toca el menú de siempre
 // (sidebar-hidden, sidebar-order y sidebar-suborder siguen siendo solo del menú de siempre).
@@ -80,6 +82,8 @@ export const TITULOS = {
   '/pedidos-pendientes': 'Tickets pendientes',
   '/historial': 'Historial de tickets',
   '/entradas-salidas': 'Entradas y salidas',
+  // 11-dic-2026 · La ruta nueva tiene el mismo título en cada menú.
+  [RUTA_SALIDA_SIN_TICKET]: TITULO_SALIDA_SIN_TICKET,
   '/conteo-ciclico': 'Conteo cíclico',
   '/solicitudes-cambio': 'Cambios por autorizar',
   '/pedidos-encargados': 'Pedidos de encargados',
@@ -272,26 +276,31 @@ const GRUPOS_MENU_LIMPIO = [
 export const rolPuedeVerG3 = (rol, path) => GRUPOS_RIEL.some((g) => g.items.some((it) => it.soloG3 && it.path === path && it.roles.includes(rol)));
 
 // Riel para un rol: solo lo que el rol ve hoy (mismos permisos), sin los paneles que el usuario ocultó.
-export const rielParaRol = (rol, userId, ocultos = new Set(), menu) => (menu?.activo ? GRUPOS_MENU_LIMPIO : GRUPOS_RIEL).map((g) => ({
-  ...g,
-  items: g.items.map((it) => {
-    if (it.seccion) {
-      const pestanas = pestanasDeSeccion(it.seccion, rol, userId, menu);
-      if (!pestanas.length) return null;
-      // 11-dic-2026 · Almacén ve el nombre de la pantalla que puede abrir desde Herramienta.
-      const etiqueta = it.seccion === 'herramienta' && rol === 'almacen' ? pestanas[0].etiqueta : it.etiqueta;
-      return { ...it, etiqueta, clave: it.seccion, destino: pestanas[0].path, rutas: pestanas.map((p) => p.path), oculto: ocultos.has(it.seccion) || pestanas.every((p) => ocultos.has(p.path)) };
-    }
-    if (it.soloCalidad && !panelCalidadActivo) return null;
-    // 10-dic-2026 · TAL-04 oculta la liga de esa cuenta. Recepción vive solo en Almacén con el menú limpio.
-    if (menu?.activo && ((it.path === '/calendario' && menu.ocultarCalendario) || (g.id === 'compras' && it.path === '/recepcion-mercancia'))) return null;
-    const base = it.soloG3 ? it : ALL_MENU_ITEMS.find((i) => i.path === it.path);
-    // 11-dic-2026 · Las vistas compartidas toman los roles de su ruta.
-    const roles = it.soloG3 ? it.roles : rolesDeRuta(it.path, menu?.estadoAlmacen);
-    if (!base || !roles?.includes(rol)) return null;
-    return { ...it, clave: it.path, destino: it.path, rutas: [it.path], etiqueta: it.etiqueta || TITULOS[it.path] || base.label, oculto: ocultos.has(it.path) };
-  }).filter(Boolean),
-})).concat(otrosParaRol(rol, ocultos, menu?.estadoAlmacen)).filter((g) => g.items.length);
+export const rielParaRol = (rol, userId, ocultos = new Set(), menu) => {
+  // 11-dic-2026 · El riel consulta los mismos permisos que el menú de siempre.
+  const opciones = opcionesMenu(menu?.salidaSinTicket);
+  return (menu?.activo ? GRUPOS_MENU_LIMPIO : GRUPOS_RIEL).map((g) => ({
+    ...g,
+    // 11-dic-2026 · Reúne las dos entradas en cualquiera de los menús de Almacén.
+    items: menuSalidaSinTicket(g.items, menu?.salidaSinTicket).map((it) => {
+      if (it.seccion) {
+        const pestanas = pestanasDeSeccion(it.seccion, rol, userId, menu);
+        if (!pestanas.length) return null;
+        // 11-dic-2026 · Almacén ve el nombre de la pantalla que puede abrir desde Herramienta.
+        const etiqueta = it.seccion === 'herramienta' && rol === 'almacen' ? pestanas[0].etiqueta : it.etiqueta;
+        return { ...it, etiqueta, clave: it.seccion, destino: pestanas[0].path, rutas: pestanas.map((p) => p.path), oculto: ocultos.has(it.seccion) || pestanas.every((p) => ocultos.has(p.path)) };
+      }
+      if (it.soloCalidad && !panelCalidadActivo) return null;
+      // 10-dic-2026 · TAL-04 oculta la liga de esa cuenta. Recepción vive solo en Almacén con el menú limpio.
+      if (menu?.activo && ((it.path === '/calendario' && menu.ocultarCalendario) || (g.id === 'compras' && it.path === '/recepcion-mercancia'))) return null;
+      const base = it.soloG3 ? it : opciones.find((i) => i.path === it.path);
+      // 12-dic-2026 · Las vistas compartidas toman los roles de su ruta; la salida sin ticket, los de su entrada.
+      const roles = it.soloG3 ? it.roles : it.path === RUTA_SALIDA_SIN_TICKET ? base?.roles : rolesDeRuta(it.path, menu?.estadoAlmacen);
+      if (!base || !roles?.includes(rol)) return null;
+      return { ...it, clave: it.path, destino: it.path, rutas: [it.path], etiqueta: it.etiqueta || TITULOS[it.path] || base.label, oculto: ocultos.has(it.path) };
+    }).filter(Boolean),
+  })).concat(otrosParaRol(rol, ocultos, menu?.estadoAlmacen)).filter((g) => g.items.length);
+};
 
 // Red de seguridad: si mañana se agrega una pantalla a ALL_MENU_ITEMS y no se pone en GRUPOS_RIEL, aparece en «Otros»
 // (nunca se queda sin ruta con Diseño 3G).

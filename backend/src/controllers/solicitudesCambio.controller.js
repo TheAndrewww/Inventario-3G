@@ -1,6 +1,9 @@
 import { Op } from 'sequelize';
 import { sequelize, SolicitudCambio, Articulo, Usuario, Movimiento, DetalleMovimiento, Ubicacion, Notificacion } from '../models/index.js';
 import { esAjusteDirectoActivo } from './configuracion.controller.js';
+// 11-dic-2026 · La salida con lista se aplica al aprobar toda la solicitud.
+import { aplicarSalidaSinTicket } from '../services/salidaSinTicket.service.js';
+import { esSolicitudSalidaSinTicket, salidaSinTicketActiva } from '../utils/salidaSinTicket.js';
 
 const TIPOS_VALIDOS = ['cambio_ubicacion', 'entrada_stock', 'salida_stock', 'crear_articulo', 'desactivar_articulo', 'reactivar_articulo', 'cambio_codigo'];
 
@@ -22,7 +25,14 @@ const incluirRelaciones = [
  * NO cambia el estado de la solicitud — eso lo hace el llamador.
  * Debe ejecutarse SIEMPRE dentro de una transacción.
  */
-const aplicarCambioSolicitud = async (solicitud, aprobador_id, transaction) => {
+export const aplicarCambioSolicitud = async (solicitud, aprobador_id, transaction) => {
+  // 11-dic-2026 · Se puede rechazar una salida guardada aunque se apague la bandera.
+  if (esSolicitudSalidaSinTicket(solicitud)) {
+    if (!salidaSinTicketActiva()) {
+      throw new Error('La salida sin ticket está apagada: recházala o vuelve a encender la bandera');
+    }
+    return aplicarSalidaSinTicket(solicitud.payload, solicitud.solicitante_id, aprobador_id, transaction);
+  }
   switch (solicitud.tipo) {
     case 'cambio_ubicacion': {
       const articulo = await Articulo.findByPk(solicitud.articulo_id, { transaction });
@@ -154,6 +164,11 @@ export const crearSolicitud = async (req, res) => {
 
     if (!payload || typeof payload !== 'object') {
       return res.status(400).json({ success: false, message: 'payload es requerido' });
+    }
+
+    // 11-dic-2026 · Solo la ruta nueva puede crear solicitudes con una lista de salida.
+    if (salidaSinTicketActiva() && esSolicitudSalidaSinTicket({ tipo, articulo_id: articulo_id || null, payload })) {
+      return res.status(400).json({ success: false, message: 'Pide autorización desde Salida sin ticket' });
     }
 
     let snapshot = null;
@@ -331,7 +346,11 @@ export const aprobarSolicitud = async (req, res) => {
     const { id } = req.params;
     const aprobador_id = req.usuario.id;
 
-    const solicitud = await SolicitudCambio.findByPk(id, { transaction });
+    let solicitud = await SolicitudCambio.findByPk(id, { transaction });
+    // 11-dic-2026 · Dos autorizaciones de la misma lista no deben descontar dos veces.
+    if (salidaSinTicketActiva() && esSolicitudSalidaSinTicket(solicitud)) {
+      solicitud = await SolicitudCambio.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    }
     if (!solicitud) {
       await transaction.rollback();
       return res.status(404).json({ success: false, message: 'Solicitud no encontrada' });
@@ -346,6 +365,10 @@ export const aprobarSolicitud = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Solo puedes aprobar solicitudes de reactivación de artículo' });
     }
 
+    // 11-dic-2026 · Una lista creada por la ruta de siempre mientras estaba apagada no trae la revisión de existencias.
+    if (salidaSinTicketActiva() && esSolicitudSalidaSinTicket(solicitud) && !solicitud.snapshot?.articulos?.length) {
+      throw new Error('Pide autorización desde Salida sin ticket');
+    }
     const resultado = await aplicarCambioSolicitud(solicitud, aprobador_id, transaction);
 
     await solicitud.update({
@@ -400,12 +423,19 @@ export const rechazarSolicitud = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Solo puedes rechazar solicitudes de reactivación de artículo' });
     }
 
-    await solicitud.update({
+    const cambios = {
       estado: 'rechazada',
       aprobador_id,
       fecha_resolucion: new Date(),
       motivo_rechazo: motivo.trim()
-    });
+    };
+    // 11-dic-2026 · Si Dirección ya autorizó la lista, el rechazo no puede sobrescribirla.
+    if (esSolicitudSalidaSinTicket(solicitud)) {
+      const [actualizadas] = await SolicitudCambio.update(cambios, { where: { id, estado: 'pendiente' } });
+      if (!actualizadas) return res.status(400).json({ success: false, message: 'Esta solicitud ya fue resuelta' });
+    } else {
+      await solicitud.update(cambios);
+    }
 
     // Notificar al solicitante
     try {

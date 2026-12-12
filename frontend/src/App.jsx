@@ -39,6 +39,8 @@ import RentaHerramientasPage from './pages/RentaHerramientasPage';
 import ReportesPage from './pages/ReportesPage';
 import StockBajoPage from './pages/StockBajoPage';
 import EntradasSalidasPage from './pages/EntradasSalidasPage';
+// 11-dic-2026 · Las ligas anteriores llevan al modo que les corresponde cuando Dirección habilita la salida.
+import SalidaSinTicketPage, { RutaAnteriorDeSalida } from './pages/SalidaSinTicketPage';
 import AvisosProduccionPage from './pages/AvisosProduccionPage';
 import EntrarRegresoPage from './pages/EntrarRegresoPage';
 import EntrarCuentas3gPage from './pages/EntrarCuentas3gPage';
@@ -179,13 +181,16 @@ function App() {
                       <Route path="produccion/avisos" element={<SoloConDiseno3G path="/produccion/avisos"><AvisosProduccionPage /></SoloConDiseno3G>} />
                       <Route path="control-campana" element={<ControlCampanaPage />} />
                       <Route path="conteo-ciclico" element={<ConteoCiclicoPage />} />
-                      <Route path="descontar-almacen" element={<DescontarAlmacenPage />} />
+                      {/* 11-dic-2026 · Conserva la liga guardada de descuento. */}
+                      <Route path="descontar-almacen" element={<RutaAnteriorDeSalida modo="ubicacion"><DescontarAlmacenPage /></RutaAnteriorDeSalida>} />
                       <Route path="rollos-membrana" element={<RollosMembranasPage />} />
                       <Route path="avance-produccion" element={<AvanceProduccionPage />} />
                       <Route path="renta-herramientas" element={<RentaHerramientasPage />} />
                       <Route path="reportes" element={<ReportesPage />} />
                       <Route path="stock-bajo" element={<StockBajoPage />} />
-                      <Route path="entradas-salidas" element={<EntradasSalidasPage />} />
+                      {/* 11-dic-2026 · Conserva la liga guardada de entradas y salidas. */}
+                      <Route path="entradas-salidas" element={<RutaAnteriorDeSalida modo="destino"><EntradasSalidasPage /></RutaAnteriorDeSalida>} />
+                      <Route path="salida-sin-ticket" element={<SalidaSinTicketPage />} />
                       <Route path="perfil" element={<PerfilPage />} />
                       <Route path="calidad/tabletas" element={<SoloConCalidad><VistaTabletasCalidad /></SoloConCalidad>} />
 
