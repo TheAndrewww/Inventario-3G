@@ -13,8 +13,13 @@ import {
     obtenerResumenInventario
 } from '../controllers/camionetas.controller.js';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
+// 12-dic-2026 · La ficha tiene sus rutas y comprueba la bandera antes de pedir sesión.
+import documentosCamionetas from './documentosCamionetas.routes.js';
 
 const router = express.Router();
+
+// 12-dic-2026 · La ruta nueva devuelve 404 cuando la ficha está apagada.
+router.use('/:camionetaId/documentos', documentosCamionetas);
 
 // Todas las rutas requieren autenticación
 router.use(verificarToken);

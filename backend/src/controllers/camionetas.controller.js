@@ -1,4 +1,7 @@
 import { Camioneta, Usuario, Ubicacion, StockMinimoCamioneta, TipoHerramientaRenta, UnidadHerramientaRenta } from '../models/index.js';
+// 12-dic-2026 · La lista entrega la ficha y sus avisos a quienes editan camionetas.
+import { documentosCamionetasActivos, ROLES_EDITAN_DOCUMENTOS } from '../config/documentosCamionetas.js';
+import { configuracionDocumentosCamionetas } from '../services/documentosCamionetas.service.js';
 
 // Obtener todas las camionetas
 export const obtenerCamionetas = async (req, res) => {
@@ -20,10 +23,13 @@ export const obtenerCamionetas = async (req, res) => {
             order: [['nombre', 'ASC']]
         });
 
-        res.status(200).json({
-            success: true,
-            data: { camionetas }
-        });
+        // 12-dic-2026 · La lista común conserva su respuesta sin la bandera o el permiso de la ficha.
+        const data = { camionetas };
+        if (documentosCamionetasActivos() && ROLES_EDITAN_DOCUMENTOS.includes(req.usuario.rol)) {
+            res.set('Cache-Control', 'private, no-store');
+            data.documentos_camionetas = await configuracionDocumentosCamionetas(camionetas, req.usuario.rol);
+        }
+        res.status(200).json({ success: true, data });
     } catch (error) {
         console.error('Error al obtener camionetas:', error);
         res.status(500).json({

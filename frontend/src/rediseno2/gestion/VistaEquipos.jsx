@@ -4,7 +4,7 @@
 // Ahora: una tabla de un renglón por equipo con «Inventario», «Mínimos» y «Checklist» a la vista; «Editar» y «Eliminar» en
 // «⋯»; el formulario en un cajón. Los diálogos (inventario, mínimos, checklist y catálogo) son los de siempre: cada uno
 // pinta su vista nueva encendido. Todo el estado y los manejadores son los de CamionetasPage.
-import { Plus, ClipboardList, Package, Settings, ClipboardCheck, Pencil, Trash2, Briefcase } from 'lucide-react';
+import { Plus, ClipboardList, Package, Settings, ClipboardCheck, Pencil, Trash2, Briefcase, FileText } from 'lucide-react';
 import {
   Pagina, EncabezadoPagina, Tabla, Boton, Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Campo, Entrada, Selector, Area,
   Nota, plural, useEsCelular,
@@ -14,11 +14,24 @@ import './gestion.css';
 
 const TIPOS = { instalacion: 'Instalación', mantenimiento: 'Mantenimiento', supervision: 'Supervisión', general: 'General' };
 
+// 12-dic-2026 · Mostrar los vencimientos cerca del nombre del equipo, también en celular.
+function AvisosDocumentos({ avisos }) {
+  if (!avisos) return null;
+  return (
+    <>
+      {avisos.vencido > 0 && <span className="g3-estado g3-estado--mal">{plural(avisos.vencido, 'vencido', 'vencidos')}</span>}
+      {avisos.por_vencer > 0 && <span className="g3-estado g3-estado--aviso">{plural(avisos.por_vencer, 'por vencer', 'por vencer')}</span>}
+    </>
+  );
+}
+
 export default function VistaEquipos(p) {
   const {
     camionetas, encargados, ubicaciones, cargando, errorCarga, recargar, mostrarModal, camionetaEditando, formData, setFormData,
     abrirModalNuevo, abrirModalEditar, cerrarModal, handleSubmit, handleEliminar, abrirInventario, abrirConfiguracion,
     setMostrarChecklistManager, setEquipoChecklist, dialogos,
+    // 12-dic-2026 · La lista conserva las acciones de hoy cuando no se ofrece la ficha.
+    abrirDocumentos, avisosDocumentos,
   } = p;
   const celular = useEsCelular();
 
@@ -29,6 +42,8 @@ export default function VistaEquipos(p) {
         <span className="r2g-celda-doble">
           <span className="r2g-fuerte">{c.nombre}</span>
           {c.descripcion && <span className="r2g-sec r2g-una-linea" title={c.descripcion}>{c.descripcion}</span>}
+          {/* 12-dic-2026 · Los avisos se muestran solo con la ficha activa. */}
+          {abrirDocumentos && <AvisosDocumentos avisos={avisosDocumentos?.[c.id]} />}
         </span>
       ),
     },
@@ -44,6 +59,8 @@ export default function VistaEquipos(p) {
       <Boton nivel="fantasma" tamano="chico" icono={Package} alHacer={() => abrirInventario(c)}>Inventario</Boton>
       <Boton nivel="fantasma" tamano="chico" icono={Settings} alHacer={() => abrirConfiguracion(c)}>Mínimos</Boton>
       <Boton nivel="fantasma" tamano="chico" icono={ClipboardCheck} alHacer={() => setEquipoChecklist(c)}>Checklist</Boton>
+      {/* 12-dic-2026 · Abrir Documentos desde el renglón de escritorio. */}
+      {abrirDocumentos && <Boton nivel="fantasma" tamano="chico" icono={FileText} alHacer={() => abrirDocumentos(c)}>Documentos</Boton>}
     </span>
   );
   const masAcciones = (c) => [
@@ -63,15 +80,21 @@ export default function VistaEquipos(p) {
           // En el celular el renglón abre el inventario y lo demás va en «⋯»
           celular && { texto: 'Configurar mínimos', icono: Settings, alHacer: () => abrirConfiguracion(c) },
           celular && { texto: 'Checklist del equipo', icono: ClipboardCheck, alHacer: () => setEquipoChecklist(c) },
+          // 12-dic-2026 · En celular el acceso a Documentos está en el menú del renglón.
+          celular && abrirDocumentos && { texto: 'Documentos', icono: FileText, alHacer: () => abrirDocumentos(c) },
           ...masAcciones(c),
         ]}
         filaCelular={(c) => ({
           principal: c.nombre,
           secundario: [TIPOS[c.tipo_camioneta] || TIPOS.general, c.matricula, c.encargado?.nombre || 'Sin encargado'].filter(Boolean).join(' · '),
+          // 12-dic-2026 · Conservar los avisos en la vista compacta del equipo.
+          debajo: abrirDocumentos && avisosDocumentos?.[c.id] ? <AvisosDocumentos avisos={avisosDocumentos[c.id]} /> : undefined,
         })}
         cargando={cargando && !camionetas.length}
         error={errorCarga && !camionetas.length ? { mensaje: 'No se pudieron cargar los equipos.', motivo: motivoError(errorCarga), alReintentar: recargar } : undefined}
         vacio={{ icono: Briefcase, titulo: 'No hay equipos registrados', texto: 'Registra el primer equipo para llevar su inventario, sus mínimos y su checklist.', accion: { texto: 'Nuevo equipo', icono: Plus, alHacer: abrirModalNuevo } }} />
+      {/* 12-dic-2026 · La lista de equipos sigue disponible si falla la consulta de vencimientos. */}
+      {abrirDocumentos && avisosDocumentos === null && <Nota>Por ahora no se pudieron consultar los vencimientos de documentos.</Nota>}
       {camionetas.length > 0 && (
         <Nota className="r2g-nota-pie">Toca un equipo para ver su inventario. «Eliminar» lo marca como inactivo: no se borra.</Nota>
       )}

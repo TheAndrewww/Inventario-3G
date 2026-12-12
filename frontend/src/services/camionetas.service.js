@@ -37,6 +37,24 @@ const camionetasService = {
     return response.data;
   },
 
+  // 12-dic-2026 · Los archivos se piden con la sesión del Taller.
+  documentos: async (id, signal) => {
+    const { data } = await api.get(`/camionetas/${id}/documentos`, { signal });
+    return data.data;
+  },
+  subirDocumento: async (id, formulario) => {
+    await api.post(`/camionetas/${id}/documentos`, formulario, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  visibilidadDocumento: async (id, documento, oculto) => {
+    await api.patch(`/camionetas/${id}/documentos/${documento}`, { oculto });
+  },
+  archivoDocumento: async (id, documento, signal) => {
+    const { data } = await api.get(`/camionetas/${id}/documentos/${documento}/archivo`, { responseType: 'blob', signal });
+    return data;
+  },
+
   // ============================================
   // GESTIÓN DE STOCK MÍNIMO
   // ============================================

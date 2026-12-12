@@ -9,6 +9,8 @@ import ChecklistEquipoModal from '../components/equipos/ChecklistEquipoModal';
 import toast from 'react-hot-toast';
 import { confirmarG3 } from '../diseno-3g/dialogosG3';
 import VistaEquipos from '../rediseno2/gestion/VistaEquipos';
+// 12-dic-2026 · La ficha se monta solo si el Taller confirma la bandera.
+import DocumentosCamioneta from '../components/camionetas/DocumentosCamioneta';
 
 const CamionetasPage = () => {
   const [camionetas, setCamionetas] = useState([]);
@@ -23,6 +25,9 @@ const CamionetasPage = () => {
   const [camionetaConfiguracion, setCamionetaConfiguracion] = useState(null);
   const [mostrarChecklistManager, setMostrarChecklistManager] = useState(false);
   const [equipoChecklist, setEquipoChecklist] = useState(null);
+  // 12-dic-2026 · Leer la configuración junto con los equipos y recordar qué ficha se abrió.
+  const [configDocumentos, setConfigDocumentos] = useState(null);
+  const [camionetaDocumentos, setCamionetaDocumentos] = useState(null);
   const [errorCargaR2, setErrorCargaR2] = useState(null); // Rediseño 2: el error de la carga, para pintarlo con «Reintentar»
   const [formData, setFormData] = useState({
     nombre: '',
@@ -46,6 +51,9 @@ const CamionetasPage = () => {
       setCargando(true);
       const response = await camionetasService.obtenerTodos();
       setCamionetas(response.data.camionetas || []);
+      // 12-dic-2026 · Un servidor con la bandera apagada conserva la pantalla de hoy.
+      const documentos = response.data.documentos_camionetas;
+      setConfigDocumentos(documentos?.activo === true ? documentos : null);
       setErrorCargaR2(null);
     } catch (error) {
       console.error('Error al cargar camionetas:', error);
@@ -190,6 +198,7 @@ const CamionetasPage = () => {
     }
   };
 
+  // 12-dic-2026 · Los avisos y el acceso a la ficha llegan juntos desde el servidor.
   return (
     <VistaEquipos
       camionetas={camionetas} encargados={encargados} ubicaciones={ubicaciones} cargando={cargando} errorCarga={errorCargaR2}
@@ -197,6 +206,8 @@ const CamionetasPage = () => {
       setFormData={setFormData} abrirModalNuevo={abrirModalNuevo} abrirModalEditar={abrirModalEditar} cerrarModal={cerrarModal}
       handleSubmit={handleSubmit} handleEliminar={handleEliminar} abrirInventario={abrirInventario} abrirConfiguracion={abrirConfiguracion}
       setMostrarChecklistManager={setMostrarChecklistManager} setEquipoChecklist={setEquipoChecklist}
+      avisosDocumentos={configDocumentos?.avisos}
+      abrirDocumentos={configDocumentos ? setCamionetaDocumentos : undefined}
       dialogos={(
         <>
           {mostrarInventario && <InventarioCamionetaModal camioneta={camionetaInventario} onClose={cerrarInventario} />}
@@ -205,6 +216,11 @@ const CamionetasPage = () => {
           )}
           <ChecklistManager isOpen={mostrarChecklistManager} onClose={() => setMostrarChecklistManager(false)} />
           <ChecklistEquipoModal isOpen={!!equipoChecklist} onClose={() => setEquipoChecklist(null)} equipo={equipoChecklist} />
+          {/* 12-dic-2026 · Abrir la ficha de documentos de este equipo. */}
+          {configDocumentos && camionetaDocumentos && (
+            <DocumentosCamioneta key={camionetaDocumentos.id} camioneta={camionetaDocumentos} configuracion={configDocumentos}
+              alCerrar={() => setCamionetaDocumentos(null)} alActualizar={cargarCamionetas} />
+          )}
         </>
       )}
     />
