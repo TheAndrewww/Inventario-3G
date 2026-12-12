@@ -2782,6 +2782,10 @@ export const recibirMercancia = async (req, res) => {
       });
     }
 
+    // 12-dic: una recepción a la vez por orden (doble clic, o el botón y la llamada de Carla juntos): la segunda espera y
+    // lee lo que ya quedó recibido, en vez de sumar dos veces al stock.
+    await OrdenCompra.findByPk(id, { attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE });
+
     // Obtener la orden con sus detalles
     const orden = await OrdenCompra.findByPk(id, {
       include: [
