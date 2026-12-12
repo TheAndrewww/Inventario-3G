@@ -34,7 +34,19 @@ const nombreTipo = (t, lista) => lista?.[t] || TIPOS_EXTRA[t]
 
 // El cambio pedido, lo más visible del renglón. Entradas y salidas: «48 → 58 pzas» con lo que se suma o se quita; cambio de
 // código: «anterior → nuevo» con lo que ya trae la solicitud; lo demás, el texto de siempre de la página (describirCambio).
-function Cambio({ s, describir }) {
+function Cambio({ s, describir, resumenSalida }) {
+  // 11-dic-2026 · Cada artículo de la salida aparece con su cantidad y la lista muestra el destino.
+  const salida = resumenSalida(s);
+  if (salida) {
+    return (
+      <div className="r2-inv-cambio">
+        <ul>
+          {salida.articulos.map((a) => <li key={a.articulo_id}>{a.texto}</li>)}
+        </ul>
+        <strong>{salida.destino}</strong>
+      </div>
+    );
+  }
   if (s.tipo === 'cambio_codigo' && s.payload?.codigo_ean13) {
     const anterior = s.payload.codigo_anterior || s.articulo?.codigo_ean13;
     return (
@@ -87,16 +99,20 @@ export default function VistaSolicitudesCambio({ s: v, menuLimpio }) {
     </>
   ) : null);
 
+  // 11-dic-2026 · La salida con lista tiene un nombre común en escritorio y celular.
+  const nombreArticulo = (x) => v.resumenSalida(x) ? 'Salida sin ticket'
+    : x.articulo?.nombre || x.snapshot?.nombre || x.payload?.nombre || '—';
+
   const columnas = [
     {
       id: 'articulo', titulo: 'Artículo', ancho: '26%', celda: (x) => (
         <span className="r2-inv-articulo-texto">
-          <span className="r2-inv-nombre">{x.articulo?.nombre || x.snapshot?.nombre || x.payload?.nombre || '—'}</span>
+          <span className="r2-inv-nombre">{nombreArticulo(x)}</span>
           {x.articulo?.codigo_ean13 && <span className="r2-inv-desc r2-num">{x.articulo.codigo_ean13}</span>}
         </span>
       ),
     },
-    { id: 'cambio', titulo: 'Cambio', ancho: '20%', celda: (x) => <Cambio s={x} describir={v.describirCambio} /> },
+    { id: 'cambio', titulo: 'Cambio', ancho: '20%', celda: (x) => <Cambio s={x} describir={v.describirCambio} resumenSalida={v.resumenSalida} /> },
     { id: 'pidio', titulo: 'Pidió', ocultarEn: 'tableta', celda: (x) => x.solicitante?.nombre || '—' },
     { id: 'cuando', titulo: 'Cuándo', celda: (x) => <Fecha valor={x.created_at} /> },
     {
@@ -134,9 +150,9 @@ export default function VistaSolicitudesCambio({ s: v, menuLimpio }) {
         cargando={v.loading && !v.solicitudes.length} accion={acciones}
         error={v.errorCargaR2 && !v.loading ? { mensaje: 'No se pudieron cargar los cambios por autorizar.', motivo: motivoLegible(v.errorCargaR2), alReintentar: () => v.cargar() } : undefined}
         filaCelular={(x) => ({
-          principal: x.articulo?.nombre || x.snapshot?.nombre || x.payload?.nombre || '—',
+          principal: nombreArticulo(x),
           secundario: <>{x.solicitante?.nombre || '—'} · <Fecha valor={x.created_at} /></>,
-          derecha: <Cambio s={x} describir={v.describirCambio} />,
+          derecha: <Cambio s={x} describir={v.describirCambio} resumenSalida={v.resumenSalida} />,
         })}
         vacio={(
           <Vacio titulo={`No hay cambios ${PESTANAS.find((p) => p.id === v.tabActivo)?.texto.toLowerCase()}`}

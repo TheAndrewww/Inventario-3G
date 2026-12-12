@@ -56,6 +56,8 @@ import { sequelize } from '../../config/database.js';
 import LlaveSistema from '../../models/LlaveSistema.js';
 import Idempotencia from '../../models/Idempotencia.js';
 import { cuerpoSalud, isoMexico } from '../../utils/revisarConfig.js';
+// 11-dic-2026 · Dirección ve la lista y el destino de la salida que espera autorización.
+import { esSolicitudSalidaSinTicket, nombreDestinoSalida, salidaSinTicketActiva } from '../../utils/salidaSinTicket.js';
 import { registrarBitacora } from './bitacora.js';
 import { leerLatidos } from './latidos.js';
 import { registrarSeguimiento } from './ordenes.js';
@@ -327,7 +329,8 @@ export const pendientesPlanta = async ({ puesto = null } = {}) => {
     if (!puesto || puesto === 'dir') {
         const cambios = await SolicitudCambio.findAll({
             where: { estado: 'pendiente' },
-            attributes: ['id', 'tipo', 'payload', 'created_at'],
+            // 11-dic-2026 · El detalle de la salida usa el nombre guardado y distingue las solicitudes sin artículo único.
+            attributes: ['id', 'tipo', 'payload', 'created_at', 'snapshot', 'articulo_id'],
             include: [
                 { model: Articulo, as: 'articulo', attributes: ['nombre'], required: false },
                 { model: Usuario, as: 'solicitante', attributes: ['nombre'], required: false }
@@ -336,10 +339,16 @@ export const pendientesPlanta = async ({ puesto = null } = {}) => {
             limit: MAX_LISTA
         });
         for (const c of cambios) {
+            // 11-dic-2026 · El detalle de varios artículos solo se muestra con la salida sin ticket habilitada.
+            const salidaSinTicket = salidaSinTicketActiva() && esSolicitudSalidaSinTicket(c);
+            const n = salidaSinTicket && Array.isArray(c.payload.articulos) ? c.payload.articulos.length : 0;
+            const detalle = salidaSinTicket
+                ? `Salida sin ticket · ${n} ${n === 1 ? 'artículo' : 'artículos'} · ${c.snapshot?.destino || nombreDestinoSalida(c.payload)}`
+                : c.articulo?.nombre || c.payload?.nombre || 'Artículo';
             lista.push({
                 id: `planta-cambio-${c.id}`,
                 titulo: TITULO_CAMBIO[c.tipo] || 'Autorizar un cambio en el inventario',
-                detalle: `${c.articulo?.nombre || c.payload?.nombre || 'Artículo'}${c.solicitante?.nombre ? ` · lo pidió ${c.solicitante.nombre}` : ''}`,
+                detalle: `${detalle}${c.solicitante?.nombre ? ` · lo pidió ${c.solicitante.nombre}` : ''}`,
                 urgencia: 'media',
                 hora: null,
                 vence: null,

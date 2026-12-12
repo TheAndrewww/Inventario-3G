@@ -413,3 +413,14 @@
   :root[data-diseno="3g"] .r2-tk-salida-columnas { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
   :root[data-diseno="3g"] .r2-tk-tarjeta { padding: 16px; }
 }
+
+/* 11-dic-2026 · El listado por almacén deja a la vista la lista de la salida. */
+:root[data-diseno="3g"] .r2-tk-resultados-ubicacion .r2-tk-resultados {
+  position: static;
+  max-height: min(320px, 45vh);
+  margin-top: 8px;
+  box-shadow: none;
+}
+:root[data-diseno="3g"] .r2-tk-modos-salida { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+:root[data-diseno="3g"] .r2-tk-modos-salida .r2-segmento { white-space: normal; }
+:root[data-diseno="3g"] .r2-tk-almacen-salida { max-width: 360px; }

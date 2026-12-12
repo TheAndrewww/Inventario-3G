@@ -3,6 +3,9 @@ import { Package, ShoppingCart, History, User, BarChart3, ClipboardList, Truck, 
 
 // Definir todas las opciones del menú con sus roles permitidos.
 // El array es el ORDEN POR DEFECTO. El usuario puede reordenar en la UI.
+// 11-dic-2026 · La entrada de salida se comparte con los menús agrupados.
+import { menuSalidaSinTicket } from '../../diseno-3g/menuSalidaSinTicket';
+
 export const ALL_MENU_ITEMS = [
   { path: '/inventario', icon: Package, label: 'Inventario', roles: ['administrador', 'diseñador', 'almacen', 'ventas'] },
   { path: '/recepcion-mercancia', icon: PackageCheck, label: 'Recepción de Mercancía', roles: ['administrador', 'almacen'], grupo: 'compras' },
@@ -32,6 +35,9 @@ export const ALL_MENU_ITEMS = [
   { path: '/reportes', icon: BarChart3, label: 'Reportes', roles: ['administrador'] },
   { path: '/stock-bajo', icon: AlertTriangle, label: 'Stock Bajo', roles: ['administrador'], grupo: 'compras' },
 ];
+
+// 11-dic-2026 · El menú de siempre conserva sus rutas hasta que el servidor confirme la salida nueva.
+export const opcionesMenu = (salidaActiva) => menuSalidaSinTicket(ALL_MENU_ITEMS, salidaActiva);
 
 // Menús grandes que agrupan varias pantallas como sub-pestañas. Las rutas de cada
 // pantalla NO cambian (las ligas de los avisos siguen sirviendo); solo se juntan

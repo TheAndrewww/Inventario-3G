@@ -159,6 +159,8 @@ import almacenesRoutes from './src/routes/almacenes.routes.js';
 import rollosMembrana from './src/routes/rollosMembrana.routes.js';
 import checklistRoutes from './src/routes/checklist.routes.js';
 import solicitudesCambioRoutes from './src/routes/solicitudesCambio.routes.js';
+// 11-dic-2026 · Dirección autoriza las salidas sin ticket cuando la bandera está encendida.
+import salidasSinTicketRoutes from './src/routes/salidasSinTicket.routes.js';
 import pedidosEncargadosRoutes from './src/routes/pedidosEncargados.routes.js';
 import seguimientoRoutes from './src/routes/seguimiento.routes.js'; // 6-nov-2026: pendientes de Planta y tickets por día
 import configuracionRoutes from './src/routes/configuracion.routes.js';
@@ -316,6 +318,8 @@ app.use('/api/almacenes', almacenesRoutes);
 app.use('/api/rollos-membrana', rollosMembrana);
 app.use('/api/checklist', checklistRoutes);
 app.use('/api/solicitudes-cambio', solicitudesCambioRoutes);
+// 11-dic-2026 · Con la bandera apagada se responde antes de pedir sesión.
+app.use('/api/salidas-sin-ticket', salidasSinTicketRoutes);
 app.use('/api/pedidos-encargados', pedidosEncargadosRoutes); // 23-oct: pedidos de los encargados a Almacén
 app.use('/api/seguimiento', seguimientoRoutes); // 6-nov-2026: pendientes de Planta y tickets de salida por día (administrador)
 app.use('/api/configuracion', configuracionRoutes);

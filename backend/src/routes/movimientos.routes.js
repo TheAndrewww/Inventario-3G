@@ -15,6 +15,9 @@ import {
     accesoGestion
 } from '../middleware/auth.middleware.js';
 
+// 11-dic-2026 · Solo se cierra la salida anterior al encender la bandera.
+import { cerrarSalidaRapida } from '../utils/salidaSinTicket.js';
+
 const router = express.Router();
 
 /**
@@ -52,7 +55,8 @@ router.get('/:id', verificarToken, getMovimientoById);
  * @desc    Entrada/salida rápida hacia camioneta o área (sin ticket ni aprobación)
  * @access  Private (almacen, compras, encargado, administrador)
  */
-router.post('/rapido', verificarToken, accesoInventario, crearMovimientoRapido);
+// 11-dic-2026 · Conserva el registro de siempre para quienes pueden seguir usándolo.
+router.post('/rapido', verificarToken, cerrarSalidaRapida, accesoInventario, crearMovimientoRapido);
 
 /**
  * @route   POST /api/movimientos

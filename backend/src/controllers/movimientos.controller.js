@@ -2,6 +2,8 @@ import { sequelize } from '../config/database.js';
 import { Op } from 'sequelize';
 import { Movimiento, DetalleMovimiento, Articulo, Usuario, Categoria, Ubicacion, Camioneta } from '../models/index.js';
 import { generarTicketID } from '../utils/ticket-generator.js';
+// 12-dic-2026 · La salida directa distingue las membranas con la bandera encendida.
+import { clasificarMembranas, MENSAJE_SALIDA_CERRADA, MENSAJE_SALIDA_MEZCLADA, salidaSinTicketActiva } from '../utils/salidaSinTicket.js';
 
 /**
  * GET /api/movimientos
@@ -526,6 +528,26 @@ export const crearMovimientoRapido = async (req, res) => {
     try {
         const { operacion, destino_tipo, camioneta_id, destino_area, articulos, observaciones } = req.body;
         const usuario_id = req.usuario.id;
+        // 12-dic-2026 · La ruta nueva espera que la respuesta indique si ya se aplicó el retiro.
+        const desdeSalidaSinTicket = res.locals?.salidaMembranas === true;
+
+        // 12-dic-2026 · La lista se revisa antes de registrar un retiro, con la misma transacción.
+        if (salidaSinTicketActiva() && operacion === 'salida') {
+            const { hayMembranas, soloMembranas } = await clasificarMembranas(articulos, transaction);
+            if (hayMembranas && !soloMembranas) {
+                await transaction.rollback();
+                return res.status(409).json({ success: false, message: MENSAJE_SALIDA_MEZCLADA });
+            }
+            // 12-dic-2026 · Si cambió el almacén desde la primera lectura, se vuelve a capturar la salida.
+            if (desdeSalidaSinTicket && !soloMembranas) {
+                await transaction.rollback();
+                return res.status(409).json({ success: false, message: 'Cambió el almacén de un artículo. Vuelve a buscarlo para registrar la salida' });
+            }
+            if (!soloMembranas && req.usuario.rol !== 'administrador') {
+                await transaction.rollback();
+                return res.status(409).json({ success: false, message: MENSAJE_SALIDA_CERRADA });
+            }
+        }
 
         if (!['entrada', 'salida'].includes(operacion)) {
             await transaction.rollback();
@@ -621,8 +643,11 @@ export const crearMovimientoRapido = async (req, res) => {
 
         res.status(201).json({
             success: true,
+            // 12-dic-2026 · Se conserva la respuesta de cada ruta tras el mismo retiro.
+            ...(desdeSalidaSinTicket && { aplicada: true }),
             message: `${operacion === 'salida' ? 'Salida' : 'Entrada'} registrada: ${articulos.length} artículo(s) · ${destinoNombre}`,
             data: {
+                ...(desdeSalidaSinTicket && { movimiento_id: movimiento.id }),
                 movimiento: {
                     id: movimiento.id,
                     ticket_id: movimiento.ticket_id,
