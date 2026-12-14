@@ -10,7 +10,8 @@ import './gestion.css';
 export default function VistaPerfil({ user, handleLogout }) {
   return (
     <Pagina className="r2g-pagina" titulo="Mi perfil" ancho="lectura">
-      <EncabezadoPagina titulo="Mi perfil" />
+      {/* 14-dic-2026 · El perfil conserva su título de escritorio fuera de las secciones del riel. */}
+      <EncabezadoPagina titulo="Mi perfil" tituloVisible />
       <div className="r2g-perfil">
         <span className="g3-avatar r2g-perfil-avatar" aria-hidden="true">{iniciales(user?.nombre)}</span>
         <div className="r2g-celda-doble">

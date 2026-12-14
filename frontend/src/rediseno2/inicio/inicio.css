@@ -30,3 +30,10 @@
 }
 :root[data-diseno="3g"] .r2i-aviso b { font-weight: 600; font-variant-numeric: tabular-nums; }
 :root[data-diseno="3g"] .r2i-aviso-icono { flex: none; margin-top: 2px; }
+
+@media (min-width: 861px) {
+  /* 14-dic-2026 · Las áreas empiezan en la misma orilla, con una separación por fila. */
+  :root[data-diseno="3g"] .r2i-areas { gap: var(--g3-vista-separacion); align-items: stretch; }
+  :root[data-diseno="3g"] .r2i-areas .r2i-area { display: flex; flex-direction: column; margin-top: 0; }
+  :root[data-diseno="3g"] .r2i-area .r2-lista { flex: 1; }
+}

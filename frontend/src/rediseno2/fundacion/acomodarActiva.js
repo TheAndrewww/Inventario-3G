@@ -9,3 +9,13 @@ export function acomodarActiva(nodo) {
   if (izq >= nodo.scrollLeft && der <= nodo.scrollLeft + nodo.clientWidth) return;
   nodo.scrollLeft = Math.max(0, izq - (nodo.clientWidth - a.offsetWidth) / 2);
 }
+
+// 14-dic-2026 · Al achicar una fila de píldoras, vuelve a dejar su pestaña activa a la vista.
+export function observarPestanaActiva(nodo) {
+  if (!nodo) return undefined;
+  const acomodar = () => acomodarActiva(nodo);
+  acomodar();
+  const observador = typeof ResizeObserver === 'function' ? new ResizeObserver(acomodar) : null;
+  observador?.observe(nodo);
+  return () => observador?.disconnect();
+}

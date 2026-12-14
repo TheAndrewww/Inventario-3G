@@ -1,5 +1,5 @@
 // Rediseño 2 · raíz de cada vista nueva de oficina. Toda vista encendida empieza con <Pagina>.
-// Pone el relleno, el ancho (todo el ancho hasta 1600 px, o 760 px para lectura), la densidad (§3.2) y coordina lo que va
+// Pone el relleno, el ancho (hasta 2400 px en escritorio, o 760 px para lectura), la densidad (§3.2) y coordina lo que va
 // pegado arriba al desplazar (--r2-tope = barra + encabezado con pestañas + barra de filtros, la suma real). También le dice
 // al armazón que esta pantalla ya es nueva (le quita la zona heredada).
 //

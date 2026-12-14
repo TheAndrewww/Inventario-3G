@@ -1,4 +1,4 @@
-/*! Diseño 3G v2.1.0 — diseno-3g.js (sin dependencias, sin CDN)
+/*! Diseño 3G v2.3.0 — diseno-3g.js (sin dependencias, sin CDN)
    API (window.G3):
      G3.activo()                      → true si html[data-diseno="3g"]
      G3.aplicar()                     → lee ?diseno=3g|actual y localStorage('diseno-3g') y pone/quita el atributo
@@ -8,7 +8,9 @@
                                         Desde v2.1.0 ya no hace falta: todas vienen fijas (dominios oficiales). DESIGN.md §14.
      G3.encender({recargar}) / G3.apagar({recargar}) / G3.alternar({recargar})   (recargar: true por omisión)
      G3.tema('auto'|'claro'|'oscuro'|null) / G3.tema() / G3.esOscuro()
-     G3.alCambiar(fn)                 → fn({activo, tema}); devuelve la función para dejar de escuchar
+     G3.enMarco()                     → true si el padre es Inicio 3G o ambos están en modo local de prueba
+     G3.marco() / G3.marco(true|false) → lee o cambia data-g3-marco; al cambiarlo avisa
+     G3.alCambiar(fn)                 → fn({activo, tema, marco}); devuelve la función para dejar de escuchar
      G3.selectorApps(contenedor, {actual, interruptor, nuevaPestana, sistemas})  → {abrir, cerrar, alternar, destruir}
      G3.interruptor(contenedor, {etiqueta, compacto, bloque, recargar})          → {destruir}
      G3.aviso(texto, {tipo:'info'|'ok'|'aviso'|'mal', duracion, accion:{texto, alHacer}, alCerrar}) → {cerrar}
@@ -22,7 +24,9 @@
      G3.sistemas                      → mismos datos que sistemas.json (10 apps, cada una con su dirección https fija)
      G3.fragmentoHead                 → <style> + <script> cortos para pegar en <head> (sin parpadeo; .g3-si oculto
                                         aunque no cargue el CSS; respeta las rutas excluidas)
-     G3.fragmentoPartes               → {css, js}: lo mismo por separado (Next.js: <style> y <script> con dangerouslySetInnerHTML)
+     G3.fragmentoMarco                → <script> de una línea para detectar el marco en <head> después de fragmentoHead
+                                        (respeta G3_CONFIG.marco === false)
+     G3.fragmentoPartes               → {css, js, marco}: los fragmentos por separado (Next.js: dangerouslySetInnerHTML)
    Íconos: Lucide (licencia ISC), copiados en línea. Mosaicos de las apps: kit «Familia del isologo» de 3G
    (Plataforma-3G/iconos-apps/final, mosaico-<id>.svg), copiados en línea. */
 (function () {
@@ -36,7 +40,7 @@
     return;
   }
 
-  var VERSION = '2.1.0';
+  var VERSION = '2.3.0';
   var CLAVE = 'diseno-3g';
   var CLAVE_TEMA = 'diseno-3g-tema';
   var RAIZ = document.documentElement;
@@ -227,8 +231,56 @@
     try { return /dark/.test(window.getComputedStyle(RAIZ).colorScheme || ''); } catch (e) { return false; }
   }
 
+  /* v2.3.0 · Detecta si Inicio contiene la vista y recuerda su origen entre páginas del marco. */
+  function enMarco() {
+    try {
+      if (!window.self || !window.top || window.self === window.top) return false;
+      var clave = 'diseno-3g-marco';
+      var ancestros = window.location.ancestorOrigins;
+      var origen = ancestros && ancestros[0];
+      function esLocal(url) {
+        var host = url.hostname;
+        var partes = host.split('.');
+        return url.protocol === 'http:' && (host === 'localhost' || host.endsWith('.localhost') ||
+          (partes.length === 4 && partes[0] === '127') || host === '[::1]');
+      }
+      function esInicio(valor) {
+        if (valor === 'https://app.3gvelarias.com') return true;
+        if (!valor) return false;
+        try { return esLocal(window.location) && esLocal(new URL(valor)); } catch (e) { return false; }
+      }
+      if (!origen) {
+        try { origen = new URL(document.referrer).origin; } catch (e) { origen = null; }
+        if (!esInicio(origen)) {
+          try { origen = window.sessionStorage.getItem(clave); } catch (e) { origen = null; }
+        }
+      }
+      if (!esInicio(origen)) return false;
+      try { window.sessionStorage.setItem(clave, origen); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* v2.3.0 · Usa la misma detección en el arranque y en la cabecera para evitar el parpadeo. */
+  function activarMarco(detectar) {
+    try {
+      if ((!window.G3_CONFIG || window.G3_CONFIG.marco !== false) && detectar()) {
+        document.documentElement.setAttribute('data-g3-marco', 'inicio');
+      }
+    } catch (e) {}
+  }
+  var codigoMarco = ('(' + activarMarco + ')(' + enMarco + ')').replace(/\s*\n\s*/g, ' ');
+  var FRAGMENTO_MARCO = '<script>' + codigoMarco + '</script>';
+
+  /* v2.3.0 · Permite que el sistema controle a mano la vista dentro de Inicio. */
+  function marco(valor) {
+    if (valor === true) { RAIZ.setAttribute('data-g3-marco', 'inicio'); emitir(); }
+    else if (valor === false) { RAIZ.removeAttribute('data-g3-marco'); emitir(); }
+    return RAIZ.hasAttribute('data-g3-marco');
+  }
+
   function emitir() {
-    try { window.dispatchEvent(new CustomEvent('g3:diseno', { detail: { activo: activo(), tema: tema() } })); } catch (e) { /* navegador viejo */ }
+    try { window.dispatchEvent(new CustomEvent('g3:diseno', { detail: { activo: activo(), tema: tema(), marco: marco() } })); } catch (e) { /* navegador viejo */ }
   }
   function alCambiar(fn) {
     function h(e) { fn(e.detail); }
@@ -817,6 +869,7 @@
 
   /* ---------------------------------------------------------------- arranque */
   if (window.G3_CONFIG && window.G3_CONFIG.urls) configurar({ urls: window.G3_CONFIG.urls });
+  activarMarco(enMarco);
   aplicar();
   function alListo() { pintarIconos(document); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', alListo); else alListo();
@@ -827,7 +880,8 @@
     iconos: Object.keys(ICONOS),
     mosaicos: Object.keys(MOSAICOS),
     fragmentoHead: FRAGMENTO,
-    fragmentoPartes: { css: PARTES[1], js: PARTES[2] },
+    fragmentoMarco: FRAGMENTO_MARCO,
+    fragmentoPartes: { css: PARTES[1], js: PARTES[2], marco: codigoMarco },
     activo: activo,
     aplicar: aplicar,
     excluida: excluida,
@@ -837,6 +891,8 @@
     alternar: alternar,
     tema: tema,
     esOscuro: esOscuro,
+    enMarco: enMarco,
+    marco: marco,
     alCambiar: alCambiar,
     urlCon: urlCon,
     icono: icono,

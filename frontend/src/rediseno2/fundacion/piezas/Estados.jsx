@@ -101,6 +101,8 @@ export function Vacio({ icono: Icono, titulo, texto, accion, sinResultados = fal
   );
 }
 
+// 14-dic-2026 · Las vistas pueden usar el aviso de error con su mensaje y reintento de siempre.
+/** @param {{ titulo?: string, mensaje?: string, motivo?: unknown, alReintentar?: () => void, reintentando?: boolean, sinConexion?: string | boolean, className?: string }} props */
 export function ErrorCarga({ titulo, mensaje = 'No se pudo cargar la información.', motivo, alReintentar, reintentando = false, sinConexion, className }) {
   const Icono = sinConexion ? WifiOff : AlertCircle;
   const motivoTexto = motivo ? motivoLegible(motivo) : null;

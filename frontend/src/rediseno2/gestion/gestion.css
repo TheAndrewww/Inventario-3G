@@ -623,3 +623,15 @@
 :root[data-diseno="3g"] .r2g-distribucion-nombre { font: 700 0.9375rem/1.25rem var(--g3-f-texto); }
 :root[data-diseno="3g"] .r2g-distribucion-resp { font: 600 0.8125rem/1.125rem var(--g3-f-texto); }
 :root[data-diseno="3g"] .r2g-distribucion-gente { font: 400 0.75rem/1rem var(--g3-f-texto); color: var(--g3-tinta-2); }
+
+@media (min-width: 861px) {
+  /* 14-dic-2026 · Calendario aprovecha el margen de página y separa las bandas con el mismo aire. */
+  :root[data-diseno="3g"] .r2-pagina > .r2g-chips { padding-block: 0; margin-block: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-pagina .r2g-cal-derecha :is(.r2-boton, .r2-boton-icono, .r2-segmento) {
+    min-height: var(--g3-vista-fila); height: var(--g3-vista-fila);
+  }
+  /* 14-dic-2026 · Reportes usa la separación común después de sus pestañas y alinea su selector con los botones. */
+  :root[data-diseno="3g"] .r2g-reporte { padding-top: 0; }
+  :root[data-diseno="3g"] .r2g-reporte .r2g-barra-nombre { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  :root[data-diseno="3g"] .r2-encabezado--compacto select.r2g-periodo { height: var(--g3-vista-fila); }
+}

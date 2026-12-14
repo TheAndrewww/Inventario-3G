@@ -14,6 +14,8 @@
     <!-- TV clásica (19-oct-2026): /produccion-tv, /preparados-tv, /manufactura-tv, /herreria-tv y /calendario-publico van SIN
          data-diseno (como antes del Diseño 3G); misma lista en src/tv-clasico/rutasTvClasica.js. -->
     <script>(function(d,k){if(/^\/(produccion|preparados|manufactura|herreria)-tv\/?$|^\/calendario-publico\/?$/.test(location.pathname)){d.removeAttribute('data-diseno');return}d.setAttribute('data-diseno','3g');try{var u=new URL(location.href);if(u.searchParams.has('diseno')){u.searchParams.delete('diseno');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}}catch(e){}try{var t=localStorage.getItem(k+'-tema');if(/^(auto|claro|oscuro)$/.test(t))d.setAttribute('data-g3-tema',t)}catch(e){}})(document.documentElement,'diseno-3g')</script>
+    <!-- 14-dic-2026 · Taller decide cuándo adoptar el aspecto del marco de Inicio. -->
+    <script>window.G3_CONFIG = Object.assign({}, window.G3_CONFIG, { marco: false });</script>
     <!-- Rediseño 2 · pantallas de piso: ya no se pone data-g3-tv (el diseño de TV de la ola 3 no se usa). Solo se anota ?tema=claro|oscuro
          de ESTA carga para useTemaPiso() (src/rediseno2/fundacion/piso/usePiso.js). -->
     <script>(function(d){try{if(d.getAttribute('data-diseno')!=='3g')return;var t=new URLSearchParams(location.search).get('tema');if(t==='claro'||t==='oscuro')window.G3_TEMA_PISO=t}catch(e){}})(document.documentElement)</script>

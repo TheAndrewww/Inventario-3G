@@ -1,4 +1,4 @@
-/*! Diseño 3G v2.2.1 — diseno-3g.css
+/*! Diseño 3G v2.3.0 — diseno-3g.css
    Sistema de diseño común de 3G Arquitectura Textil, alineado al libro de marca (dic 2026): letra Archivo (alojada,
    sin Google Fonts), neutros de la marca (Gris profundo #0E1414, Blanco #FAFCFC, Niebla #E4E7E7) y el ROJO 3G
    #BE202E como color de acción. El azul 3G #0E4E92 queda para foco e información. Guía completa en DESIGN.md.
@@ -46,6 +46,8 @@
   --g3-hover: rgba(14, 20, 20, 0.05);
   --g3-presionado: rgba(14, 20, 20, 0.09);
   --g3-segmento-activo: #ffffff;
+  /* v2.3.0 · Tinta de los planos en tema claro. */
+  --g3-planos-tinta: rgba(14, 20, 20, 0.17);
   /* Acción: azul acero 3G */
   --g3-primario: #be202e;
   --g3-primario-hover: #a31b27;
@@ -107,6 +109,13 @@
   /* Medidas y movimiento */
   --g3-riel: 264px;
   --g3-barra-alto: 64px;
+  /* v2.3.0 · Comparte los bordes y el espacio de las vistas de trabajo. */
+  --g3-pagina-x: 32px;
+  --g3-pagina-arriba: 24px;
+  --g3-pagina-abajo: 72px;
+  --g3-pagina-ancho: 2400px;
+  --g3-vista-separacion: 16px;
+  --g3-vista-fila: 40px;
   /* Barra inferior de celular (v1.1.0). --g3-espacio-inferior = cuánto deben subir las barras de acción fijas
      del sistema para quedar ENCIMA de ella (0 cuando no hay barra inferior a la vista). */
   --g3-barra-inferior-alto: 78px; /* 6 + 64 (destino) + 6 + 2 de borde */
@@ -129,6 +138,8 @@
   --g3-tinta: #eef1f1; --g3-tinta-2: #b9c1c1; --g3-tinta-3: #96a0a0;
   --g3-linea: #263030; --g3-linea-fuerte: #3a4545; --g3-linea-campo: #7e8a8a;
   --g3-hover: rgba(238, 241, 241, 0.06); --g3-presionado: rgba(238, 241, 241, 0.1); --g3-segmento-activo: #303a3a;
+  /* v2.3.0 · Tinta de los planos en tema oscuro. */
+  --g3-planos-tinta: rgba(250, 252, 252, 0.17);
   --g3-primario: #f2606e; --g3-primario-hover: #f57b86; --g3-sobre-primario: #2b0508;
   --g3-primario-suave: #3d1519; --g3-sobre-primario-suave: #ffd0d4;
   --g3-primario-tinte: rgba(242, 96, 110, 0.12); --g3-foco: rgba(143, 182, 232, 0.75); --g3-foco-anillo: rgba(143, 182, 232, 0.25);
@@ -155,6 +166,8 @@
     --g3-tinta: #eef1f1; --g3-tinta-2: #b9c1c1; --g3-tinta-3: #96a0a0;
     --g3-linea: #263030; --g3-linea-fuerte: #3a4545; --g3-linea-campo: #7e8a8a;
     --g3-hover: rgba(238, 241, 241, 0.06); --g3-presionado: rgba(238, 241, 241, 0.1); --g3-segmento-activo: #303a3a;
+    /* v2.3.0 · Usa la misma tinta si el tema sigue al sistema. */
+    --g3-planos-tinta: rgba(250, 252, 252, 0.17);
     --g3-primario: #f2606e; --g3-primario-hover: #f57b86; --g3-sobre-primario: #2b0508;
     --g3-primario-suave: #3d1519; --g3-sobre-primario-suave: #ffd0d4;
     --g3-primario-tinte: rgba(242, 96, 110, 0.12); --g3-foco: rgba(143, 182, 232, 0.75); --g3-foco-anillo: rgba(143, 182, 232, 0.25);
@@ -196,6 +209,12 @@
 }
 :where([data-diseno="3g"]) :is(h1, h2, h3) { font-family: var(--g3-f-titulo); letter-spacing: -0.01em; }
 [data-diseno="3g"] :focus-visible { outline: 3px solid var(--g3-foco); outline-offset: 2px; }
+/* v2.3.0 · Reserva el anillo de navegación para el teclado. */
+[data-diseno="3g"] :is(.g3-pestanas, .g3-segmentado, .g3-barra-inferior) > :is(a, button):focus:not(:focus-visible),
+[data-diseno="3g"] .g3-riel-item:focus:not(:focus-visible),
+[data-diseno="3g"] .g3-menu :is(a, button):focus:not(:focus-visible) { outline: none; }
+/* v2.3.0 · Deja el anillo dentro de las filas que se desplazan. */
+[data-diseno="3g"] :is(.g3-pestanas, .g3-segmentado) > :is(a, button):focus-visible { outline-offset: -3px; }
 [data-diseno="3g"] ::selection { background: var(--g3-primario-suave); color: var(--g3-sobre-primario-suave); }
 [data-diseno="3g"] [class*="g3-"],
 [data-diseno="3g"] [class*="g3-"]::before,
@@ -215,13 +234,16 @@
 }
 [data-diseno="3g"] .g3-fondo-lanzador { background: var(--g3-fondo-lanzador); background-attachment: fixed; }
 [data-diseno="3g"] .g3-etiqueta { font-size: var(--g3-t-min); font-weight: 600; color: var(--g3-tinta-2); letter-spacing: 0.02em; }
+/* v2.3.0 · Reserva elementos para cuando la vista se abre dentro de Inicio. */
+:root[data-diseno="3g"]:not([data-g3-marco]) .g3-solo-en-marco { display: none !important; }
 
 /* ============================================================================================
    5. ARMAZÓN: marco, riel lateral, barra superior de vidrio, área de trabajo, barra inferior de celular
    ============================================================================================ */
 [data-diseno="3g"] .g3-marco { display: grid; grid-template-columns: var(--g3-riel) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 [data-diseno="3g"] .g3-columna { min-width: 0; display: flex; flex-direction: column; }
-[data-diseno="3g"] .g3-principal { padding: 20px 28px 72px; min-width: 0; flex: 1; }
+/* v2.3.0 · Alinea el área de trabajo con las demás vistas. */
+[data-diseno="3g"] .g3-principal { padding: var(--g3-pagina-arriba) var(--g3-pagina-x) var(--g3-pagina-abajo); min-width: 0; flex: 1; }
 
 [data-diseno="3g"] .g3-logo { display: inline-flex; align-items: center; gap: 10px; color: var(--g3-tinta); text-decoration: none; font: 600 1.125rem/1.2 var(--g3-f-titulo); min-width: 0; }
 [data-diseno="3g"] .g3-logo:hover { text-decoration: none; }
@@ -237,7 +259,7 @@
 }
 [data-diseno="3g"] .g3-logo small { display: block; font: 500 var(--g3-t-min)/1.3 var(--g3-f-texto); color: var(--g3-tinta-2); }
 
-/* «logo-completo» v2.2.1 — inicio (generado por herramientas/logo_completo.py) */
+/* «logo-completo» v2.3.0 — inicio (generado por herramientas/logo_completo.py) */
 /* El logo completo de la marca (horizontal con «SAL. 90:17»). Mínimo en pantalla: 160 px de ancho (libro de marca p. 10);
    si no cabe, va el isologo (.g3-logo-marca). La tinta toma currentColor: Gris profundo en claro, blanco en oscuro. */
 [data-diseno="3g"] .g3-logo-completo {
@@ -265,8 +287,24 @@
 [data-diseno="3g"] .g3-logo-placa .g3-logo-completo { color: #FAFCFC; }
 [data-diseno="3g"] .g3-logo--completo .g3-logo-sistema { color: #D5DCDC; border-top-color: rgba(250, 252, 252, .18); }
 [data-diseno="3g"] .g3-logo--completo .g3-logo-sistema small { color: #9AA6A6; }
-[data-diseno="3g"] .g3-riel .g3-logo.g3-logo--completo { margin: 12px 12px 14px; padding: 16px 16px 12px; }
 [data-diseno="3g"] .g3-logo--grande .g3-logo-completo { --g3-logo-ancho: 260px; }
+/* v2.3.0 · Reserva el isologo del enlace para el riel de solo íconos. */
+[data-diseno="3g"] .g3-logo--completo > .g3-logo-marca { display: none; }
+@media (min-width: 861px) {
+  /* v2.3.0 · Alinea la placa con las opciones del riel. */
+  [data-diseno="3g"] .g3-riel .g3-logo.g3-logo--completo { align-self: stretch; margin: 0 0 14px; padding: 16px 16px 12px; }
+  /* v2.3.0 · Aprovecha el ancho interior de la placa. */
+  [data-diseno="3g"] .g3-riel .g3-logo--completo > .g3-logo-completo { --g3-logo-ancho: 100%; min-width: 160px; }
+}
+/* v2.3.0 · Deja el isologo centrado cuando el riel solo muestra íconos. */
+[data-diseno="3g"] .g3-riel.g3-riel--angosto .g3-logo.g3-logo--completo {
+  background: none; box-shadow: none; border-radius: 0; margin: 0; padding: 8px 0 14px; width: 100%;
+  flex-direction: row; justify-content: center; align-items: center;
+}
+/* v2.3.0 · Quita el logo largo y el nombre en el riel de íconos. */
+[data-diseno="3g"] .g3-riel--angosto .g3-logo--completo > :is(.g3-logo-completo, .g3-logo-sistema) { display: none; }
+/* v2.3.0 · Muestra el isologo en el riel de íconos. */
+[data-diseno="3g"] .g3-riel--angosto .g3-logo--completo > .g3-logo-marca { display: block; }
 /* Placa compacta: barras horizontales de escritorio (sin nombre del sistema) y el SVG suelto de páginas fuera del
    paquete (<span class="g3-logo-placa"><img src="logotipo-horizontal-blanco-recortado.svg"></span>). Mide ~62 px de alto. */
 [data-diseno="3g"] .g3-logo-placa {
@@ -274,7 +312,15 @@
   background: var(--g3-logo-placa, #0E1414); color: #FAFCFC; box-shadow: 0 0 0 1px rgba(250, 252, 252, .10);
 }
 [data-diseno="3g"] .g3-logo-placa .g3-logo-completo { --g3-logo-ancho: 142px; }
-@media (max-width: 860px) { [data-diseno="3g"] .g3-barra .g3-logo--completo { display: none; } }
+@media (min-width: 861px) {
+  /* v2.3.0 · Deja aire arriba y abajo de la placa de la barra. */
+  [data-diseno="3g"] .g3-barra .g3-logo-placa .g3-logo-completo { --g3-logo-ancho: 120px; }
+}
+@media (max-width: 860px) {
+  [data-diseno="3g"] .g3-barra .g3-logo--completo { display: none; }
+  /* v2.3.0 · Conserva el espacio de la placa en el cajón del celular. */
+  [data-diseno="3g"] .g3-riel:not(.g3-riel--angosto) .g3-logo.g3-logo--completo { margin: 12px 12px 14px; padding: 16px 16px 12px; }
+}
 /* «logo-completo» — fin */
 
 /* Riel lateral con selección en píldora */
@@ -304,15 +350,17 @@
 }
 [data-diseno="3g"] .g3-nuevo:hover { background: var(--g3-contenedor); text-decoration: none; }
 
-/* Barra superior de vidrio */
+/* Barra superior de vidrio. v2.3.0 · Da aire a la placa arriba y abajo. */
 [data-diseno="3g"] .g3-barra {
   position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px;
-  min-height: var(--g3-barra-alto); padding: 10px 24px;
+  min-height: var(--g3-barra-alto); padding-inline: 24px; padding-block: 8px;
   background: var(--g3-vidrio); -webkit-backdrop-filter: var(--g3-desenfoque); backdrop-filter: var(--g3-desenfoque);
   border-bottom: 1px solid var(--g3-linea);
 }
 [data-diseno="3g"] .g3-barra-titulo { display: flex; align-items: center; gap: 10px; min-width: 0; font: 600 1.125rem/1.2 var(--g3-f-titulo); margin: 0; }
 [data-diseno="3g"] .g3-barra-acciones { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+/* v2.3.0 · Deja a las secciones ocupar el espacio libre de la barra. */
+[data-diseno="3g"] .g3-barra-lugares { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
 [data-diseno="3g"] .g3-logo--movil { display: none; }
 
 /* Buscador de la barra y búsqueda de filtros */
@@ -338,7 +386,8 @@
   border: 1px solid var(--g3-vidrio-borde); border-radius: 26px; box-shadow: var(--g3-sombra-2); padding: 6px;
   max-width: 640px; margin: 0 auto;
 }
-:root[data-diseno="3g"]:has(.g3-barra-inferior--siempre:not([hidden])) {
+/* v2.3.0 · Reserva espacio solo si la barra inferior puede verse. */
+:root[data-diseno="3g"]:not([data-g3-marco]):has(.g3-barra-inferior--siempre:not([hidden])) {
   --g3-espacio-inferior: calc(var(--g3-barra-inferior-alto) + 18px + env(safe-area-inset-bottom, 0px));
 }
 /* Barras de acción fijas del sistema («Confirmar», «Guardar»…): quedan encima de la barra inferior.
@@ -355,7 +404,29 @@
 [data-diseno="3g"] .g3-barra-inferior .g3-insignia { position: absolute; top: 2px; left: calc(50% + 6px); }
 
 /* ---------- Página ---------- */
-[data-diseno="3g"] .g3-pantalla { display: grid; gap: 20px; max-width: 1320px; width: 100%; min-width: 0; }
+/* v2.3.0 · Aprovecha el ancho disponible desde el borde izquierdo. */
+[data-diseno="3g"] .g3-pantalla { display: grid; gap: var(--g3-vista-separacion); max-width: var(--g3-pagina-ancho); width: 100%; min-width: 0; margin-inline: 0; }
+/* v2.3.0 · Da el mismo marco a vistas con su propio contenedor. */
+[data-diseno="3g"] .g3-vista {
+  box-sizing: border-box; display: grid; gap: var(--g3-vista-separacion); align-content: start; width: 100%; min-width: 0;
+  max-width: calc(var(--g3-pagina-ancho) + 2 * var(--g3-pagina-x)); margin-inline: 0;
+  padding: var(--g3-pagina-arriba) var(--g3-pagina-x) calc(var(--g3-pagina-abajo) + var(--g3-espacio-inferior));
+}
+/* v2.3.0 · Deja que el chat o calendario maneje su desplazamiento. */
+[data-diseno="3g"] .g3-vista--alto {
+  display: flex; flex-direction: column; height: 100%; min-height: 0;
+  padding-bottom: calc(var(--g3-pagina-arriba) + var(--g3-espacio-inferior));
+}
+/* v2.3.0 · Junta la ayuda y las acciones en una fila compacta. */
+[data-diseno="3g"] .g3-vista-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: var(--g3-vista-fila); margin: 0; min-width: 0; }
+/* v2.3.0 · Deja que la ayuda ocupe el espacio libre a la izquierda. */
+[data-diseno="3g"] .g3-vista-ayuda { flex: 1 1 280px; min-width: 0; margin: 0; color: var(--g3-tinta-2); font: 400 var(--g3-t-base)/1.4 var(--g3-f-texto); }
+/* v2.3.0 · Lleva las acciones a la derecha, incluso sin ayuda. */
+[data-diseno="3g"] .g3-vista-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+/* v2.3.0 · Alinea los botones de texto y de ícono de la misma fila. */
+[data-diseno="3g"] .g3-vista-acciones > :is(.g3-btn, .g3-btn-icono) { min-height: var(--g3-vista-fila); height: auto; align-self: stretch; }
+/* v2.3.0 · Da al botón de ícono un ancho acorde con la fila. */
+[data-diseno="3g"] .g3-vista-acciones > .g3-btn-icono { width: var(--g3-vista-fila); }
 [data-diseno="3g"] .g3-cab { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; padding-top: 4px; }
 [data-diseno="3g"] .g3-cab > div:first-child { min-width: 0; }
 [data-diseno="3g"] :is(.g3-cab h1, .g3-titulo) { font: 600 var(--g3-t-xl)/1.15 var(--g3-f-titulo); letter-spacing: -0.01em; margin: 0; color: var(--g3-tinta); }
@@ -578,6 +649,28 @@
   content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--g3-primario);
 }
 [data-diseno="3g"] .g3-pestanas .g3-insignia { background: var(--g3-contenedor-alto); color: var(--g3-tinta-2); }
+@media (min-width: 861px) {
+  /* v2.3.0 · Da espacio a las pestañas de escritorio y a su foco. */
+  [data-diseno="3g"] :is(.g3-barra .g3-pestanas, .g3-pestanas.g3-pestanas--pildora) {
+    border-bottom: 0; align-items: center; gap: 4px; padding: 3px;
+  }
+  /* v2.3.0 · Unifica la forma de las pestañas en píldora. */
+  [data-diseno="3g"] :is(.g3-barra .g3-pestanas, .g3-pestanas.g3-pestanas--pildora) > :is(button, a) {
+    box-sizing: border-box; border-radius: var(--g3-r-boton); padding: 8px 14px; min-height: 40px; color: var(--g3-tinta-2);
+  }
+  /* v2.3.0 · Resalta una pestaña disponible al pasar el puntero. */
+  [data-diseno="3g"] :is(.g3-barra .g3-pestanas, .g3-pestanas.g3-pestanas--pildora) > :is(button, a):hover:not([aria-selected="true"], [aria-current="page"], [aria-current="true"]) {
+    background: var(--g3-hover); color: var(--g3-tinta-2);
+  }
+  /* v2.3.0 · Usa la misma selección que el riel. */
+  [data-diseno="3g"] :is(.g3-barra .g3-pestanas, .g3-pestanas.g3-pestanas--pildora) > :is(button, a):is([aria-selected="true"], [aria-current="page"], [aria-current="true"]) {
+    background: var(--g3-primario-suave); color: var(--g3-sobre-primario-suave);
+  }
+  /* v2.3.0 · La píldora activa reemplaza el subrayado. */
+  [data-diseno="3g"] :is(.g3-barra .g3-pestanas, .g3-pestanas.g3-pestanas--pildora) > :is(button, a):is([aria-selected="true"], [aria-current="page"], [aria-current="true"])::after {
+    content: none;
+  }
+}
 [data-diseno="3g"] .g3-panel { display: grid; gap: 16px; min-width: 0; }
 [data-diseno="3g"] .g3-panel[hidden] { display: none; }
 
@@ -597,7 +690,8 @@
   background: var(--g3-segmento-activo); color: var(--g3-tinta); box-shadow: var(--g3-sombra-1);
 }
 [data-diseno="3g"] .g3-segmentado > label > input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-[data-diseno="3g"] .g3-segmentado > label:has(input:focus-visible) { outline: 3px solid var(--g3-foco); outline-offset: 1px; }
+/* v2.3.0 · Mantiene dentro del segmentado el anillo de los radios. */
+[data-diseno="3g"] .g3-segmentado > label:has(input:focus-visible) { outline: 3px solid var(--g3-foco); outline-offset: -3px; }
 [data-diseno="3g"] .g3-segmentado > * > :is(svg, .g3-icono) { width: 16px; height: 16px; }
 
 /* ---------- Formulario: campo, etiqueta, entrada, selector, área ---------- */
@@ -799,10 +893,26 @@
 /* ============================================================================================
    7. ADAPTACIÓN: laptop, tableta y celular
    ============================================================================================ */
+@media (min-width: 861px) {
+  /* v2.3.0 · Da espacio a la placa y las pestañas de la barra. */
+  :root[data-diseno="3g"] { --g3-barra-alto: 72px; }
+  [data-diseno="3g"] .g3-barra { padding-inline: var(--g3-pagina-x); }
+  /* v2.3.0 · Deja el sello solo en el riel cuando está a la vista. */
+  [data-diseno="3g"] body:has(.g3-riel:not([hidden])) .g3-barra :is(.g3-logo-placa, .g3-logo--completo, .g3-logo-marca) { display: none; }
+}
+@media (min-width: 861px) and (max-width: 1199.98px) {
+  /* v2.3.0 · Da más ancho al contenido en pantallas medianas. */
+  :root[data-diseno="3g"] { --g3-pagina-x: 24px; }
+}
 @media (max-width: 1100px) {
   [data-diseno="3g"] .g3-rejilla--principal { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
+  /* v2.3.0 · Ajusta el marco de trabajo a la pantalla del celular. */
+  :root[data-diseno="3g"] {
+    --g3-pagina-x: 16px; --g3-pagina-arriba: 16px; --g3-pagina-abajo: 32px;
+    --g3-vista-separacion: 12px; --g3-vista-fila: 44px;
+  }
   [data-diseno="3g"] .g3-marco { grid-template-columns: minmax(0, 1fr); }
   [data-diseno="3g"] .g3-marco > .g3-riel { display: none; }
   [data-diseno="3g"] .g3-riel[data-abierto] {
@@ -813,7 +923,10 @@
   [data-diseno="3g"] .g3-barra { padding: 8px 14px; flex-wrap: wrap; row-gap: 8px; min-height: 56px; }
   [data-diseno="3g"] .g3-logo--movil { display: inline-flex; }
   [data-diseno="3g"] .g3-barra .g3-busca--grande { order: 5; flex-basis: 100%; max-width: none; }
-  [data-diseno="3g"] .g3-principal { padding: 16px 16px calc(96px + env(safe-area-inset-bottom, 0px)); }
+  /* v2.3.0 · Alinea la vista y conserva sitio para la barra inferior. */
+  [data-diseno="3g"] .g3-principal { padding: var(--g3-pagina-arriba) var(--g3-pagina-x) calc(96px + env(safe-area-inset-bottom, 0px)); }
+  /* v2.3.0 · En Inicio basta el margen inferior de la vista. */
+  :root[data-diseno="3g"][data-g3-marco] .g3-principal { padding-bottom: var(--g3-pagina-abajo); }
   [data-diseno="3g"] :is(.g3-cab h1, .g3-titulo) { font-size: 1.5rem; }
   [data-diseno="3g"] .g3-barra-inferior {
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
@@ -822,8 +935,10 @@
     border: 1px solid var(--g3-vidrio-borde); border-radius: 26px; box-shadow: var(--g3-sombra-2); padding: 6px;
   }
   [data-diseno="3g"] .g3-avisos { left: 16px; right: 16px; width: auto; bottom: calc(16px + var(--g3-avisos-extra, 0px) + env(safe-area-inset-bottom, 0px)); }
-  [data-diseno="3g"] body:has(.g3-barra-inferior) .g3-avisos { --g3-avisos-extra: 80px; }
-  :root[data-diseno="3g"]:has(.g3-barra-inferior:not([hidden])) {
+  /* v2.3.0 · Sube los avisos fuera del marco de Inicio. */
+  :root[data-diseno="3g"]:not([data-g3-marco]) body:has(.g3-barra-inferior) .g3-avisos { --g3-avisos-extra: 80px; }
+  /* v2.3.0 · Reserva sitio para las barras fijas fuera del marco de Inicio. */
+  :root[data-diseno="3g"]:not([data-g3-marco]):has(.g3-barra-inferior:not([hidden])) {
     --g3-espacio-inferior: calc(var(--g3-barra-inferior-alto) + 18px + env(safe-area-inset-bottom, 0px));
   }
   [data-diseno="3g"] .g3-sesion-nombre { display: none; }
@@ -853,6 +968,52 @@
   [data-diseno="3g"] :is(.g3-barra, .g3-barra-inferior, .g3-tarjeta--vidrio, .g3-cajon, .g3-dialogo, .g3-menu, .g3-riel[data-abierto]) { background: var(--g3-superficie); }
 }
 
+@media screen and (min-width: 861px) {
+  /* v2.3.0 · Deja ver los planos detrás de las tarjetas de escritorio. */
+  [data-diseno="3g"] .g3-fondo-planos { isolation: isolate; }
+  /* v2.3.0 · Mantiene el fondo fijo mientras se desplaza el contenido. */
+  [data-diseno="3g"] .g3-fondo-planos::before,
+  [data-diseno="3g"] .g3-fondo-planos::after {
+    content: ""; position: fixed; inset: 0 0 0 var(--g3-planos-izq, 0px); z-index: -1; pointer-events: none;
+    background-color: var(--g3-planos-tinta); animation: g3-turno-planos 96s ease-in-out infinite; will-change: opacity;
+  }
+  /* v2.3.0 · Usa el plano A como primer dibujo. */
+  [data-diseno="3g"] .g3-fondo-planos::before {
+    -webkit-mask: var(--g3-fondo-plano-a, url("fondos/fondo-plano-a.svg")) center bottom / cover no-repeat;
+    mask: var(--g3-fondo-plano-a, url("fondos/fondo-plano-a.svg")) center bottom / cover no-repeat;
+  }
+  /* v2.3.0 · Intercala el plano B a mitad del ciclo. */
+  [data-diseno="3g"] .g3-fondo-planos::after {
+    -webkit-mask: var(--g3-fondo-plano-b, url("fondos/fondo-plano-b.svg")) center bottom / cover no-repeat;
+    mask: var(--g3-fondo-plano-b, url("fondos/fondo-plano-b.svg")) center bottom / cover no-repeat;
+    animation-delay: -48s;
+  }
+  /* v2.3.0 · Empieza el dibujo en el borde del área de trabajo. */
+  [data-diseno="3g"] .g3-fondo-planos:has(.g3-riel:not([hidden])) { --g3-planos-izq: var(--g3-riel); }
+}
+@media print {
+  /* v2.3.0 · Imprime el contenido sin los planos de fondo. */
+  [data-diseno="3g"] .g3-fondo-planos::before,
+  [data-diseno="3g"] .g3-fondo-planos::after { display: none; }
+}
+
+/* v2.3.0 · Quita el espacio reservado a la navegación del sistema. */
+:root[data-diseno="3g"][data-g3-marco] { --g3-riel: 0px; --g3-barra-alto: 0px; --g3-espacio-inferior: 0px; }
+/* v2.3.0 · El marco mide 936 px cuando Inicio mide 1200 px con su riel de 264 px. */
+@media (min-width: 936px) {
+  :root[data-diseno="3g"][data-g3-marco] { --g3-pagina-x: 32px; }
+}
+/* v2.3.0 · Deja la navegación en manos de Inicio. */
+:root[data-diseno="3g"][data-g3-marco] :is(.g3-riel, .g3-barra, .g3-barra-inferior, .g3-oculto-en-marco) { display: none !important; }
+/* v2.3.0 · Usa todo el ancho del marco para el contenido. */
+:root[data-diseno="3g"][data-g3-marco] .g3-marco { grid-template-columns: minmax(0, 1fr); }
+/* v2.3.0 · Deja ver el fondo de Inicio a través del marco. */
+:root[data-diseno="3g"][data-g3-marco],
+:root[data-diseno="3g"][data-g3-marco] body { background: transparent; }
+/* v2.3.0 · Deja los planos solo en Inicio. */
+:root[data-diseno="3g"][data-g3-marco] .g3-fondo-planos::before,
+:root[data-diseno="3g"][data-g3-marco] .g3-fondo-planos::after { display: none; }
+
 /* ============================================================================================
    8. MOVIMIENTO
    ============================================================================================ */
@@ -864,6 +1025,8 @@
 @keyframes g3-entra-abajo { from { transform: translateY(40px); opacity: 0; } }
 @keyframes g3-aparece { from { transform: scale(0.97); opacity: 0; } }
 @keyframes g3-sube { from { transform: translateY(12px); opacity: 0; } }
+/* v2.3.0 · Mantiene cada plano 45 segundos y cruza al siguiente en tres. */
+@keyframes g3-turno-planos { 0%, 46.875% { opacity: 1; } 50%, 96.875% { opacity: 0; } 100% { opacity: 1; } }
 /* Movimiento reducido: SOLO los componentes del paquete (clases que empiezan con g3-) y su ::before/::after.
    Las animaciones propias de cada sistema (p. ej. el pulso de alerta de Ventas) se quedan como están.
    La variante g3: de Tailwind no cuenta (la clase empieza con «g3:»). */
@@ -873,4 +1036,11 @@
   [data-diseno="3g"] :is([class^="g3-"], [class*=" g3-"])::after {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important;
   }
+  /* v2.3.0 · Detiene el cruce de planos al reducir el movimiento. */
+  [data-diseno="3g"] .g3-fondo-planos::before,
+  [data-diseno="3g"] .g3-fondo-planos::after { animation: none; }
+  /* v2.3.0 · Mantiene visible el plano A. */
+  [data-diseno="3g"] .g3-fondo-planos::before { opacity: 1; }
+  /* v2.3.0 · Evita que el plano B quede encima del A. */
+  [data-diseno="3g"] .g3-fondo-planos::after { opacity: 0; }
 }

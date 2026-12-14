@@ -296,3 +296,8 @@
 :root[data-diseno="3g"] .r2-prod-subir-reemplaza > legend { padding: 0; margin-bottom: 4px; }
 :root[data-diseno="3g"] .r2-prod-subir-resultado { display: grid; gap: 6px; }
 :root[data-diseno="3g"] .r2-prod-subir-detalles { margin: 0; padding-left: 20px; font: var(--r2-t-secundario); color: var(--g3-tinta-2); }
+
+@media (min-width: 861px) {
+  /* 14-dic-2026 · Los grupos de obras arrancan después del filtro con la misma separación entre bloques. */
+  :root[data-diseno="3g"] .r2-prod-tablero .r2-prod-tarjetas { gap: var(--g3-vista-separacion); margin-top: 0; }
+}

@@ -3,9 +3,14 @@ import { useSyncExternalStore } from 'react';
 import { comprobarMarco, crearMarco, enviarAlInicio, marcoDelInicio } from './protocolo.js';
 import { ubicacionDe } from '../services/cuentas3gValores.js';
 
-const bandera = import.meta.env.VITE_PLANTA_EN_MARCO;
+// 14-dic-2026 · La detección también puede cargarse sin el entorno de Vite.
 const ventana = typeof window === 'undefined' ? undefined : window;
+const bandera = ventana && import.meta.env.VITE_PLANTA_EN_MARCO;
 export const marco = crearMarco(ventana, bandera);
+// 14-dic-2026 · Aplica el aspecto del panel antes de pintar, con la detección propia de Taller.
+if (ventana && typeof document !== 'undefined' && marco.estado() === 'activo') {
+  document.documentElement.setAttribute('data-g3-marco', 'inicio');
+}
 export const enMarco = () => marco.estado() === 'activo';
 export const avisar = marco.avisar;
 export const useEstadoMarco = () => useSyncExternalStore(marco.suscribir, marco.estado, marco.estado);
