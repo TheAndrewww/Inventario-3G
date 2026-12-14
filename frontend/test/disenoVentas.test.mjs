@@ -85,6 +85,33 @@ it('los márgenes, la barra, las píldoras y el foco usan los tokens del paquete
   tiene(base, /:focus-visible$/, 'outline', '3px solid var(--g3-foco)');
 });
 
+// 14-dic-2026 · Los filtros en reposo dejan ver los planos y las dos versiones del vidrio exigen que estén pegados.
+it('el vestido de escritorio solo pinta vidrio en los filtros pegados', () => {
+  const sinPegar = /^:root\[data-diseno="3g"\]:not\(\[data-vestido="no"\]\) \.r2-filtros:not\(\[data-pegada\]\)$/;
+  const conVestido = ':root[data-diseno="3g"]:not([data-vestido="no"]) ';
+  tiene(base, /^:root\[data-diseno="3g"\] \.r2-filtros$/, 'background', 'var(--g3-superficie)');
+  tiene(vestido, /^:root\[data-diseno="3g"\]:not\(\[data-vestido="no"\]\) \.r2-filtros$/, 'background', 'var(--g3-fondo)');
+  tiene(vestido, sinPegar, 'background', 'transparent', escritorio);
+  const centinela = /:not\(\[data-vestido="no"\]\) \.r2-filtros-centinela$/;
+  tiene(vestido, centinela, 'position', 'absolute', escritorio);
+  tiene(vestido, centinela, 'height', '1px', escritorio);
+  tiene(vestido, centinela, 'transform', 'translateY(calc(-100% - var(--r2-barra-alto) - var(--r2-enc-fijo)))', escritorio);
+  const vidrio = [];
+  vestido.walkRules(/\.r2-filtros--fija\b/, (regla) => {
+    const fondo = regla.nodes.find((nodo) => nodo.prop === 'background')?.value;
+    if (!fondo?.startsWith('var(--g3-vidrio')) return;
+    assert.equal(mediaDe(regla), escritorio);
+    assert.ok(regla.selector.startsWith(conVestido));
+    assert.match(regla.selector, /\.r2-filtros--fija\[data-pegada\]/);
+    if (fondo === 'var(--g3-vidrio-fuerte)') {
+      assert.equal(regla.parent.name, 'supports');
+      assert.match(regla.parent.params, /^not .*backdrop-filter/);
+    }
+    vidrio.push(fondo);
+  });
+  assert.deepEqual(vidrio, ['var(--g3-vidrio)', 'var(--g3-vidrio-fuerte)']);
+});
+
 // 14-dic-2026 · Cada bloque nuevo debe quedar fuera de celular salvo las dos excepciones.
 it('las reglas nuevas quedan en escritorio, en el marco o en el foco', () => {
   const estilos = [base, vestido, ...['gestion', 'produccion', 'compras', 'inventario', 'tickets', 'calidad', 'inicio']
@@ -121,7 +148,8 @@ before(async () => {
     '/usePanelCalidad': 'export const ROLES_CALIDAD = []; export const usePanelCalidad = () => ({});',
     '/useVistaUnica': 'export const useVistaUnica = () => ({});',
     '/usePermisosAlmacen': 'export const usePermisosAlmacen = () => ({});',
-    '/useDiseno3G': 'export const useAnchoR2 = () => anchoPrueba(); export const useTemaR2 = () => "claro";',
+    // 14-dic-2026 · Usa el ancho simulado también en las piezas de filtros.
+    '/useDiseno3G': 'export const useAnchoR2 = () => anchoPrueba(); export const useEsCelular = () => useAnchoR2() === "celular"; export const useTemaR2 = () => "claro";',
     '/auth.service': 'export default {};',
     '/services/api.js': 'export const vencerSesionMarco = () => {};',
     'react-dom': 'export const createPortal = (hijo, destino) => destino(hijo);',
@@ -140,6 +168,8 @@ before(async () => {
         import { MemoryRouter } from 'react-router-dom';
         import Armazon, { ArmazonMarco } from './src/rediseno2/fundacion/armazon/Armazon';
         import { EncabezadoPagina } from './src/rediseno2/fundacion/piezas/EncabezadoPagina';
+        // 14-dic-2026 · Pinta la barra real con datos de prueba.
+        import { BarraFiltros } from './src/rediseno2/fundacion/piezas/BarraFiltros';
         import { ContextoArmazon } from './src/rediseno2/fundacion/contexto';
         const html = (vista, ruta = '/primera') => renderToStaticMarkup(<MemoryRouter initialEntries={[ruta]}>{vista}</MemoryRouter>);
         const pestanas = [{ruta: '/primera', texto: 'Primera', activa: true}, {ruta: '/segunda', texto: 'Segunda'}];
@@ -151,6 +181,11 @@ before(async () => {
           </ContextoArmazon.Provider>);
         };
         exports.ancho = () => ancho;
+        // 14-dic-2026 · Permite revisar qué anchos necesitan centinela.
+        exports.barraFiltros = (tamaño, fija) => {
+          ancho = tamaño;
+          return html(<BarraFiltros fija={fija} busqueda={{ texto: 'Buscar ejemplo' }} />);
+        };
         exports.vistas = {
           compacta: html(<EncabezadoPagina titulo="Página de prueba" dato="2 resultados" principal={{texto: 'Actualizar'}} />),
           perfil: html(<EncabezadoPagina titulo="Mi perfil" tituloVisible />),
@@ -178,9 +213,71 @@ before(async () => {
   });
   const exports = {};
   new Function('require', 'exports', 'bandera', 'anchoPrueba', resultado.outputFiles[0].text)(require, exports, '', () => exports.ancho());
-  vistas = exports.vistas;
+  // 14-dic-2026 · Comparte la barra de prueba con las demás vistas renderizadas.
+  vistas = { ...exports.vistas, barraFiltros: exports.barraFiltros };
   const modulo = await build({ ...opciones, entryPoints: ['src/marco/enMarco.js'] });
   cargarMarco = new Function('require', 'module', 'bandera', 'window', 'document', modulo.outputFiles[0].text);
+});
+
+// 14-dic-2026 · El centinela queda justo antes de la barra fija y la marca se pone solo al desplazar.
+it('solo las barras fijas a partir de 861 px tienen centinela', () => {
+  for (const ancho of ['tableta', 'escritorio']) {
+    const html = vistas.barraFiltros(ancho, true);
+    assert.match(html, /^<span class="r2-filtros-centinela" aria-hidden="true" hidden=""><\/span><div class="r2-filtros r2-filtros--fija">/);
+    assert.doesNotMatch(html, /data-pegada/);
+  }
+  for (const [ancho, fija] of [['celular', true], ['celular-ancho', true], ['escritorio', false]]) {
+    const html = vistas.barraFiltros(ancho, fija);
+    assert.match(html, /^<div class="r2-filtros/);
+    assert.doesNotMatch(html, /r2-filtros-centinela|data-pegada/);
+  }
+});
+
+// 14-dic-2026 · Ejecuta el efecto de la barra con un observador simulado para cubrir ambos sentidos del desplazamiento.
+it('la barra se marca al pasar el tope y se limpia al volver o desmontar', async () => {
+  const modulo = await build({
+    absWorkingDir: raiz, entryPoints: [fundacion + 'piezas/BarraFiltros.jsx'],
+    bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external', jsx: 'automatic',
+  });
+  const efectos = [];
+  const react = {
+    ...require('react'),
+    useContext: () => null,
+    useSyncExternalStore: () => 'escritorio',
+    useRef: (current) => ({ current }),
+    useState: (valor) => [valor],
+    useLayoutEffect: () => {},
+    useEffect: (efecto) => efectos.push(efecto),
+  };
+  let avisar;
+  let observado;
+  let desconectado = false;
+  const documento = {};
+  class Observador {
+    constructor(alCruzar, opciones) {
+      assert.equal(opciones.root, documento);
+      avisar = (isIntersecting, bottom) => alCruzar([{ isIntersecting, boundingClientRect: { bottom } }]);
+    }
+    observe(nodo) { observado = nodo; }
+    disconnect() { desconectado = true; }
+  }
+  const carga = { exports: {} };
+  const cargar = (nombre) => nombre === 'react' ? react : require(nombre);
+  new Function('require', 'module', 'IntersectionObserver', 'document', modulo.outputFiles[0].text)(cargar, carga, Observador, documento);
+  const [centinela, barra] = carga.exports.BarraFiltros({}).props.children;
+  const atributos = new Map();
+  centinela.props.ref.current = {};
+  barra.props.ref.current = { setAttribute: (k, v) => atributos.set(k, v), removeAttribute: (k) => atributos.delete(k) };
+  const limpiar = efectos[0]();
+  assert.equal(observado, centinela.props.ref.current);
+  for (const [visible, bordeInferior, pegada] of [[true, 80, false], [false, 1000, false], [true, 0, false], [false, -1, true], [true, 1, false]]) {
+    avisar(visible, bordeInferior);
+    assert.equal(atributos.has('data-pegada'), pegada);
+  }
+  avisar(false, -1);
+  limpiar();
+  assert.ok(desconectado);
+  assert.ok(!atributos.has('data-pegada'));
 });
 
 it('el h1 de trabajo se oculta a la vista y el del perfil se conserva', () => {

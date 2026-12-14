@@ -223,15 +223,21 @@
 }
 
 @media (min-width: 861px) {
-  /* 14-dic-2026 · Deja ver los planos detrás del armazón y de las bandas que no se pegan. */
+  /* 14-dic-2026 · Deja ver los planos detrás del armazón y de los filtros en reposo. */
   :root[data-diseno="3g"] .r2-columna,
   :root[data-diseno="3g"] .r2-pagina,
   :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-columna .r2-contenido,
-  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-filtros:not(.r2-filtros--fija),
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-filtros:not([data-pegada]),
   :root[data-diseno="3g"] .r2-pagina .r2g-chips { background: transparent; }
 
+  /* 14-dic-2026 · Desplaza el centinela por el mismo tope que usa la barra, sin ocupar espacio. */
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-filtros-centinela {
+    display: block; position: absolute; width: 1px; height: 1px; pointer-events: none;
+    transform: translateY(calc(-100% - var(--r2-barra-alto) - var(--r2-enc-fijo)));
+  }
+
   /* 14-dic-2026 · El vidrio mantiene legible lo que se pega arriba al desplazar. */
-  :root[data-diseno="3g"]:not([data-vestido="no"]) :is(.r2-barra, .r2-filtros--fija, .r2-pagina .r2g-cal-barra, .r2-tabla--fija thead th) {
+  :root[data-diseno="3g"]:not([data-vestido="no"]) :is(.r2-barra, .r2-filtros--fija[data-pegada], .r2-pagina .r2g-cal-barra, .r2-tabla--fija thead th) {
     background: var(--g3-vidrio);
     -webkit-backdrop-filter: var(--g3-desenfoque);
     backdrop-filter: var(--g3-desenfoque);
@@ -241,7 +247,7 @@
   :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla--fija thead :is(.r2-casilla, input) { accent-color: var(--g3-primario); }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     /* 14-dic-2026 · Usa vidrio más opaco donde el navegador no puede desenfocar. */
-    :root[data-diseno="3g"]:not([data-vestido="no"]) :is(.r2-barra, .r2-filtros--fija, .r2-pagina .r2g-cal-barra, .r2-tabla--fija thead th) {
+    :root[data-diseno="3g"]:not([data-vestido="no"]) :is(.r2-barra, .r2-filtros--fija[data-pegada], .r2-pagina .r2g-cal-barra, .r2-tabla--fija thead th) {
       background: var(--g3-vidrio-fuerte);
     }
   }
