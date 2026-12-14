@@ -1,8 +1,13 @@
 # Diseño 3G en Planta (Inventario 3G)
 
+## Logo completo (13-dic-2026)
+
+CSS v2.2.1 (placa oscura para el logo completo). JS y datos v2.1.0 con el renombre local de Planta a Taller.
+La placa usa tinta blanca en ambos temas y tiene una versión compacta para la barra de escritorio.
+
 ## Diseño 3G v2.1.0 (3-dic-2026): el selector lleva a todas las apps
 
-- **Paquete:** `diseno-3g.css`, `diseno-3g.js` y `sistemas.json` son la copia sin cambios de **v2.1.0**
+- **Paquete:** `diseno-3g.css`, `diseno-3g.js` y `sistemas.json` se copiaron de **v2.1.0** en esta actualización
   (`Plataforma-3G/diseno-3g/`, ver su `COPIAR-2.1.0.md`). `puentes/` y `fuentes/` no cambiaron. No se quitó nada de la API.
 - **Selector de 9 puntos:** las 10 apps tienen su dominio oficial en `3gvelarias.com` (autorizado por el dueño también en
   este repo público) y todas son enlace: ya no sale «Pronto» ni «Ábrela desde Inicio 3G». Entran `sofia` (Sofía) y
@@ -94,7 +99,9 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 
 | Archivo | Origen | Qué es |
 |---|---|---|
-| `diseno-3g.css`, `diseno-3g.js`, `sistemas.json`, `puentes/tailwind-preset.cjs` | Copia sin cambios del paquete **Diseño 3G v2.1.0** (`Plataforma-3G/diseno-3g/`, 3-dic-2026; `puentes/` sigue igual que en v1). SHA-256 abajo. | Tokens, componentes `.g3-*`, interruptor, selector de apps, variante `g3:` de Tailwind. |
+| `diseno-3g.css` | Diseño 3G v2.2.1, 13-dic-2026. SHA-256 abajo. | Tokens y componentes `.g3-*`, incluida la placa del logo completo. |
+| `diseno-3g.js`, `sistemas.json` | Diseño 3G v2.1.0, 3-dic-2026, con el renombre local de Planta a Taller. SHA-256 abajo. | Interruptor y selector de apps. |
+| `puentes/tailwind-preset.cjs` | Diseño 3G v2.1.0, igual que en v1. SHA-256 abajo. | Variante `g3:` de Tailwind. |
 | `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0; v2.1.0 no la cambió) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. |
 | `planta-mapa-tailwind.css` | **Generado** por `generar-mapa-tailwind.mjs` | Re-pinta con tokens las ~170 clases de color de Tailwind que usa Planta (gris → neutros, rojo 700–900 y azul fuerte → acción `--g3-primario`, que en v2 es el Rojo 3G; anillos de foco → `--g3-foco`; estados…). Si se agregan colores nuevos: `node src/diseno-3g/generar-mapa-tailwind.mjs` desde `frontend/`. |
 | `planta-3g.css` | Propio de Planta | Armazón (riel, barra, pestañas, barra inferior), radios, sombras, tablas, formularios y modales de siempre bajo el interruptor. |
@@ -107,11 +114,11 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 SHA-256 de los archivos del paquete (para saber si ya hay versión nueva):
 
 ```
-f8f0712fd6ca441364e81fd0c2544c061c59944a8fda038408418d2e710d8115  diseno-3g.css   (v2.1.0)
-2477818406aaa1ab84578c41afa87d6fc6351484600f1780095e4c688825b881  diseno-3g.js    (v2.1.0)
+773fc3f9ad60d59a09972d617ff187fb3992a869aa018103b0a6794cd23a208d  diseno-3g.css   (v2.2.1)
+320088010b4ff6e9826729e98e800987188037203f36137585be370c7ff606ad  diseno-3g.js    (v2.1.0, renombre local)
 56cb7d88b17f652825667b2de610fe89fa2d69212967ee3bdfe7257ab8aa2de1  fuentes/archivo-latin.woff2
 c73b45e56fdb05d119f0088b8fc8f964f352a43adfead275118ba36a3473444c  fuentes/archivo-latin-ext.woff2
-96a419ddff6efc3fc216a05d66249105013ed9c98f48b99c3d32b25a5bb7c082  sistemas.json   (v2.1.0)
+fab531d871dd0afaa6e402e33eb008147a353957d3bd5355d9d68afe5a6086b8  sistemas.json   (v2.1.0, renombre local)
 3030e48847509347cb1d99eed54e067c263a54fe4d0b4d5073278277e929469c  puentes/tailwind-preset.cjs
 ```
 

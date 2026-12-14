@@ -8,6 +8,8 @@ import { GripVertical, Eye, EyeOff, RotateCcw, Check, SlidersHorizontal, X, Menu
 import { useCapa } from '../useCapa';
 import { useTemaR2 } from '../useDiseno3G';
 import { iniciales, clases } from '../formato';
+// 13-dic-2026 · El riel ancho y el cajón pueden mostrar la marca completa.
+import { MarcaTaller } from '../MarcaTaller';
 
 export function BotonTema({ conTexto = false }) {
   const tema = useTemaR2();
@@ -64,10 +66,8 @@ export function Riel({
       <aside ref={ref} id="r2-riel" className={clases('r2-riel', abierto && 'r2-riel--abierto', editando && 'r2-riel--editando')}
         aria-label="Menú de Taller" {...(abierto ? { role: 'dialog', 'aria-modal': 'true' } : {})}>
         <div className="r2-riel-cab">
-          <Link to={inicio} className="g3-logo r2-riel-logo" aria-label="Taller, inicio">
-            <span className="g3-logo-marca" aria-hidden="true">3G</span>
-            <span className="r2-riel-texto">Taller<small>3G Velarias</small></span>
-          </Link>
+          {/* 13-dic-2026 · Conserva el enlace a Inicio y deja el isologo disponible en el riel compacto. */}
+          <MarcaTaller inicio={inicio} className="r2-riel-logo" paraRiel />
           {abierto ? (
             <button type="button" className="r2-boton-icono r2-boton-icono--normal r2-boton-icono--fantasma" onClick={alCerrar} aria-label="Cerrar menú" data-r2-foco="">
               <X size={20} aria-hidden="true" />
