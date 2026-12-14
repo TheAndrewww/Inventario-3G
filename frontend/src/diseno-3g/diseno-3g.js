@@ -21,7 +21,7 @@
      G3.mosaico(id, {tamano, clase})  → '<svg…>' el ícono de una app (cuadro Gris profundo, dibujo blanco, cuadro Rojo 3G)
                                         o '' si no existe; G3.mosaicos → ids. Para 40-48 px (a 16 px, el favicon de la app).
      G3.urlCon(url)                   → agrega ?diseno=3g si está encendido (para pasar de un sistema a otro)
-     G3.sistemas                      → mismos datos que sistemas.json (10 apps, cada una con su dirección https fija)
+     G3.sistemas                      → mismos datos que sistemas.json (11 apps, cada una con su dirección https fija)
      G3.fragmentoHead                 → <style> + <script> cortos para pegar en <head> (sin parpadeo; .g3-si oculto
                                         aunque no cargue el CSS; respeta las rutas excluidas)
      G3.fragmentoMarco                → <script> de una línea para detectar el marco en <head> después de fragmentoHead
@@ -63,6 +63,7 @@
     { id: 'entregas', nombre: 'Entregas', descripcion: 'App de supervisores: entrega en obra, check y carta', icono: 'entregas', degradado: ['#0E1414', '#0E1414'], url: 'https://operacion.3gvelarias.com/supervisor', sistema_clave: 'operaciones' },
     { id: 'planta', nombre: 'Taller', descripcion: 'Inventario, tickets de material, compras y producción', icono: 'planta', degradado: ['#0E1414', '#0E1414'], url: 'https://planta.3gvelarias.com', sistema_clave: 'inventario' },
     { id: 'finanzas', nombre: 'Finanzas', descripcion: 'Cobros, pagos, facturas y gastos', icono: 'finanzas', degradado: ['#0E1414', '#0E1414'], url: 'https://finanzas.3gvelarias.com', sistema_clave: 'contable' },
+    { id: 'administracion', nombre: 'Administración', descripcion: 'Mis pendientes, movimientos y caja chica', icono: 'portafolio', degradado: ['#0E1414', '#0E1414'], url: 'https://administracion.3gvelarias.com', sistema_clave: null },
     { id: 'sofia', nombre: 'Sofía', descripcion: 'La asistente de Isa: pregunta, pide y coordina a los bots', icono: 'estrella', degradado: ['#0E1414', '#0E1414'], url: 'https://sofia.3gvelarias.com', sistema_clave: null },
     { id: 'admin-sitio', nombre: 'Administrador del sitio', descripcion: 'Contenido de la página web, campañas y contactos', icono: 'admin-sitio', degradado: ['#0E1414', '#0E1414'], url: 'https://admin.3gvelarias.com/admin', sistema_clave: 'web-y-otros' },
     { id: 'sitio', nombre: 'Sitio web', descripcion: 'www.3gvelarias.com, la página pública', icono: 'sitio', degradado: ['#0E1414', '#0E1414'], url: 'https://www.3gvelarias.com', sistema_clave: 'web-y-otros' },
@@ -77,6 +78,7 @@
     entregas: "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>",
     planta: "<path d=\"M12 16h.01\"/><path d=\"M16 16h.01\"/><path d=\"M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z\"/><path d=\"M8 16h.01\"/>",
     finanzas: "<path d=\"M10 18v-7\"/><path d=\"M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z\"/><path d=\"M14 18v-7\"/><path d=\"M18 18v-7\"/><path d=\"M3 22h18\"/><path d=\"M6 18v-7\"/>",
+    portafolio: "<rect x=\"2\" y=\"7\" width=\"20\" height=\"14\" rx=\"2\"/><path d=\"M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12l7 2h6l7-2M12 13v3\"/>",
     "admin-sitio": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M9 21V9\"/>",
     sitio: "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/>",
     apps: "<circle cx=\"12\" cy=\"5\" r=\"1\"/><circle cx=\"19\" cy=\"5\" r=\"1\"/><circle cx=\"5\" cy=\"5\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"19\" r=\"1\"/><circle cx=\"19\" cy=\"19\" r=\"1\"/><circle cx=\"5\" cy=\"19\" r=\"1\"/>",
@@ -140,6 +142,7 @@
     planta: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M82 390V122H148V244L220 190V244L292 190V244L366 190V390Z"/></g><g fill="#FAFCFC" fill-rule="evenodd"><path d="M178 300H214V336H178Z"/><path d="M250 300H286V336H250Z"/></g>',
     calidad: '<g fill="#FAFCFC" fill-rule="evenodd"><path d="M96 118H352V240C352 322 302 376 224 410C146 376 96 322 96 240ZM143.858 276.142L204.485 336.769L304.611 229.658L275.389 202.342L203.515 279.231L172.142 247.858Z"/></g>',
     finanzas: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M318 150H180A53 53 0 0 0 180 256H268A53 53 0 0 1 268 362H130"/><path d="M224 100V412"/></g>',
+    administracion: '<g fill="none" stroke="#FAFCFC" stroke-width="38" stroke-linejoin="round"><rect x="82" y="188" width="284" height="198" rx="28"/><path d="M164 188v-42a24 24 0 0 1 24-24h72a24 24 0 0 1 24 24v42M82 260l100 30h84l100-30M224 274v50"/></g>',
     sofia: '<g fill="#FAFCFC" fill-rule="evenodd"><path d="M89 136Q224 233.8 359 166Q264.2 271 335 376Q218 284.2 101 358Q177.8 247 89 136ZM153.5 250A28.5 31.5 0 1 0 210.5 250A28.5 31.5 0 1 0 153.5 250ZM231.5 256A28.5 31.5 0 1 0 288.5 256A28.5 31.5 0 1 0 231.5 256ZM194 298Q221 334 248 301Q221 316 194 298Z"/><path d="M173.6 256A14.4 14.4 0 1 0 202.4 256A14.4 14.4 0 1 0 173.6 256Z"/><path d="M251.6 262A14.4 14.4 0 1 0 280.4 262A14.4 14.4 0 1 0 251.6 262Z"/><path d="M63 136A26 26 0 1 0 115 136A26 26 0 1 0 63 136Z"/><path d="M333 166A26 26 0 1 0 385 166A26 26 0 1 0 333 166Z"/><path d="M309 376A26 26 0 1 0 361 376A26 26 0 1 0 309 376Z"/><path d="M75 358A26 26 0 1 0 127 358A26 26 0 1 0 75 358Z"/></g>',
     cuentas: '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M82 251A64 64 0 1 0 210 251A64 64 0 1 0 82 251Z"/><path d="M210 251H398"/><path d="M292 251V322"/><path d="M352 251V302"/></g>',
     'admin-sitio': '<g fill="none" stroke="#FAFCFC" stroke-width="40" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="2.5"><path d="M88 256A136 136 0 1 0 360 256A136 136 0 1 0 88 256Z"/><path d="M174 256A50 136 0 1 0 274 256A50 136 0 1 0 174 256Z"/><path d="M88 256H360"/></g>',

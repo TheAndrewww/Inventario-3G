@@ -75,6 +75,18 @@
       "sistema_clave": "contable"
     },
     {
+      "id": "administracion",
+      "nombre": "Administración",
+      "descripcion": "Mis pendientes, movimientos y caja chica",
+      "icono": "portafolio",
+      "degradado": [
+        "#0E1414",
+        "#0E1414"
+      ],
+      "url": "https://administracion.3gvelarias.com",
+      "sistema_clave": null
+    },
+    {
       "id": "sofia",
       "nombre": "Sofía",
       "descripcion": "La asistente de Isa: pregunta, pide y coordina a los bots",
