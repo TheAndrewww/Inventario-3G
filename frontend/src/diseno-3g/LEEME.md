@@ -11,8 +11,8 @@ de foco de la navegación se reserva al teclado.
 Huellas cortas del paquete (las completas están abajo):
 
 - `diseno-3g.css` · `fc6a7994153ad546`.
-- `diseno-3g.js` · `0961f645452495ca` (nombre local «Taller»).
-- `sistemas.json` · `70109293dfe96e6e` (nombre local «Taller»).
+- `diseno-3g.js` · `785699973b887a8b` (nombre local «Taller»).
+- `sistemas.json` · `c6a6854f1b70af42` (nombre local «Taller»).
 - `fondos/fondo-plano-a.svg` · `21ae7a8614199f16`.
 - `fondos/fondo-plano-b.svg` · `b2f43552e8937c6f`.
 
@@ -25,7 +25,7 @@ a Taller. La placa usaba tinta blanca en ambos temas y esa versión incluía una
 
 - **Paquete:** `diseno-3g.css`, `diseno-3g.js` y `sistemas.json` se copiaron de **v2.1.0** en esta actualización
   (`Plataforma-3G/diseno-3g/`, ver su `COPIAR-2.1.0.md`). `puentes/` y `fuentes/` no cambiaron. No se quitó nada de la API.
-- **Selector de 9 puntos:** las 10 apps tienen su dominio oficial en `3gvelarias.com` (autorizado por el dueño también en
+- **Selector de 9 puntos:** las 11 apps tienen su dominio oficial en `3gvelarias.com` (autorizado por el dueño también en
   este repo público) y todas son enlace: ya no sale «Pronto» ni «Ábrela desde Inicio 3G». Entran `sofia` (Sofía) y
   `cuentas` («Tu cuenta», la raíz de Cuentas 3G). Los cuadros de colores pasan a los mosaicos del kit «Familia del isologo»
   (`G3.mosaico(id)`), escritos en el JS sin pedir archivos.
@@ -132,10 +132,10 @@ SHA-256 de los archivos del paquete (para saber si ya hay versión nueva):
 
 ```
 fc6a7994153ad5465c42dfc72ec2637e9afbd517167686f926838b05b9b3deac  diseno-3g.css  (v2.3.0)
-0961f645452495ca8bd10265f03eb3148fcbef73429914fb7fc4c9e8979f7b7e  diseno-3g.js  (v2.3.0, renombre local)
+785699973b887a8bf9a3cf36b727f8c87097210ccfa297ae025216c41322a77b  diseno-3g.js  (v2.3.0, renombre local)
 56cb7d88b17f652825667b2de610fe89fa2d69212967ee3bdfe7257ab8aa2de1  fuentes/archivo-latin.woff2
 c73b45e56fdb05d119f0088b8fc8f964f352a43adfead275118ba36a3473444c  fuentes/archivo-latin-ext.woff2
-70109293dfe96e6e723dbefb73090e9333375bbb771ac90b9e7341300e279aec  sistemas.json  (v2.3.0, renombre local)
+c6a6854f1b70af42839aa7762b8c54cb22d7dcb9055cf0c4a1d0884646930cb5  sistemas.json  (v2.3.0, renombre local)
 21ae7a8614199f169dd5cbda97c202830d96726d592c4b1a08d99761548ea76e  fondos/fondo-plano-a.svg  (v2.3.0)
 b2f43552e8937c6f5793cb14d56fc50eff8c5f681274d6e7faedbd372ca144bb  fondos/fondo-plano-b.svg  (v2.3.0)
 3030e48847509347cb1d99eed54e067c263a54fe4d0b4d5073278277e929469c  puentes/tailwind-preset.cjs

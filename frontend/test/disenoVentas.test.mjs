@@ -21,8 +21,8 @@ const raizDiseno = ':root[data-diseno="3g"]';
 it('trae el paquete 2.3.0 y los planos con las huellas aprobadas', () => {
   const huellas = {
     'diseno-3g.css': 'fc6a7994153ad5465c42dfc72ec2637e9afbd517167686f926838b05b9b3deac',
-    'diseno-3g.js': '0961f645452495ca8bd10265f03eb3148fcbef73429914fb7fc4c9e8979f7b7e',
-    'sistemas.json': '70109293dfe96e6e723dbefb73090e9333375bbb771ac90b9e7341300e279aec',
+    'diseno-3g.js': '785699973b887a8bf9a3cf36b727f8c87097210ccfa297ae025216c41322a77b',
+    'sistemas.json': 'c6a6854f1b70af42839aa7762b8c54cb22d7dcb9055cf0c4a1d0884646930cb5',
     'fondos/fondo-plano-a.svg': '21ae7a8614199f169dd5cbda97c202830d96726d592c4b1a08d99761548ea76e',
     'fondos/fondo-plano-b.svg': 'b2f43552e8937c6f5793cb14d56fc50eff8c5f681274d6e7faedbd372ca144bb',
   };
