@@ -25,7 +25,8 @@ const SolicitudesCambioPage = () => {
   const esAdmin = user?.rol === 'administrador';
   const esCompras = user?.rol === 'compras';
   // Quién puede resolver una solicitud: admin todas; compras solo reactivaciones.
-  const puedeResolver = (s) => esAdmin || (esCompras && s.tipo === 'reactivar_articulo');
+  const puedeResolver = (s) => esAdmin || (esCompras && s.tipo === 'reactivar_articulo')
+    || (user?.rol === 'almacen' && s.puedeResolverSalida === true && s.solicitante_id !== user.id);
 
   const [solicitudes, setSolicitudes] = useState([]);
   const [ubicaciones, setUbicaciones] = useState([]);

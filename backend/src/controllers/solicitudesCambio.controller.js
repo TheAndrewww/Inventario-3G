@@ -3,7 +3,7 @@ import { sequelize, SolicitudCambio, Articulo, Usuario, Movimiento, DetalleMovim
 import { esAjusteDirectoActivo } from './configuracion.controller.js';
 // 11-dic-2026 · La salida con lista se aplica al aprobar toda la solicitud.
 import { aplicarSalidaSinTicket } from '../services/salidaSinTicket.service.js';
-import { esSolicitudSalidaSinTicket, salidaSinTicketActiva } from '../utils/salidaSinTicket.js';
+import { esAutorizadorSalidas, puedeResolverSalida, ORIGEN_SALIDA_SIN_TICKET, esSolicitudSalidaSinTicket, salidaSinTicketActiva } from '../utils/salidaSinTicket.js';
 
 const TIPOS_VALIDOS = ['cambio_ubicacion', 'entrada_stock', 'salida_stock', 'crear_articulo', 'desactivar_articulo', 'reactivar_articulo', 'cambio_codigo'];
 
@@ -276,24 +276,29 @@ export const crearSolicitud = async (req, res) => {
   }
 };
 
-/**
- * Listar solicitudes (admin ve todas, almacen solo las suyas)
- */
+function visibilidad(usuario) {
+  if (usuario.rol === 'administrador') return {};
+  if (usuario.rol === 'compras') return { tipo: 'reactivar_articulo' };
+  const propias = { solicitante_id: usuario.id };
+  if (!esAutorizadorSalidas(usuario)) return propias;
+  return { [Op.or]: [propias, {
+    estado: 'pendiente', tipo: 'salida_stock', articulo_id: null,
+    solicitante_id: { [Op.gt]: 0, [Op.ne]: usuario.id },
+    payload: { [Op.contains]: { origen: ORIGEN_SALIDA_SIN_TICKET } },
+    [Op.and]: sequelize.literal(`jsonb_typeof("snapshot" #> '{articulos,0}') = 'object'`)
+  }] };
+}
+
+const puedeResolver = (usuario, solicitud) => usuario.rol === 'administrador'
+  || (usuario.rol === 'compras' && solicitud.tipo === 'reactivar_articulo')
+  || puedeResolverSalida(usuario, solicitud);
+
+// Cada cuenta ve solo sus solicitudes o las que puede resolver.
 export const listarSolicitudes = async (req, res) => {
   try {
     const { estado } = req.query;
-    const where = {};
+    const where = visibilidad(req.usuario);
     if (estado) where.estado = estado;
-
-    if (req.usuario.rol === 'administrador') {
-      // Admin ve todas
-    } else if (req.usuario.rol === 'compras') {
-      // Compras solo ve (y resuelve) solicitudes de reactivación
-      where.tipo = 'reactivar_articulo';
-    } else {
-      // Almacén/encargado: solo las suyas
-      where.solicitante_id = req.usuario.id;
-    }
 
     const solicitudes = await SolicitudCambio.findAll({
       where,
@@ -301,6 +306,9 @@ export const listarSolicitudes = async (req, res) => {
       order: [['created_at', 'DESC']]
     });
 
+    for (const s of solicitudes) {
+      if (puedeResolverSalida(req.usuario, s)) s.setDataValue('puedeResolverSalida', true);
+    }
     res.json({ success: true, data: { solicitudes } });
   } catch (error) {
     console.error('Error al listar solicitudes:', error);
@@ -313,15 +321,7 @@ export const listarSolicitudes = async (req, res) => {
  */
 export const contarPendientes = async (req, res) => {
   try {
-    const where = { estado: 'pendiente' };
-    if (req.usuario.rol === 'administrador') {
-      // cuenta todas las pendientes
-    } else if (req.usuario.rol === 'compras') {
-      // solo reactivaciones pendientes (lo que compras puede resolver)
-      where.tipo = 'reactivar_articulo';
-    } else {
-      where.solicitante_id = req.usuario.id;
-    }
+    const where = { ...visibilidad(req.usuario), estado: 'pendiente' };
     const total = await SolicitudCambio.count({ where });
 
     // Para almacen/encargado: contar también las rechazadas no vistas (las que necesitan corrección)
@@ -338,7 +338,7 @@ export const contarPendientes = async (req, res) => {
 };
 
 /**
- * Aprobar solicitud (solo admin) — aplica el cambio real
+ * Aprobar solicitud — aplica el cambio real
  */
 export const aprobarSolicitud = async (req, res) => {
   const transaction = await sequelize.transaction();
@@ -355,14 +355,13 @@ export const aprobarSolicitud = async (req, res) => {
       await transaction.rollback();
       return res.status(404).json({ success: false, message: 'Solicitud no encontrada' });
     }
+    if (!puedeResolver(req.usuario, solicitud)) {
+      await transaction.rollback();
+      return res.status(403).json({ success: false, message: 'No puedes resolver esta solicitud' });
+    }
     if (solicitud.estado !== 'pendiente') {
       await transaction.rollback();
       return res.status(400).json({ success: false, message: `Esta solicitud ya está ${solicitud.estado}` });
-    }
-    // Compras solo puede resolver solicitudes de reactivación
-    if (req.usuario.rol === 'compras' && solicitud.tipo !== 'reactivar_articulo') {
-      await transaction.rollback();
-      return res.status(403).json({ success: false, message: 'Solo puedes aprobar solicitudes de reactivación de artículo' });
     }
 
     // 11-dic-2026 · Una lista creada por la ruta de siempre mientras estaba apagada no trae la revisión de existencias.
@@ -401,7 +400,7 @@ export const aprobarSolicitud = async (req, res) => {
 };
 
 /**
- * Rechazar solicitud (solo admin) — notifica al solicitante con motivo
+ * Rechazar solicitud — notifica al solicitante con motivo
  */
 export const rechazarSolicitud = async (req, res) => {
   try {
@@ -415,12 +414,11 @@ export const rechazarSolicitud = async (req, res) => {
 
     const solicitud = await SolicitudCambio.findByPk(id);
     if (!solicitud) return res.status(404).json({ success: false, message: 'Solicitud no encontrada' });
+    if (!puedeResolver(req.usuario, solicitud)) {
+      return res.status(403).json({ success: false, message: 'No puedes resolver esta solicitud' });
+    }
     if (solicitud.estado !== 'pendiente') {
       return res.status(400).json({ success: false, message: `Esta solicitud ya está ${solicitud.estado}` });
-    }
-    // Compras solo puede resolver solicitudes de reactivación
-    if (req.usuario.rol === 'compras' && solicitud.tipo !== 'reactivar_articulo') {
-      return res.status(403).json({ success: false, message: 'Solo puedes rechazar solicitudes de reactivación de artículo' });
     }
 
     const cambios = {

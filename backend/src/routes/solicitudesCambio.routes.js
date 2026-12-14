@@ -8,7 +8,13 @@ import {
 } from '../controllers/solicitudesCambio.controller.js';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
 
+import { esAutorizadorSalidas } from '../utils/salidaSinTicket.js';
+
 const router = express.Router();
+const resolverHabitual = verificarRol('administrador', 'compras');
+// La solicitud concreta se comprueba en el controlador antes de hacer cambios.
+const verificarAutorizador = (req, res, next) =>
+  esAutorizadorSalidas(req.usuario) ? next() : resolverHabitual(req, res, next);
 
 // Crear solicitud — almacen, encargado o admin
 router.post(
@@ -18,7 +24,7 @@ router.post(
   crearSolicitud
 );
 
-// Listar — admin ve todas, compras las de reactivación, almacen solo las suyas
+// Listar — admin ve todas, compras las de reactivación, Almacén las suyas y las que pueda resolver
 router.get(
   '/',
   verificarToken,
@@ -34,19 +40,19 @@ router.get(
   contarPendientes
 );
 
-// Aprobar — admin (todas) y compras (solo reactivaciones, validado en el controlador)
+// Aprobar
 router.patch(
   '/:id/aprobar',
   verificarToken,
-  verificarRol('administrador', 'compras'),
+  verificarAutorizador,
   aprobarSolicitud
 );
 
-// Rechazar — admin (todas) y compras (solo reactivaciones, validado en el controlador)
+// Rechazar
 router.patch(
   '/:id/rechazar',
   verificarToken,
-  verificarRol('administrador', 'compras'),
+  verificarAutorizador,
   rechazarSolicitud
 );
 
