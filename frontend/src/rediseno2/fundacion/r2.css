@@ -142,10 +142,8 @@
   scrollbar-width: thin;
 }
 :root[data-diseno="3g"] .r2-riel-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--r2-barra-alto); padding: 0 4px; flex: none; }
-/* 13-dic-2026 · Compensa el relleno de la placa para alinear el dibujo con los íconos y títulos de grupo. */
-:root[data-diseno="3g"] .r2-riel-logo { margin: 12px 0 14px -8px; }
-/* 14-dic-2026 · Con el ajuste activo, alinea la orilla de la placa con las píldoras del menú. */
-:root[data-diseno="3g"][data-placa-ajuste="1"] .r2-riel-logo { margin: 12px 0 14px -4px; }
+/* 14-dic-2026 · Alinea la orilla de la placa con las píldoras del menú en el riel ancho y el cajón. */
+:root[data-diseno="3g"] .r2-riel-logo { margin: 12px 0 14px -4px; }
 :root[data-diseno="3g"] .r2-riel-logo .g3-logo-marca { display: none; width: 32px; height: 32px; border-radius: 10px; font-size: 0.875rem; }
 :root[data-diseno="3g"] .r2-barra-logo-completo { display: none; }
 :root[data-diseno="3g"] .r2-riel-grupos { display: grid; gap: 4px; align-content: start; padding-top: 4px; }

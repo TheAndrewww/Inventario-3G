@@ -1,8 +1,9 @@
 // 13-dic-2026 · Comprueba la marca fija con pantallas de prueba y sin servicios.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join, relative } from 'node:path';
 import { before, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -146,12 +147,8 @@ it('el CSS conserva la barra de 72 px y reserva la placa compacta al escritorio 
   assert.deepEqual(valores(`${raizDiseno} .r2-barra`, 'align-items'), ['center']);
   assert.deepEqual(valores(`${raizDiseno} .r2-encabezado--pestanas`, 'top'), ['var(--r2-barra-alto)']);
   assert.deepEqual(valores(`${raizDiseno} .r2-filtros--fija`, 'top'), ['calc(var(--r2-barra-alto) + var(--r2-enc-fijo))']);
-  // 13-dic-2026 · Conserva la alineación y deja el riel angosto solo con el isologo.
-  assert.deepEqual(valores(`${raizDiseno} .r2-riel-logo`, 'margin'), ['12px 0 14px -8px']);
-  // 14-dic-2026 · Comprueba que el ajuste arranca apagado y fija el margen al encenderlo.
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /\bdata-placa-ajuste\b/);
-  assert.deepEqual(valores(`${raizDiseno}[data-placa-ajuste="1"] .r2-riel-logo`, 'margin'), ['12px 0 14px -4px']);
+  // 14-dic-2026 · Fija el margen base de la placa y conserva el del riel angosto.
+  assert.deepEqual(valores(`${raizDiseno} .r2-riel-logo`, 'margin'), ['12px 0 14px -4px']);
   assert.deepEqual(valores(soloRiel, 'margin', compacto), ['0']);
   assert.deepEqual(valores(soloRiel, 'padding', compacto), ['0']);
   assert.deepEqual(valores(soloRiel, 'background', compacto), ['transparent']);
@@ -159,6 +156,28 @@ it('el CSS conserva la barra de 72 px y reserva la placa compacta al escritorio 
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-completo`, 'display', compacto), ['none']);
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-sistema`, 'display', compacto), ['none']);
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-marca`, 'display', compacto), ['block']);
+});
+
+// 14-dic-2026 · Detecta si vuelve el atributo retirado o una opción que lo active.
+it('el ajuste de la placa es fijo en el CSS, HTML y código del Taller', () => {
+  const repositorio = fileURLToPath(new URL('../../', import.meta.url));
+  const carpetasGeneradas = new Set(['node_modules', 'dist', 'coverage']);
+  const extensionFuente = /\.(css|html|[cm]?[jt]sx?|sh|py|sql|svg)$/i;
+  const ajusteRetirado = /placa[-_]?ajuste/i;
+
+  function revisar(carpeta) {
+    for (const entrada of readdirSync(carpeta, { withFileTypes: true })) {
+      if (entrada.name.startsWith('.') || carpetasGeneradas.has(entrada.name)) continue;
+      const ruta = join(carpeta, entrada.name);
+      if (entrada.isDirectory()) {
+        revisar(ruta);
+      } else if (entrada.isFile() && extensionFuente.test(entrada.name)) {
+        assert.equal(ajusteRetirado.test(readFileSync(ruta, 'utf8')), false, relative(repositorio, ruta));
+      }
+    }
+  }
+
+  revisar(repositorio);
 });
 
 // 13-dic-2026 · Fija el fondo y la tinta de las placas que usan el riel y las pantallas de entrada.
