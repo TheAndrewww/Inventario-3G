@@ -21,7 +21,8 @@ import { Search, X, SlidersHorizontal, ChevronDown, Check } from 'lucide-react';
 import { Boton } from './Boton';
 import { Cajon, CajonCabecera, CajonCuerpo, CajonPie } from './Cajon';
 import { usePagina } from '../contexto';
-import { useEsCelular } from '../useDiseno3G';
+// 14-dic-2026 · Distingue el celular ancho para que el vidrio empiece a los 861 px.
+import { useAnchoR2, useEsCelular } from '../useDiseno3G';
 import { useAltoFijo } from '../useAltoFijo';
 import { clases, numero, plural } from '../formato';
 
@@ -148,10 +149,37 @@ export function QuitarFiltros({ alHacer, texto = 'Quitar filtros' }) {
 
 export function BarraFiltros({ busqueda, filtros = [], activos = 0, alQuitar, vista, orden, resultados, fija = true, children, className }) {
   const pagina = usePagina();
-  const celular = useEsCelular();
+  // 14-dic-2026 · Detecta cuándo la barra cruza el tope sin escuchar cada desplazamiento.
+  const ancho = useAnchoR2();
+  const celular = ancho === 'celular';
+  const vigilarTope = fija && (ancho === 'tableta' || ancho === 'escritorio');
+  const centinela = useRef(null);
   const ref = useRef(null);
   const [cajon, setCajon] = useState(false);
   useAltoFijo(ref, pagina?.setAltoFil, fija);
+  // 14-dic-2026 · El centinela cruza arriba si la barra se pega y puede empezar debajo de la ventana.
+  useEffect(() => {
+    if (!vigilarTope || typeof IntersectionObserver !== 'function') return undefined;
+    const barra = ref.current;
+    const revisarTope = (entradas) => {
+      const entrada = entradas[entradas.length - 1];
+      if (!entrada.isIntersecting && entrada.boundingClientRect.bottom < 0) barra.setAttribute('data-pegada', '');
+      else barra.removeAttribute('data-pegada');
+    };
+    // 14-dic-2026 · Usa la ventana de Planta dentro del marco y admite navegadores que solo aceptan elementos como raíz.
+    const opciones = { rootMargin: '0px 0px 100% 0px' };
+    let observador;
+    try {
+      observador = new IntersectionObserver(revisarTope, { ...opciones, root: document });
+    } catch {
+      observador = new IntersectionObserver(revisarTope, opciones);
+    }
+    observador.observe(centinela.current);
+    return () => {
+      observador.disconnect();
+      barra.removeAttribute('data-pegada');
+    };
+  }, [vigilarTope]);
   const lista = (Array.isArray(filtros) ? filtros : [filtros]).filter(Boolean);
   const hayControles = lista.length > 0 || vista || orden || children;
 
@@ -193,19 +221,23 @@ export function BarraFiltros({ busqueda, filtros = [], activos = 0, alQuitar, vi
   }
 
   return (
-    <div ref={ref} className={clases('r2-filtros', fija && 'r2-filtros--fija', className)}>
-      <div className="r2-filtros-fila">
-        {busqueda && <Busqueda {...busqueda} />}
-        {lista}
-        {children}
-        {activos > 0 && alQuitar && <QuitarFiltros alHacer={alQuitar} />}
-        {(vista || orden) && (
-          <span className="r2-filtros-derecha">
-            {vista}
-            {orden}
-          </span>
-        )}
+    <>
+      {/* 14-dic-2026 · El centinela sigue la posición original de la barra cuando ella se pega. */}
+      {vigilarTope && <span ref={centinela} className="r2-filtros-centinela" aria-hidden="true" hidden />}
+      <div ref={ref} className={clases('r2-filtros', fija && 'r2-filtros--fija', className)}>
+        <div className="r2-filtros-fila">
+          {busqueda && <Busqueda {...busqueda} />}
+          {lista}
+          {children}
+          {activos > 0 && alQuitar && <QuitarFiltros alHacer={alQuitar} />}
+          {(vista || orden) && (
+            <span className="r2-filtros-derecha">
+              {vista}
+              {orden}
+            </span>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

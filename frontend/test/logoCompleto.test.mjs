@@ -94,11 +94,11 @@ it('el riel y el cajón siempre incluyen el logo completo y conservan la liga a 
   assert.ok(pantallas.carga.includes(`<span class="g3-logo g3-logo--completo r2-riel-logo">${contenido}</span>`));
 });
 
-// 13-dic-2026 · La placa compacta lleva solo el logo y el enlace móvil conserva su isologo.
-it('la barra compacta siempre incluye el logo sin subtítulo', () => {
-  comprobarLiga(pantallas.barra, 'g3-logo g3-logo-placa r2-barra-logo-completo', marca);
+// 14-dic-2026 · El riel lleva la placa y la barra móvil conserva el enlace con su isologo.
+it('la barra y su esqueleto dejan la placa en el riel', () => {
+  assert.doesNotMatch(pantallas.barra, /r2-barra-logo-completo|g3-logo-placa/);
   comprobarLiga(pantallas.barra, 'g3-logo r2-barra-logo r2-solo-movil', marcaChica);
-  assert.ok(pantallas.carga.includes(`<span class="g3-logo g3-logo-placa r2-barra-logo-completo">${marca}</span>`));
+  assert.doesNotMatch(pantallas.carga, /r2-barra-logo-completo|g3-logo-placa/);
 });
 
 // 13-dic-2026 · El logo grande usa la placa antes del título de las pantallas de entrada.
@@ -117,8 +117,8 @@ it('la TV pública conserva su isologo', () => {
   assert.doesNotMatch(pantallas.tvPublica, /g3-logo-completo/);
 });
 
-// 13-dic-2026 · Protege la altura y la visibilidad de las marcas según el ancho.
-it('el CSS conserva la barra de 72 px y reserva la placa compacta al escritorio intermedio', () => {
+// 14-dic-2026 · Protege la altura de la barra y los bordes de la placa según el ancho.
+it('el CSS fija 72 px en escritorio, conserva 56 px en celular y llena el riel ancho', () => {
   const hoja = postcss.parse(readFileSync(new URL('../src/rediseno2/fundacion/r2.css', import.meta.url), 'utf8'));
   const compacto = '(min-width: 861px) and (max-width: 1200px)';
   const raizDiseno = ':root[data-diseno="3g"]';
@@ -128,7 +128,7 @@ it('el CSS conserva la barra de 72 px y reserva la placa compacta al escritorio 
     alturas.push([value, parent.selector, parent.parent.params]);
   });
   assert.deepEqual(alturas.filter(([alto]) => alto === '72px'), [
-    ['72px', `${raizDiseno} .r2-marco > .r2-columna`, compacto],
+    ['72px', raizDiseno, '(min-width: 861px)'],
   ]);
   assert.ok(alturas.some(([alto, selector, rango]) => alto === '56px' && selector === raizDiseno && rango === undefined));
 
@@ -141,9 +141,7 @@ it('el CSS conserva la barra de 72 px y reserva la placa compacta al escritorio 
     return encontrados;
   }
 
-  const logoBarra = `${raizDiseno} .r2-barra-logo-completo`;
-  assert.deepEqual(valores(logoBarra, 'display'), ['none']);
-  assert.deepEqual(valores(logoBarra, 'display', compacto), ['inline-flex']);
+  assert.doesNotMatch(hoja.toString(), /r2-barra-logo-completo/);
   assert.deepEqual(valores(`${raizDiseno} .r2-barra`, 'align-items'), ['center']);
   assert.deepEqual(valores(`${raizDiseno} .r2-encabezado--pestanas`, 'top'), ['var(--r2-barra-alto)']);
   assert.deepEqual(valores(`${raizDiseno} .r2-filtros--fija`, 'top'), ['calc(var(--r2-barra-alto) + var(--r2-enc-fijo))']);
@@ -156,6 +154,13 @@ it('el CSS conserva la barra de 72 px y reserva la placa compacta al escritorio 
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-completo`, 'display', compacto), ['none']);
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-sistema`, 'display', compacto), ['none']);
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-marca`, 'display', compacto), ['block']);
+  // 14-dic-2026 · En el riel ancho ambas orillas de la placa salen del relleno común del riel.
+  const ancho = '(min-width: 1201px)';
+  assert.deepEqual(valores(`${raizDiseno} .r2-riel:not(.r2-riel--abierto) .r2-riel-cab`, 'padding-inline', ancho), ['0']);
+  assert.deepEqual(valores(soloRiel, 'width', ancho), ['100%']);
+  assert.deepEqual(valores(soloRiel, 'margin', ancho), ['12px 0 14px']);
+  assert.deepEqual(valores(soloRiel, 'padding', ancho), ['16px 16px 12px']);
+  assert.deepEqual(valores(`${soloRiel} > .g3-logo-completo`, '--g3-logo-ancho', ancho), ['100%']);
 });
 
 // 14-dic-2026 · Detecta si vuelve el atributo retirado o una opción que lo active.
@@ -206,8 +211,8 @@ it('las placas tienen fondo gris profundo, tinta blanca y conservan el cuadro ro
   assert.match(valor('.g3-logo-completo', 'background'), /%23BE202E/);
 });
 
-// 13-dic-2026 · Comprueba que la hoja del paquete sigue siendo la copia oficial.
-it('la huella del CSS es la publicada en Diseño 3G v2.2.1', () => {
+// 14-dic-2026 · Comprueba que la hoja del paquete sigue siendo la copia oficial.
+it('la huella del CSS es la publicada en Diseño 3G v2.3.0', () => {
   const css = readFileSync(new URL('../src/diseno-3g/diseno-3g.css', import.meta.url));
-  assert.equal(createHash('sha256').update(css).digest('hex'), '773fc3f9ad60d59a09972d617ff187fb3992a869aa018103b0a6794cd23a208d');
+  assert.equal(createHash('sha256').update(css).digest('hex'), 'fc6a7994153ad5465c42dfc72ec2637e9afbd517167686f926838b05b9b3deac');
 });

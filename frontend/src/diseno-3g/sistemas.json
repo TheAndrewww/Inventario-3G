@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
+  "version": "2.3.0",
   "nota": "Sistemas de 3G Velarias para el selector de apps (botón de 9 puntos). El mismo dato vive dentro de diseno-3g.js (G3.sistemas): si cambias uno, cambia el otro (herramientas/verificar-sistemas.mjs los compara). Desde v2.1.0 cada app trae su dirección oficial en 3gvelarias.com, fija y pública (autorizado por el dueño); aquí nunca va una IP, una dirección de prueba o de un proveedor de alojamiento, ni un secreto. El dibujo del selector sale del id (mosaicos de la familia del isologo, G3.mosaico); icono es el nombre para G3.icono (Lucide, listas chicas). degradado queda neutro (Gris profundo) solo porque el Inicio 3G lo lee; el selector ya no lo usa. G3.configurar({urls}) sigue sirviendo para cambiar una dirección en tiempo de ejecución (p. ej. un ambiente de prueba).",
   "sistemas": [
     {

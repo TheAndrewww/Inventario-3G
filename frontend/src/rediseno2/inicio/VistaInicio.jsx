@@ -10,6 +10,8 @@ import { useNavigate } from 'react-router-dom';
 import { RotateCw, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Pagina, EncabezadoPagina, TiraCifras, Seccion, Lista, FilaLista, Nota, Boton, numero, clases, motivoLegible } from '../fundacion';
+// 14-dic-2026 · El error del resumen usa la pieza común en escritorio.
+import { ErrorCarga } from '../fundacion/piezas/Estados';
 import { rielR2, claveOcultosG3 } from '../fundacion/armazon/menuR2';
 import { nombreRol } from '../gestion/comunes';
 import { resumenVistaUnica } from '../../services/vistaUnica.service';
@@ -71,6 +73,8 @@ export default function VistaInicio() {
     [user?.rol, grupos, datos, menu?.activo],
   );
   const nombre = (user?.nombre || '').replace(/\s*\(.*$/, '').split(/\s+/)[0];
+  // 14-dic-2026 · Los dos anchos conservan el mismo aviso y el mismo reintento.
+  const avisoError = error && `No se pudieron leer los números (${motivoLegible(error)}). Las pantallas abren igual desde aquí.`;
 
   return (
     <Pagina titulo="Inicio" className="r2i-pagina">
@@ -84,11 +88,14 @@ export default function VistaInicio() {
           }))} />
       )}
 
-      {error && (
-        <div className="r2i-nota-error" role="status">
-          <Nota tono="mal">No se pudieron leer los números ({motivoLegible(error)}). Las pantallas abren igual desde aquí.</Nota>
-          <Boton nivel="contorno" tamano="chico" icono={RotateCw} alHacer={cargar} cargando={cargando}>Reintentar</Boton>
-        </div>
+      {avisoError && (
+        <>
+          <ErrorCarga className="r2-solo-ancho" mensaje={avisoError} alReintentar={cargar} reintentando={cargando} />
+          <div className="r2i-nota-error r2-solo-movil" role="status">
+            <Nota tono="mal">No se pudieron leer los números ({motivoLegible(error)}). Las pantallas abren igual desde aquí.</Nota>
+            <Boton nivel="contorno" tamano="chico" icono={RotateCw} alHacer={cargar} cargando={cargando}>Reintentar</Boton>
+          </div>
+        </>
       )}
       {!error && datos?.incompleto && <Nota>Algunos números no se pudieron leer y salen con «—».</Nota>}
 

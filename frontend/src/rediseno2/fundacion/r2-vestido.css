@@ -221,3 +221,145 @@
   /* Riel compacto (solo íconos): sin flecha ni submenú; la entrada lleva a la sección */
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) :is(.r2-riel-flecha, .r2-riel-submenu) { display: none; }
 }
+
+@media (min-width: 861px) {
+  /* 14-dic-2026 · Deja ver los planos detrás del armazón y de los filtros en reposo. */
+  :root[data-diseno="3g"] .r2-columna,
+  :root[data-diseno="3g"] .r2-pagina,
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-columna .r2-contenido,
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-filtros:not([data-pegada]),
+  :root[data-diseno="3g"] .r2-pagina .r2g-chips { background: transparent; }
+
+  /* 14-dic-2026 · Desplaza el centinela por el mismo tope que usa la barra, sin ocupar espacio. */
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-filtros-centinela {
+    display: block; position: absolute; width: 1px; height: 1px; pointer-events: none;
+    transform: translateY(calc(-100% - var(--r2-barra-alto) - var(--r2-enc-fijo)));
+  }
+
+  /* 14-dic-2026 · El vidrio mantiene legible lo que se pega arriba al desplazar. */
+  :root[data-diseno="3g"]:not([data-vestido="no"]) :is(.r2-barra, .r2-filtros--fija[data-pegada], .r2-pagina .r2g-cal-barra, .r2-tabla--fija thead th) {
+    background: var(--g3-vidrio);
+    -webkit-backdrop-filter: var(--g3-desenfoque);
+    backdrop-filter: var(--g3-desenfoque);
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla--fija thead th { color: var(--g3-tinta-2); border-bottom: 1px solid var(--g3-linea); }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla--fija thead .r2-ordenar:hover { background: var(--g3-hover); color: var(--g3-tinta); }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-tabla--fija thead :is(.r2-casilla, input) { accent-color: var(--g3-primario); }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    /* 14-dic-2026 · Usa vidrio más opaco donde el navegador no puede desenfocar. */
+    :root[data-diseno="3g"]:not([data-vestido="no"]) :is(.r2-barra, .r2-filtros--fija[data-pegada], .r2-pagina .r2g-cal-barra, .r2-tabla--fija thead th) {
+      background: var(--g3-vidrio-fuerte);
+    }
+  }
+
+  /* 14-dic-2026 · El riel fijo comparte los colores de selección de las pestañas. */
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel:not(.r2-riel--abierto) :is(a, button).r2-riel-item:hover:not([aria-current="page"]) {
+    background: var(--g3-contenedor-alto);
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel:not(.r2-riel--abierto) a.r2-riel-item:hover:not([aria-current="page"], .r2-riel-item--en-seccion) > svg {
+    color: var(--g3-tinta-2);
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-riel:not(.r2-riel--abierto) .r2-riel-item[aria-current="page"] {
+    background: var(--g3-primario-suave); color: var(--g3-sobre-primario-suave); box-shadow: none;
+  }
+
+  /* 14-dic-2026 · La fila de información y acciones toma espacio solo cuando tiene contenido. */
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-encabezado.r2-encabezado--compacto {
+    position: relative; margin: 0; padding: 0; overflow: visible;
+    background: transparent; border: 0; box-shadow: none;
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-encabezado.r2-encabezado--compacto::before { content: none; }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-encabezado--compacto.r2-encabezado--con-fila { margin-bottom: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-encabezado--compacto .r2-pestanas + .r2-encabezado-fila { margin-top: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-encabezado--compacto .r2-encabezado-fila {
+    min-height: var(--g3-vista-fila); align-items: center; flex-wrap: wrap; gap: 8px 16px;
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-encabezado--compacto .r2-encabezado-dato {
+    padding: 0; background: transparent; font-weight: 400; white-space: normal;
+  }
+  :root[data-diseno="3g"] .r2-encabezado--compacto .r2-encabezado-ayuda { margin: 0; }
+  :root[data-diseno="3g"] .r2-encabezado--compacto .r2-encabezado-acciones {
+    min-width: 0; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end;
+  }
+  :root[data-diseno="3g"] .r2-encabezado--compacto .r2-encabezado-acciones :is(.r2-boton, .r2-boton-icono) {
+    min-height: var(--g3-vista-fila); height: var(--g3-vista-fila);
+  }
+  :root[data-diseno="3g"] .r2-encabezado--compacto .r2-encabezado-acciones .r2-boton-icono { width: var(--g3-vista-fila); }
+
+  /* 14-dic-2026 · Las píldoras de sección de la barra se desplazan dentro de su fila. */
+  :root[data-diseno="3g"] .r2-barra .r2-pestanas {
+    border-bottom: 0; align-items: center; gap: 4px; padding: 3px; overflow-x: auto; scrollbar-width: none;
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-barra .r2-pestanas > .r2-pestana {
+    min-height: 40px; padding: 8px 14px; border-radius: var(--g3-r-boton); color: var(--g3-tinta-2);
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-barra .r2-pestanas > .r2-pestana:hover:not([aria-current="page"], [aria-selected="true"]) {
+    background: var(--g3-hover); color: var(--g3-tinta-2);
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-barra .r2-pestanas > .r2-pestana:is([aria-current="page"], [aria-selected="true"]) {
+    background: var(--g3-primario-suave); color: var(--g3-sobre-primario-suave);
+  }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-barra .r2-pestanas > .r2-pestana::after { content: none; }
+  :root[data-diseno="3g"] .r2-barra .r2-pestana-cuenta { color: inherit; }
+}
+
+/* 14-dic-2026 · El fondo de Inicio se ve por las bandas de Taller y las tarjetas conservan su superficie. */
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco,
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco :is(.r2-contenido, .r2-pagina, .r2g-chips, .r2-filtros:not(.r2-filtros--fija)) {
+  background: transparent;
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-encabezado { background: transparent; box-shadow: none; }
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-encabezado::before { content: none; }
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-encabezado--pestanas {
+  position: static; margin: 0 0 16px; padding: 0; border: 0;
+}
+
+/* 14-dic-2026 · Las pestañas de producción y las de sección usan píldoras dentro del marco. */
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco > .r2-pestanas,
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-pestanas--encabezado {
+  border-bottom: 0; align-items: center; gap: 4px; padding: 3px; overflow-x: auto; scrollbar-width: none;
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco > .r2-pestanas {
+  position: static; padding: var(--g3-pagina-arriba) var(--r2-relleno) 0; border: 0; background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none; scroll-padding-inline: var(--r2-relleno);
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-pestanas--encabezado { padding-inline: 0; }
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco :is(.r2-pestanas--heredadas, .r2-pestanas--encabezado) > .r2-pestana {
+  min-height: 40px; padding: 8px 14px; border-radius: var(--g3-r-boton); color: var(--g3-tinta-2);
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco :is(.r2-pestanas--heredadas, .r2-pestanas--encabezado) > .r2-pestana:hover:not([aria-current="page"], [aria-selected="true"]) {
+  background: var(--g3-hover); color: var(--g3-tinta-2);
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco :is(.r2-pestanas--heredadas, .r2-pestanas--encabezado) > .r2-pestana:is([aria-current="page"], [aria-selected="true"]) {
+  background: var(--g3-primario-suave); color: var(--g3-sobre-primario-suave);
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco :is(.r2-pestanas--heredadas, .r2-pestanas--encabezado) > .r2-pestana::after { content: none; }
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco :is(.r2-pestanas--heredadas, .r2-pestanas--encabezado) .r2-pestana-cuenta { color: inherit; }
+
+@media (min-width: 861px) {
+  /* 14-dic-2026 · Los bloques hermanos usan una sola separación y arrancan del borde de la página. */
+  :root[data-diseno="3g"] .r2-pagina > .r2-seccion { margin-top: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-pagina > :is(.r2-encabezado, .r2-filtros, .r2-pestanas, .r2-tira) + .r2-seccion { margin-top: 0; }
+  :root[data-diseno="3g"] .r2-pagina > .r2-seccion > .r2-seccion-cab { flex-wrap: wrap; }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-pagina > .r2-tira {
+    padding-inline: 0; margin: 0 0 var(--g3-vista-separacion);
+  }
+  :root[data-diseno="3g"] .r2-pagina > .r2-pestanas { margin-bottom: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-pagina > .r2-filtros { margin-bottom: var(--g3-vista-separacion); }
+
+  /* 14-dic-2026 · Las cabeceras ordenables alinean el texto con sus cifras y las columnas largas pueden envolver. */
+  :root[data-diseno="3g"] .r2-pagina .r2-tabla thead th { white-space: normal; }
+  :root[data-diseno="3g"] .r2-pagina .r2-tabla th.r2-der .r2-ordenar { flex-direction: row-reverse; }
+  :root[data-diseno="3g"] .r2-pagina .r2-tabla :is(th, td).r2-der { font-variant-numeric: tabular-nums; }
+  :root[data-diseno="3g"]:not([data-vestido="no"]) .r2-pagina > .r2-tabla-marco { margin-bottom: 0; }
+
+  /* 14-dic-2026 · Carga, vacío y error descansan en la misma orilla que la tabla que reemplazan. */
+  :root[data-diseno="3g"] .r2-pagina > .r2-cargando,
+  :root[data-diseno="3g"] .r2-pagina > .r2-seccion > .r2-cargando {
+    background: var(--g3-superficie); border-radius: var(--g3-r-md); padding: 0 16px;
+  }
+  :root[data-diseno="3g"] .r2-pagina > .r2-vacio { background: var(--g3-superficie); border-radius: var(--g3-r-md); }
+  :root[data-diseno="3g"] .r2-pagina > .r2-error-carga { margin: 0; }
+  :root[data-diseno="3g"] .r2-pagina > .r2-error-carga:not(:last-child) { margin-bottom: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-pagina .r2-vacio-texto:last-child { margin-bottom: 0; }
+}

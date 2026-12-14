@@ -1,24 +1,23 @@
-// Rediseño 2 · barra superior (DISENO-v2 §3.1), 56 px, vidrio, pegada arriba.
+// Rediseño 2 · barra superior de vidrio, pegada arriba (72 px en escritorio y 56 px en celular).
 // Escritorio: a la izquierda el ÁREA (Almacén, Compras, Producción…) que orienta al desplazar; a la derecha campana, tema,
-// selector de apps (sin el interruptor) y sesión. El título grande vive en el encabezado de la página.
+// selector de apps (sin el interruptor) y sesión. Las pestañas de sección van junto al área.
 // Celular (≤ 860 px): logo chico + NOMBRE DE LA PANTALLA (17 px) + campana + avatar; tema y apps pasan al cajón «Más».
 import { Link } from 'react-router-dom';
 import NotificacionesDropdown from '../../../components/common/NotificacionesDropdown';
 import { BotonTema, SelectorApps } from './Riel';
 import { iniciales } from '../formato';
-// 13-dic-2026 · La barra tiene espacio para la marca cuando el riel es compacto.
-import { MarcaTaller } from '../MarcaTaller';
 
-export function BarraSuperior({ area, titulo, usuario, inicio }) {
+// 14-dic-2026 · Las páginas de oficina comparten la ranura de esta barra.
+export function BarraSuperior({ area, titulo, usuario, inicio, alMontarRanura }) {
   const nombreCorto = (usuario?.nombre || 'Mi perfil').replace(/\s*\(.*$/, '').split(/\s+/)[0];
   return (
     <header className="r2-barra">
       <Link to={inicio} className="g3-logo r2-barra-logo r2-solo-movil" aria-label="Taller, inicio">
         <span className="g3-logo-marca" aria-hidden="true">3G</span>
       </Link>
-      {/* 13-dic-2026 · En escritorio compacto la barra muestra solo el logo completo. */}
-      <MarcaTaller inicio={inicio} className="r2-barra-logo-completo" />
-      <p className="r2-barra-area r2-solo-ancho">{area}</p>
+      <p className="r2-barra-area r2-solo-ancho" title={area}>{area}</p>
+      {/* 14-dic-2026 · La navegación que llega a la ranura trae su propia etiqueta. */}
+      <nav ref={alMontarRanura} className="r2-barra-lugares r2-solo-ancho" role="presentation" />
       <p className="r2-barra-titulo r2-solo-movil">{titulo}</p>
       <div className="r2-barra-acciones">
         <NotificacionesDropdown />

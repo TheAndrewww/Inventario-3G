@@ -131,10 +131,6 @@
 }
 :root[data-diseno="3g"] .r2-columna { min-width: 0; display: flex; flex-direction: column; }
 
-/* 12-dic-2026 · En el panel, las pestañas ocupan el lugar de la barra para lo que queda fijo al desplazar. */
-:root[data-diseno="3g"] .r2-columna--marco { --r2-barra-alto: 0px; min-height: 100vh; min-height: 100dvh; }
-:root[data-diseno="3g"] .r2-columna--marco > .r2-pestanas + .r2-contenido { --r2-barra-alto: 45px; }
-
 /* Riel */
 :root[data-diseno="3g"] .r2-riel {
   position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; min-width: 0;
@@ -145,7 +141,6 @@
 /* 14-dic-2026 · Alinea la orilla de la placa con las píldoras del menú en el riel ancho y el cajón. */
 :root[data-diseno="3g"] .r2-riel-logo { margin: 12px 0 14px -4px; }
 :root[data-diseno="3g"] .r2-riel-logo .g3-logo-marca { display: none; width: 32px; height: 32px; border-radius: 10px; font-size: 0.875rem; }
-:root[data-diseno="3g"] .r2-barra-logo-completo { display: none; }
 :root[data-diseno="3g"] .r2-riel-grupos { display: grid; gap: 4px; align-content: start; padding-top: 4px; }
 :root[data-diseno="3g"] .r2-riel-grupo { display: grid; gap: 2px; min-width: 0; }
 :root[data-diseno="3g"] .r2-riel-grupo > *, :root[data-diseno="3g"] .r2-riel-subitems > * { min-width: 0; }
@@ -245,9 +240,7 @@
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo > .g3-logo-completo,
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo > .g3-logo-sistema { display: none; }
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo > .g3-logo-marca { display: block; }
-  :root[data-diseno="3g"] .r2-marco > .r2-columna { --r2-barra-alto: 72px; }
   /* 13-dic-2026 · La placa compacta cabe en la altura que ya tiene la barra. */
-  :root[data-diseno="3g"] .r2-barra-logo-completo { display: inline-flex; }
 }
 /* 13-dic-2026 · Las tabletas antiguas reservan el alto del dibujo aunque no entiendan aspect-ratio. */
 @supports not (aspect-ratio: 1) {
@@ -1007,4 +1000,62 @@
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important;
   }
   :root[data-diseno="3g"] .r2-hueso { animation: none; }
+}
+
+/* 14-dic-2026 · Reserva el anillo de los controles de navegación para el teclado. */
+:root[data-diseno="3g"] :is(.r2-pestana, .r2-segmento, .r2-riel-item, .r2-riel-menu, .r2-menu-opcion, .r2-tira-cifra, .r2-barra-inferior > a, .r2-barra-inferior > button):focus:not(:focus-visible) {
+  outline: none;
+}
+:root[data-diseno="3g"] :is(.r2-pestana, .r2-segmento, .r2-riel-item, .r2-riel-menu, .r2-menu-opcion, .r2-tira-cifra, .r2-barra-inferior > a, .r2-barra-inferior > button):focus-visible {
+  outline: 3px solid var(--g3-foco);
+}
+:root[data-diseno="3g"] :is(.r2-pestana, .r2-segmento, .r2-tira-cifra):focus-visible { outline-offset: -3px; }
+
+@media (min-width: 861px) {
+  /* 14-dic-2026 · Barra, filtros y tablas fijas comparten la altura de la barra de Ventas. */
+  :root[data-diseno="3g"] { --r2-barra-alto: 72px; --r2-relleno: var(--g3-pagina-x); }
+  :root[data-diseno="3g"] .r2-barra { min-height: var(--r2-barra-alto); padding: 8px var(--r2-relleno); }
+  :root[data-diseno="3g"] .r2-barra-area { flex: 0 0 auto; max-width: 22%; }
+  :root[data-diseno="3g"] .r2-barra-lugares { display: flex; flex: 1 1 auto; min-width: 0; }
+  :root[data-diseno="3g"] .r2-barra-lugares:empty { display: none; }
+  :root[data-diseno="3g"] .r2-barra-lugares > .r2-pestanas { width: 100%; min-width: 0; }
+
+  /* 14-dic-2026 · El cajón del menú conserva el alto que usaba antes. */
+  :root[data-diseno="3g"] .r2-riel--abierto .r2-riel-cab { min-height: 56px; }
+
+  /* 14-dic-2026 · Los planos comienzan al salir del riel y las páginas comparten las orillas de la barra. */
+  :root[data-diseno="3g"] .r2-marco.g3-fondo-planos { --g3-planos-izq: var(--r2-riel-ancho); }
+  :root[data-diseno="3g"] .r2-pagina {
+    padding: var(--g3-pagina-arriba) var(--r2-relleno) var(--g3-pagina-abajo);
+    max-width: calc(var(--g3-pagina-ancho) + 2 * var(--r2-relleno));
+    margin: 0;
+  }
+  :root[data-diseno="3g"] .r2-pagina--lectura { max-width: calc(var(--r2-ancho-lectura) + 2 * var(--r2-relleno)); }
+  :root[data-diseno="3g"] .r2-pagina--con-barra > .r2-barra-accion {
+    margin-bottom: calc(-1 * var(--g3-pagina-abajo));
+  }
+}
+
+@media (min-width: 1201px) {
+  /* 14-dic-2026 · La placa del riel ancho usa las mismas orillas que las opciones. */
+  :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-cab { padding-inline: 0; }
+  :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo {
+    width: 100%; min-width: 0; margin: 12px 0 14px; padding: 16px 16px 12px;
+  }
+  :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo > .g3-logo-completo { --g3-logo-ancho: 100%; }
+}
+
+/* 14-dic-2026 · En el marco solo se desplaza el documento y se usan los márgenes de Inicio. */
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco {
+  --r2-barra-alto: 0px; --r2-relleno: var(--g3-pagina-x); --g3-pagina-arriba: 24px;
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-pagina {
+  margin: 0; padding: var(--g3-pagina-arriba) var(--r2-relleno) var(--g3-pagina-abajo);
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-contenido--heredado { padding: 0 0 var(--g3-pagina-abajo); }
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco > .r2-pestanas + .r2-contenido > .r2-pagina {
+  padding-top: 16px;
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-columna--marco .r2-pagina--con-barra > .r2-barra-accion {
+  bottom: 0; margin-bottom: calc(-1 * var(--g3-pagina-abajo));
 }

@@ -2,12 +2,16 @@
 // (apagado sigue el de siempre). Mismas rutas y mismos permisos (todo sale de ALL_MENU_ITEMS por medio de menuR2).
 //
 // - Riel por áreas (264 px; 72 px de 861 a 1200 px; cajón «Más» en celular), Compras y Tickets como una sola entrada.
-// - Barra superior de 56 px con el área (escritorio) o el nombre de la pantalla (celular).
+// - Barra superior con el área y las secciones (72 px) o el nombre de la pantalla en celular (56 px).
 // - Barra inferior por rol en celular.
 // - Las pantallas que ya son vista nueva empiezan con <Pagina> y avisan aquí: su zona de contenido va limpia. Las que todavía
 //   no se rediseñan se ven como hoy encendido (zona heredada g3-zona) y, si son de Tickets o Compras, el armazón les pinta
 //   sus pestañas de sección para que no se pierda la navegación.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// 14-dic-2026 · La barra recibe también las pestañas de las vistas heredadas.
+import { createPortal } from 'react-dom';
+import { observarPestanaActiva } from '../acomodarActiva';
+import { useAnchoR2 } from '../useDiseno3G';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../context/AuthContext';
@@ -48,6 +52,10 @@ export default function Armazon() {
   const { user, logout, menuTaller, salidaSinTicket } = useAuth();
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(false);
+  // 14-dic-2026 · Comparte el nodo de la barra con cada encabezado de sección.
+  const [ranuraBarra, setRanuraBarra] = useState(null);
+  const refPestanas = useRef(null);
+  const ancho = useAnchoR2();
   // La primera vez se heredan los paneles ocultos y el orden del menú de siempre (una vez por usuario y navegador)
   const [ocultos, setOcultos] = useState(() => { heredarAjustesDelMenu(user?.id); return new Set(leerJSON(claveOcultosG3(user?.id), [])); });
   const [orden, setOrden] = useState(() => leerJSON(claveOrdenG3(user?.id), []));
@@ -79,7 +87,8 @@ export default function Armazon() {
   // 12-dic-2026 · El permiso de Almacén llega a Inicio y a las pestañas, y la salida se muestra aunque el menú limpio esté apagado.
   const menu = useMenuArmazon(menuTaller, calidad, estadoAlmacen, salidaSinTicket);
   const rutaMenu = rutaDeMenuR2(pathname, search, menu);
-  const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu }), [user, registrarPagina, menu]);
+  // 14-dic-2026 · Expone la misma ranura a las páginas que pintan sus propias pestañas.
+  const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu, ranuraBarra }), [user, registrarPagina, menu, ranuraBarra]);
 
   const grupos = useMemo(() => {
     const riel = rielR2(user?.rol, user?.id, ocultos, menu).map((g) => {
@@ -98,6 +107,12 @@ export default function Armazon() {
   const destinos = inferiorR2(user?.rol, grupos, menu);
   const heredada = paginas.length === 0;
   const seccion = heredada ? pestanasDeRuta(rutaMenu, user?.rol, user?.id, menu) : null;
+  // 14-dic-2026 · En escritorio la pestaña heredada activa se mantiene a la vista dentro de la barra.
+  const enBarra = (ancho === 'tableta' || ancho === 'escritorio') && ranuraBarra;
+  const conPestanas = seccion?.pestanas.length > 1;
+  useEffect(() => {
+    if (enBarra && conPestanas) return observarPestanaActiva(refPestanas.current);
+  }, [enBarra, conPestanas, rutaMenu]);
 
   const alternarOculto = (clave) => setOcultos((prev) => {
     const n = new Set(prev);
@@ -141,9 +156,19 @@ export default function Armazon() {
     navegar('/login');
   };
 
+  // 14-dic-2026 · Las dos ubicaciones conservan los enlaces y la etiqueta de la sección.
+  const pestanas = conPestanas && (
+    <nav ref={refPestanas} className={clases('r2-pestanas', enBarra ? 'r2-pestanas--barra' : 'r2-pestanas--heredadas')}
+      aria-label={`Pantallas de ${seccion.titulo.toLowerCase()}`}>
+      {seccion.pestanas.map((p) => (
+        <Link key={p.ruta} to={p.ruta} className="r2-pestana" aria-current={p.activa ? 'page' : undefined}>{p.texto}</Link>
+      ))}
+    </nav>
+  );
   return (
     <ContextoArmazon.Provider value={contexto}>
-      <div className="r2-marco">
+      {/* 14-dic-2026 · Los dos planos comparten una sola capa detrás de la oficina. */}
+      <div className="r2-marco g3-fondo-planos">
         <a href="#r2-contenido" className="r2-saltar">Saltar al contenido</a>
         <Riel grupos={grupos} rutaActual={rutaMenu} usuario={user} inicio={inicio}
           abierto={abierto} alAbrir={() => setAbierto(true)} alCerrar={() => { setAbierto(false); setEditando(false); }}
@@ -151,14 +176,9 @@ export default function Armazon() {
           alternarOculto={alternarOculto} mostrarTodos={mostrarTodos} ordenOriginal={ordenOriginal} hayOcultos={ocultos.size > 0}
           alArrastrar={alArrastrar} alSoltar={alSoltar} alCerrarSesion={cerrarSesion} />
         <div className="r2-columna">
-          <BarraSuperior area={area} titulo={titulo} usuario={user} inicio={inicio} />
-          {heredada && seccion?.pestanas.length > 1 && (
-            <nav className="r2-pestanas r2-pestanas--heredadas" aria-label={`Pantallas de ${seccion.titulo.toLowerCase()}`}>
-              {seccion.pestanas.map((p) => (
-                <Link key={p.ruta} to={p.ruta} className="r2-pestana" aria-current={p.activa ? 'page' : undefined}>{p.texto}</Link>
-              ))}
-            </nav>
-          )}
+          {/* 14-dic-2026 · En celular la navegación heredada sigue debajo de la barra. */}
+          <BarraSuperior area={area} titulo={titulo} usuario={user} inicio={inicio} alMontarRanura={setRanuraBarra} />
+          {pestanas && (enBarra ? createPortal(pestanas, ranuraBarra) : pestanas)}
           <main id="r2-contenido" tabIndex={-1} className={clases('r2-contenido', heredada && 'g3-zona r2-contenido--heredado')}>
             <Outlet />
           </main>
@@ -201,6 +221,10 @@ export function ArmazonMarco() {
   const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu, enMarco: true }), [user, registrarPagina, menu]);
   const pestanas = pestanasDeSeccion('tablero', user?.rol, user?.id, { activo: true });
   const titulo = paginas.at(-1)?.titulo || tituloDeRutaR2(pathname);
+  // 14-dic-2026 · Las píldoras del marco pueden desplazarse sin mover el documento.
+  const refPestanas = useRef(null);
+  const cantidadPestanas = pestanas.length;
+  useEffect(() => observarPestanaActiva(refPestanas.current), [pathname, cantidadPestanas]);
 
   // 12-dic-2026 · Confirmar la sesión por separado permite avisar listo aunque fallen los datos de la pantalla.
   useEffect(() => {
@@ -233,7 +257,7 @@ export function ArmazonMarco() {
     <ContextoArmazon.Provider value={contexto}>
       <div className="r2-columna r2-columna--marco">
         {pestanas.length > 0 && (
-          <nav className="r2-pestanas r2-pestanas--heredadas" aria-label="Pantallas de producción">
+          <nav ref={refPestanas} className="r2-pestanas r2-pestanas--heredadas" aria-label="Pantallas de producción">
             {pestanas.map((p) => (
               <Link key={p.path} to={rutaConMarco(p.path)} className="r2-pestana"
                 aria-current={p.path === pathname ? 'page' : undefined}>{p.etiqueta}</Link>

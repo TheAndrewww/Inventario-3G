@@ -424,3 +424,12 @@
 :root[data-diseno="3g"] .r2-tk-modos-salida { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
 :root[data-diseno="3g"] .r2-tk-modos-salida .r2-segmento { white-space: normal; }
 :root[data-diseno="3g"] .r2-tk-almacen-salida { max-width: 360px; }
+
+@media (min-width: 861px) {
+  /* 14-dic-2026 · La orden usa el aire de la página y su resumen fijo queda debajo de la barra. */
+  :root[data-diseno="3g"] .r2-tk-salida-columnas { padding: 0; gap: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-tk-salida-principal { gap: var(--g3-vista-separacion); }
+  :root[data-diseno="3g"] .r2-tk-salida-resumen { top: calc(var(--r2-barra-alto) + var(--g3-vista-separacion)); }
+  /* 14-dic-2026 · El listado por almacén se desplaza con la orden en vez de tener una barra propia. */
+  :root[data-diseno="3g"] .r2-tk-resultados-ubicacion .r2-tk-resultados { max-height: none; overflow: visible; }
+}

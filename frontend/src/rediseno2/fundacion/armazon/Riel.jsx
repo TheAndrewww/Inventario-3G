@@ -66,8 +66,8 @@ export function Riel({
       <aside ref={ref} id="r2-riel" className={clases('r2-riel', abierto && 'r2-riel--abierto', editando && 'r2-riel--editando')}
         aria-label="Menú de Taller" {...(abierto ? { role: 'dialog', 'aria-modal': 'true' } : {})}>
         <div className="r2-riel-cab">
-          {/* 13-dic-2026 · Conserva el enlace a Inicio y deja el isologo disponible en el riel compacto. */}
-          <MarcaTaller inicio={inicio} className="r2-riel-logo" paraRiel />
+          {/* 14-dic-2026 · Una sola placa comparte el enlace a Inicio con el isologo del riel angosto. */}
+          <MarcaTaller inicio={inicio} className="r2-riel-logo" />
           {abierto ? (
             <button type="button" className="r2-boton-icono r2-boton-icono--normal r2-boton-icono--fantasma" onClick={alCerrar} aria-label="Cerrar menú" data-r2-foco="">
               <X size={20} aria-hidden="true" />
