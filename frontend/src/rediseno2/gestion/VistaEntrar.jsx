@@ -7,12 +7,15 @@
 import { useState } from 'react';
 import { AlertCircle, LogIn, Eye, EyeOff } from 'lucide-react';
 import { Campo, Entrada, Boton } from '../fundacion';
+// 13-dic-2026 · Entrar y el regreso de Cuentas 3G comparten la marca completa.
+import { LogoCompleto } from '../fundacion/MarcaTaller';
 import './gestion.css';
 
 function Marca({ subtitulo }) {
   return (
     <div className="r2g-entrar-marca">
-      <span className="g3-logo-marca r2g-entrar-logo" aria-hidden="true">3G</span>
+      {/* 13-dic-2026 · Muestra la marca grande arriba y conserva el título de Taller. */}
+      <div className="g3-logo--grande"><LogoCompleto /></div>
       <h1 className="r2g-entrar-titulo">Taller <span className="r2g-entrar-titulo-sec">· 3G Velarias</span></h1>
       {subtitulo && <p className="r2g-sec">{subtitulo}</p>}
     </div>

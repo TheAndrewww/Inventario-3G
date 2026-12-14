@@ -6,6 +6,8 @@ import { Link } from 'react-router-dom';
 import NotificacionesDropdown from '../../../components/common/NotificacionesDropdown';
 import { BotonTema, SelectorApps } from './Riel';
 import { iniciales } from '../formato';
+// 13-dic-2026 · La barra tiene espacio para la marca cuando el riel es compacto.
+import { MarcaTaller } from '../MarcaTaller';
 
 export function BarraSuperior({ area, titulo, usuario, inicio }) {
   const nombreCorto = (usuario?.nombre || 'Mi perfil').replace(/\s*\(.*$/, '').split(/\s+/)[0];
@@ -14,6 +16,8 @@ export function BarraSuperior({ area, titulo, usuario, inicio }) {
       <Link to={inicio} className="g3-logo r2-barra-logo r2-solo-movil" aria-label="Taller, inicio">
         <span className="g3-logo-marca" aria-hidden="true">3G</span>
       </Link>
+      {/* 13-dic-2026 · En escritorio compacto la barra muestra solo el logo completo. */}
+      <MarcaTaller inicio={inicio} className="r2-barra-logo-completo" />
       <p className="r2-barra-area r2-solo-ancho">{area}</p>
       <p className="r2-barra-titulo r2-solo-movil">{titulo}</p>
       <div className="r2-barra-acciones">

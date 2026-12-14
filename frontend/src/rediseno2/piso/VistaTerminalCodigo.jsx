@@ -6,6 +6,8 @@
 // manejador (handleSubmit de la página): la misma petición validar-codigo y el mismo guardado del código.
 import { Lock, LogIn } from 'lucide-react';
 import { MarcoTerminal, CampoCodigo, BotonPiso, useTemaPiso, AREAS } from '../fundacion';
+// 13-dic-2026 · La pantalla del código usa el logo del paquete con el tema de la terminal.
+import { LogoCompleto } from '../fundacion/MarcaTaller';
 import './piso.css';
 
 export default function VistaTerminalCodigo({
@@ -18,6 +20,8 @@ export default function VistaTerminalCodigo({
     <MarcoTerminal tema={tema} encabezado={false} className="r2-pi-terminal">
       <div className="r2-pi-codigo">
         <header className="r2-pi-codigo-cab">
+          {/* 13-dic-2026 · La marca grande va arriba antes de pedir el código. */}
+          <div className="g3-logo--grande r2-pi-codigo-logo"><LogoCompleto /></div>
           <span className="r2-pi-codigo-area">
             {datosArea
               ? <span className="r2-piso-punto" style={{ background: datosArea.color }} aria-hidden="true" />
@@ -55,7 +59,8 @@ export default function VistaTerminalCodigo({
           )}
         </form>
 
-        <p className="r2-pi-codigo-pie"><span className="g3-logo-marca" aria-hidden="true">3G</span>3G Velarias · Sistema de producción</p>
+        {/* 13-dic-2026 · Conserva el texto del pie cuando la marca ya está arriba. */}
+        <p className="r2-pi-codigo-pie">3G Velarias · Sistema de producción</p>
       </div>
     </MarcoTerminal>
   );
