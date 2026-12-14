@@ -102,7 +102,7 @@ function RegistroDocumento({ documento: d, almacen, puedeEditar, ocupado, alVer,
 }
 
 // 12-dic-2026 · Elegir si se agrega un documento distinto o se renueva uno de los actuales.
-function FormularioDocumento({ maxMB, vigentes, ocupado, alSubir }) {
+function FormularioDocumento({ maxMB, vigentes, ocupado, alSubir, soloCarga = false }) {
   const [tipo, setTipo] = useState('');
   const opciones = vigentes.filter((d) => d.tipo === tipo).map((d) => ({
     valor: d.id,
@@ -130,7 +130,7 @@ function FormularioDocumento({ maxMB, vigentes, ocupado, alSubir }) {
     <form onSubmit={enviar} className="r2g-form-cajon">
       <Pila>
         <Campo etiqueta="Tipo de documento" requerido>
-          <Selector name="tipo" vacio="Elige un tipo" opciones={OPCIONES_TIPO} value={tipo} onChange={(e) => setTipo(e.target.value)} />
+          <Selector name="tipo" vacio="Elige un tipo" opciones={soloCarga ? OPCIONES_TIPO.filter((op) => op.valor !== 'licencia') : OPCIONES_TIPO} value={tipo} onChange={(e) => setTipo(e.target.value)} />
         </Campo>
         {opciones.length > 0 && <Campo etiqueta="Reemplaza" ayuda="El documento anterior queda en el historial.">
           <Selector key={tipo} name="reemplaza_id" vacio="Agregar como documento distinto" opciones={opciones} />
@@ -155,7 +155,7 @@ function FormularioDocumento({ maxMB, vigentes, ocupado, alSubir }) {
 // 12-dic-2026 · Refrescar la ficha y los avisos después de subir, quitar o recuperar.
 export default function DocumentosCamioneta({ camioneta, configuracion, alCerrar, alActualizar }) {
   const { id, nombre } = camioneta;
-  const { puedeEditar, maxMB } = configuracion;
+  const { puedeEditar, maxMB, soloCarga = false } = configuracion;
   const [ficha, setFicha] = useState(null);
   const [error, setError] = useState(false);
   const [recarga, setRecarga] = useState(0);
@@ -164,6 +164,7 @@ export default function DocumentosCamioneta({ camioneta, configuracion, alCerrar
 
   useEffect(() => {
     const controlador = new AbortController();
+    if (soloCarga) return;
     camionetasService.documentos(id, controlador.signal).then((data) => {
       if (!controlador.signal.aborted) {
         setFicha(data);
@@ -173,7 +174,7 @@ export default function DocumentosCamioneta({ camioneta, configuracion, alCerrar
       if (!controlador.signal.aborted) setError(true);
     });
     return () => controlador.abort();
-  }, [id, recarga]);
+  }, [id, recarga, soloCarga]);
 
   const reintentar = () => {
     setError(false);
@@ -240,9 +241,14 @@ export default function DocumentosCamioneta({ camioneta, configuracion, alCerrar
       <CajonCabecera titulo="Documentos" dato={nombre} alCerrar={alCerrar} />
       <CajonCuerpo>
         {!almacen && <div role="status" className="g3-caja g3-caja--aviso"><div className="g3-caja-cuerpo">{AVISO_ALMACEN}</div></div>}
-        {error && <ErrorCarga mensaje="No se pudieron cargar los documentos." alReintentar={reintentar} />}
-        {!ficha && !error && <Nota>Cargando documentos…</Nota>}
-        {ficha && (
+        {soloCarga && almacen && <SeccionCajon titulo="Agregar documento vigente">
+          <Nota>Solo puedes subir documentos nuevos. Las licencias se guardan en RH.</Nota>
+          <FormularioDocumento soloCarga maxMB={maxMB} vigentes={[]} ocupado={ocupado}
+            alSubir={(datos) => guardar(() => camionetasService.subirDocumento(id, datos), 'Documento subido')} />
+        </SeccionCajon>}
+        {!soloCarga && error && <ErrorCarga mensaje="No se pudieron cargar los documentos." alReintentar={reintentar} />}
+        {!soloCarga && !ficha && !error && <Nota>Cargando documentos…</Nota>}
+        {!soloCarga && ficha && (
           <>
             {previa && almacen && <SeccionCajon titulo="Vista previa">
               <VistaPrevia key={previa.id} camioneta={id} documento={previa} alCerrar={() => setPrevia(null)} />

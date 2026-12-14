@@ -157,9 +157,17 @@ export const listarDocumentosCamioneta = async (camioneta, puedeEditar) => {
 };
 
 // 12-dic-2026 · Cada carga tiene su propia clave y termina antes de ocupar una conexión de escritura.
-export const subirDocumentoCamioneta = async (camioneta, usuario, cuerpo, archivo) => {
+export const subirDocumentoCamioneta = async (camioneta, usuario, cuerpo, archivo, { soloCarga = false } = {}) => {
     const { cliente, prefijo } = almacenDocumentos();
     const datos = validarDatosDocumento(cuerpo);
+    if (soloCarga) {
+        if (datos.reemplazo || datos.tipo === 'licencia') {
+            throw new ErrorDocumentoCamioneta(403, 'Solo puedes agregar documentos de la camioneta sin reemplazar otros.');
+        }
+        if (estadoVencimientoDocumento(datos.vencimiento, hoyMexicoDe()) === 'vencido') {
+            throw new ErrorDocumentoCamioneta(400, 'Elige un documento vigente.');
+        }
+    }
     const { nombre, tipo: formato } = await validarArchivoDocumento(archivo);
     const llave = randomUUID();
     const clave = `${prefijo}/${camioneta}/${llave}`;

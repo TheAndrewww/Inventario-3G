@@ -3,7 +3,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { pipeline } from 'node:stream/promises';
 import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
-import { documentosCamionetasActivos, MAX_BYTES_DOCUMENTO, MAX_MB_DOCUMENTO, ROLES_EDITAN_DOCUMENTOS } from '../config/documentosCamionetas.js';
+import { documentosCamionetasActivos, MAX_BYTES_DOCUMENTO, MAX_MB_DOCUMENTO, ROLES_EDITAN_DOCUMENTOS, soloCargaCamionetas } from '../config/documentosCamionetas.js';
 import { ErrorB2 } from '../services/produccionB2.service.js';
 import {
     abrirDocumentoCamioneta, almacenDocumentosConfigurado, AVISO_ALMACEN_DOCUMENTOS, cambiarVisibilidadDocumento,
@@ -46,12 +46,14 @@ router.get('/', editar, async (/** @type {PeticionDocumentos} */ req, res) => {
 });
 
 // 12-dic-2026 · Antes de recibir el archivo, comprobar permiso, almacén y camioneta.
-router.post('/', editar, async (/** @type {PeticionDocumentos} */ req, res, next) => {
+const permitirCarga = (req, res, next) =>
+    soloCargaCamionetas(req.usuario) ? next() : editar(req, res, next);
+router.post('/', permitirCarga, async (/** @type {PeticionDocumentos} */ req, res, next) => {
     if (!almacenDocumentosConfigurado()) throw new ErrorDocumentoCamioneta(503, AVISO_ALMACEN_DOCUMENTOS);
     await comprobarCamioneta(req.params.camionetaId);
     next();
 }, recibirArchivo, async (/** @type {PeticionDocumentos} */ req, res) => {
-    const data = await subirDocumentoCamioneta(req.params.camionetaId, req.usuario.id, req.body ?? {}, req.file);
+    const data = await subirDocumentoCamioneta(req.params.camionetaId, req.usuario.id, req.body ?? {}, req.file, { soloCarga: soloCargaCamionetas(req.usuario) });
     res.status(201).json({ success: true, data });
 });
 

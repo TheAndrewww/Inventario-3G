@@ -26,7 +26,9 @@ const PDF = Buffer.from('%PDF-1.4\n% Muestra ficticia\n%%EOF\n');
 const USUARIOS = {
     21: { id: 21, nombre: 'Persona de prueba A', rol: 'administrador', activo: true },
     22: { id: 22, nombre: 'Persona de prueba B', rol: 'encargado', activo: true },
-    23: { id: 23, nombre: 'Persona de prueba C', rol: 'supervisor', activo: true }
+    23: { id: 23, nombre: 'Persona de prueba C', rol: 'supervisor', activo: true },
+    24: { id: 24, rol: 'compras', activo: true },
+    25: { id: 25, rol: 'compras', activo: true }
 };
 const app = express();
 app.use(express.json());
@@ -91,6 +93,7 @@ const subir = (usuario, { bytes = PDF, ruta = FICHA, nombre = 'muestra.pdf', ...
 
 beforeEach((t) => {
     delete process.env.TALLER_DOCS_CAMIONETAS;
+    delete process.env.TALLER_DOCS_CAMIONETAS_CARGA_ID;
     for (const k of [...Object.keys(ENV_B2_DE_MENTIRA), 'TALLER_B2_PREFIJO']) delete process.env[k];
     t.mock.method(Usuario, 'findByPk', async (id) => USUARIOS[id] ?? null);
     t.mock.method(Camioneta, 'findAll', async () => [CAMIONETA]);
@@ -358,4 +361,39 @@ test('sube, abre, renueva, lista, quita y recupera con los permisos de camioneta
     fallaB2 = true;
     assert.equal((await subir(21)).status, 502);
     assert.equal((await listar(21)).length, 3);
+});
+
+test('la cuenta de carga solo agrega documentos vigentes y no obtiene datos previos', async (t) => {
+    Object.assign(process.env, ENV_B2_DE_MENTIRA);
+    guardarEnMemoria(t);
+    const b2 = crearB2DeMentira();
+    globalThis.fetch = b2.pedir;
+    process.env.TALLER_DOCS_CAMIONETAS_CARGA_ID = '24';
+    assert.equal((await subir(24)).status, 404);
+    assert.equal((await pedir('GET', BASE, { usuario: 24 })).data.documentos_camionetas, undefined);
+    process.env.TALLER_DOCS_CAMIONETAS = '1';
+    for (const valor of ['', '024', '24,25', '24x', '23']) {
+        process.env.TALLER_DOCS_CAMIONETAS_CARGA_ID = valor;
+        assert.equal((await subir(24)).status, 403);
+        assert.equal((await subir(23)).status, 403);
+    }
+    process.env.TALLER_DOCS_CAMIONETAS_CARGA_ID = '24';
+    assert.equal((await subir(25)).status, 403);
+    assert.equal((await subir(24, { tipo: 'licencia', chofer: 'Prueba' })).status, 403);
+    assert.equal((await subir(24, { reemplaza_id: '1' })).status, 403);
+    assert.equal((await subir(24, { fecha_documento: '2001-01-01', fecha_vencimiento: '2001-02-01' })).status, 400);
+    assert.equal(b2.llamadas.length, 0);
+    const carga = await subir(24);
+    assert.equal(carga.status, 201);
+    const sesion = { usuario: 24 };
+    const acceso = (await pedir('GET', BASE, sesion)).data.documentos_camionetas;
+    assert.deepEqual(acceso, { activo: true, soloCarga: true, puedeEditar: false, almacenConfigurado: true, maxMB: 25, avisos: {} });
+    assert.equal((await pedir('GET', FICHA, sesion)).status, 403);
+    assert.equal((await pedir('GET', `${FICHA}/${carga.data.id}/archivo`, sesion)).status, 403);
+    assert.equal((await pedir('PATCH', `${FICHA}/${carga.data.id}`, { ...sesion, datos: { oculto: true } })).status, 403);
+    const lista = await pedir('GET', FICHA, { usuario: 21 });
+    assert.equal(lista.data.documentos[0].subido_por, 24);
+    delete process.env.TALLER_DOCS_CAMIONETAS_CARGA_ID;
+    assert.equal((await subir(24)).status, 403);
+    assert.equal((await pedir('GET', BASE, sesion)).data.documentos_camionetas, undefined);
 });
