@@ -20,6 +20,21 @@ export const esSolicitudSalidaSinTicket = (solicitud) =>
     solicitud?.tipo === 'salida_stock' && solicitud.articulo_id == null
     && solicitud.payload?.origen === ORIGEN_SALIDA_SIN_TICKET;
 
+// Una sola cuenta activa puede resolver listas de otras personas. Sigue pidiendo sus propias salidas.
+export function idAutorizadorSalidas(env = process.env) {
+    const id = String(env.TALLER_SALIDA_AUTORIZADOR_ID ?? '').trim();
+    return salidaSinTicketActiva(env) && /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 2147483647 ? Number(id) : null;
+}
+
+export const esAutorizadorSalidas = (usuario) =>
+    usuario?.rol === 'almacen' && usuario.activo === true && Number.isInteger(usuario.id)
+    && usuario.id === idAutorizadorSalidas();
+
+export const puedeResolverSalida = (usuario, s) =>
+    esAutorizadorSalidas(usuario) && esSolicitudSalidaSinTicket(s) && s.estado === 'pendiente'
+    && Number.isInteger(s.solicitante_id) && s.solicitante_id > 0 && s.solicitante_id !== usuario.id
+    && Array.isArray(s.snapshot?.articulos) && s.snapshot.articulos.length > 0;
+
 // 12-dic-2026 · La indicación es la misma para todas las salidas con una lista mezclada.
 export const MENSAJE_SALIDA_MEZCLADA = 'Registra las membranas en una salida separada de los demás artículos';
 export const MENSAJE_SALIDA_CERRADA = 'Las salidas sin ticket ahora pasan por “Salida sin ticket” y las autoriza Dirección';

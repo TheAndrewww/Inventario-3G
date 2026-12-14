@@ -88,6 +88,7 @@ export default function VistaSolicitudesCambio({ s: v, menuLimpio }) {
   // 10-dic-2026 · El encabezado, las pestañas y el estado vacío usan el mismo nombre que el menú.
   const ayuda = v.esAdmin ? 'Aprueba o rechaza los cambios que pide Almacén.'
     : v.esCompras ? (menuLimpio ? 'Aprueba o rechaza los cambios para reactivar artículos.' : 'Aprueba o rechaza las solicitudes para reactivar artículos.')
+      : v.solicitudes.some((s) => v.puedeResolver(s)) ? 'Revisa las salidas de otras personas. Dirección resuelve las tuyas.'
       : (menuLimpio ? 'Estado de los cambios que pediste al administrador.' : 'Estado de las solicitudes que enviaste al administrador.');
   const esperaCambios = menuLimpio ? 'Los cambios que pidas aparecerán aquí.' : 'Las solicitudes que envíes aparecerán aquí.';
 

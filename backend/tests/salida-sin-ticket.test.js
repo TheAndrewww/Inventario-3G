@@ -500,3 +500,128 @@ test('la aprobación guarda quién autorizó y un segundo intento mantiene el mi
     assert.equal(escrituras.movimientos.length, 1);
     assert.deepEqual(resoluciones(), { commits: 1, rollbacks: 1 });
 });
+
+// La autorización adicional no concede permisos de administración ni retiro directo.
+const delegado = { ...persona('almacen'), id: 903, activo: true };
+const pendiente = () => ({
+    ...solicitudSalida(), id: 801, estado: 'pendiente', snapshot: { articulos: cuerpo().articulos }
+});
+function autorizar(t) {
+    bandera(t, true);
+    const anterior = process.env.TALLER_SALIDA_AUTORIZADOR_ID;
+    process.env.TALLER_SALIDA_AUTORIZADOR_ID = String(delegado.id);
+    t.after(() => {
+        if (anterior === undefined) delete process.env.TALLER_SALIDA_AUTORIZADOR_ID;
+        else process.env.TALLER_SALIDA_AUTORIZADOR_ID = anterior;
+    });
+}
+const resolver = (accion, usuario = delegado) => pedir({
+    method: 'PATCH', url: '/api/solicitudes-cambio/801/' + accion, body: { motivo: 'Revisar material' }
+}, usuario);
+
+test('una cuenta activa y configurada de Almacén aprueba una lista ajena una sola vez', async (t) => {
+    autorizar(t);
+    const { escrituras, transaction } = modelosFalsos(t);
+    const guardada = pendiente();
+    guardada.update = async (datos, opciones) => {
+        assert.equal(opciones.transaction, transaction);
+        Object.assign(guardada, datos);
+    };
+    t.mock.method(SolicitudCambio, 'findByPk', async () => guardada);
+    sesionFalsa(t, solicitudes, '/:id/aprobar', 'patch');
+    assert.equal((await resolver('aprobar')).codigo, 200);
+    assert.equal(guardada.aprobador_id, delegado.id);
+    assert.equal(guardada.estado, 'aprobada');
+    assert.equal((await resolver('aprobar')).codigo, 403);
+    assert.equal(escrituras.movimientos.length, 1);
+    assert.equal(escrituras.movimientos[0].datos.supervisor_id, delegado.id);
+});
+
+test('rechaza una salida ajena pendiente con motivo sin mover existencias', async (t) => {
+    autorizar(t);
+    const { escrituras } = modelosFalsos(t);
+    t.mock.method(SolicitudCambio, 'findByPk', async () => pendiente());
+    const actualizar = t.mock.method(SolicitudCambio, 'update', async () => [1]);
+    sesionFalsa(t, solicitudes, '/:id/rechazar', 'patch');
+    assert.equal((await resolver('rechazar')).codigo, 200);
+    const [datos, opciones] = actualizar.mock.calls[0].arguments;
+    assert.deepEqual(opciones.where, { id: '801', estado: 'pendiente' });
+    assert.equal(datos.estado, 'rechazada');
+    assert.equal(datos.aprobador_id, delegado.id);
+    assert.equal(datos.motivo_rechazo, 'Revisar material');
+    assert.equal(escrituras.movimientos.length, 0);
+});
+
+for (const accion of ['aprobar', 'rechazar']) {
+    test(accion + ' no permite solicitudes propias, otros cambios, cuentas inactivas o configuración inválida', async (t) => {
+        autorizar(t);
+        const { escrituras } = modelosFalsos(t);
+        sesionFalsa(t, solicitudes, '/:id/' + accion, 'patch');
+        let fila = pendiente();
+        t.mock.method(SolicitudCambio, 'findByPk', async () => fila);
+        const actualizar = t.mock.method(SolicitudCambio, 'update', async () => [1]);
+        for (const cambios of [
+            { solicitante_id: delegado.id }, { solicitante_id: null }, { solicitante_id: String(delegado.id) },
+            { articulo_id: 701 }, { tipo: 'entrada_stock' }, { tipo: 'reactivar_articulo' }, { payload: {} },
+            { snapshot: null }, { snapshot: { articulos: [] } }, { estado: 'rechazada' }
+        ]) {
+            fila = { ...pendiente(), ...cambios };
+            assert.equal((await resolver(accion)).codigo, 403);
+        }
+        fila = pendiente();
+        for (const cambios of [{ id: 904 }, { activo: false }, { rol: 'compras' }, { rol: 'encargado' }]) {
+            assert.equal((await resolver(accion, { ...delegado, ...cambios })).codigo, 403);
+        }
+        for (const valor of ['', '903x', '9.03e2', '0', '903,904']) {
+            process.env.TALLER_SALIDA_AUTORIZADOR_ID = valor;
+            assert.equal((await resolver(accion)).codigo, 403);
+        }
+        process.env.TALLER_SALIDA_AUTORIZADOR_ID = '903';
+        delete process.env[BANDERA_SALIDA_SIN_TICKET];
+        assert.equal((await resolver(accion)).codigo, 403);
+        assert.equal(actualizar.mock.callCount(), 0);
+        assert.equal(escrituras.movimientos.length + escrituras.avisos.length, 0);
+    });
+}
+
+test('el listado y el contador tienen el mismo límite y solo marcan las salidas ajenas', async (t) => {
+    autorizar(t);
+    const consultas = [];
+    for (const ruta of ['/', '/contador']) sesionFalsa(t, solicitudes, ruta, 'get');
+    const aSql = (where) => sequelize.dialect.queryGenerator.selectQuery('solicitudes_cambio', { where }, SolicitudCambio);
+    t.mock.method(SolicitudCambio, 'findAll', async ({ where }) => {
+        consultas.push(aSql(where));
+        return [pendiente(), { ...pendiente(), solicitante_id: delegado.id }].map((s) => SolicitudCambio.build(s));
+    });
+    t.mock.method(SolicitudCambio, 'count', async ({ where }) => { consultas.push(aSql(where)); return 1; });
+    const url = '/api/solicitudes-cambio';
+    const lista = await pedir({ method: 'GET', url, query: { estado: 'pendiente' } }, delegado);
+    assert.equal(lista.codigo, 200);
+    assert.deepEqual(lista.data.data.solicitudes.map(s => s.toJSON().puedeResolverSalida), [true, undefined]);
+    assert.equal((await pedir({ method: 'GET', url: url + '/contador' }, delegado)).codigo, 200);
+    assert.equal(consultas[0], consultas[1]);
+    assert.match(consultas[0], /"solicitante_id" = 903 OR/);
+    assert.match(consultas[0], /"articulo_id" IS NULL/);
+    assert.match(consultas[0], /"payload" @> .*salida_sin_ticket/);
+    assert.match(consultas[0], /jsonb_typeof.*#> .*articulos.*0/);
+    assert.doesNotMatch(consultas[2], / OR /);
+    await pedir({ method: 'GET', url, query: {} }, persona('almacen'));
+    assert.doesNotMatch(consultas[3], / OR /);
+});
+
+test('la cuenta configurada pide autorización a Dirección y solo recibe avisos de listas ajenas', async (t) => {
+    autorizar(t);
+    const { escrituras } = modelosFalsos(t);
+    sesionFalsa(t, salidas, '/', 'post');
+    t.mock.method(Usuario, 'findOne', async ({ where }) => {
+        assert.deepEqual(where, { id: 903, activo: true, rol: 'almacen' });
+        return delegado;
+    });
+    for (const u of [delegado, persona('almacen')]) {
+        const r = await pedir({ method: 'POST', url: RAIZ, body: cuerpo() }, u);
+        assert.equal(r.codigo, 201);
+        assert.equal(r.data.aplicada, false);
+    }
+    assert.deepEqual(escrituras.avisos.map(a => a.usuario_id), [901, 901, 903]);
+    assert.equal(escrituras.movimientos.length, 0);
+});

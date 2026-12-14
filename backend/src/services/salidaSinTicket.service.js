@@ -1,7 +1,7 @@
 // 11-dic-2026 · R2-17: validar la lista completa antes de registrar una salida de material.
 import { randomUUID } from 'node:crypto';
 import { Articulo, Camioneta, DetalleMovimiento, Movimiento, Notificacion, SolicitudCambio, Usuario, sequelize } from '../models/index.js';
-import { ORIGEN_SALIDA_SIN_TICKET, decidirSalida, nombreDestinoSalida } from '../utils/salidaSinTicket.js';
+import { idAutorizadorSalidas, ORIGEN_SALIDA_SIN_TICKET, decidirSalida, nombreDestinoSalida } from '../utils/salidaSinTicket.js';
 
 export class ErrorSalidaSinTicket extends Error {
     constructor(message, estado = 400) {
@@ -152,6 +152,11 @@ async function pedirAutorizacion(datos, usuario) {
 
     try {
         const admins = await Usuario.findAll({ where: { rol: ['administrador'], activo: true }, attributes: ['id'] });
+        const id = idAutorizadorSalidas();
+        if (id && id !== usuario.id) {
+            const adicional = await Usuario.findOne({ where: { id, rol: 'almacen', activo: true }, attributes: ['id'] });
+            if (adicional) admins.push(adicional);
+        }
         for (const admin of admins) {
             await Notificacion.create({
                 usuario_id: admin.id,
