@@ -27,6 +27,16 @@ const empaquetar = async (ruta, celular = false) => {
       setup(b) {
         // 12-dic-2026 · La lista no necesita las notificaciones del navegador.
         b.onLoad({ filter: /(?:push|fcm)-notifications\.service\.js$/ }, () => ({ contents: 'export default {};' }));
+        // En servidor se pinta el contenido del cajón sin crear un portal en el navegador.
+        if (ruta.includes('DocumentosCamioneta')) {
+          b.onLoad({ filter: /Cajon\.jsx$/ }, async ({ path }) => {
+            const { readFile } = await import('node:fs/promises');
+            const contenido = await readFile(path, 'utf8');
+            return { loader: 'jsx', contents: contenido.replace('return createPortal(', 'return ((contenido) => contenido)(')
+              .replace('document.body,', 'null,') };
+          });
+          b.onLoad({ filter: /camionetas\.service\.js$/ }, () => ({ contents: 'export default {};' }));
+        }
         if (celular) b.onLoad({ filter: /useDiseno3G\.js$/ }, () => ({
           contents: `export const useAnchoR2 = () => 'celular';
             export const useEsCelular = () => true;
@@ -69,4 +79,17 @@ test('encendida: agrega Documentos y marca ambos vencimientos', () => {
     assert.match(html, /g3-estado--aviso">2 por vencer</);
     assert.doesNotMatch(vista({ ...props, avisosDocumentos: {} }), /por vencer|vencido/);
   }
+});
+
+test('Compras solo ve el formulario de carga sin licencias, historial ni opción de reemplazo', async () => {
+  const { pintar: ficha } = await empaquetar('./src/components/camionetas/DocumentosCamioneta.jsx');
+  const props = { camioneta: equipo, alCerrar() {}, alActualizar() {} };
+  const configuracion = { soloCarga: true, puedeEditar: false, maxMB: 25, almacenConfigurado: true };
+  const html = ficha({ ...props, configuracion });
+  assert.match(html, /Subir documento/);
+  assert.match(html, /Póliza de seguro/);
+  assert.doesNotMatch(html, /Licencia de chofer|Reemplaza|Historial|Documentos actuales|Cargando documentos/);
+  const sinAlmacen = ficha({ ...props, configuracion: { ...configuracion, almacenConfigurado: false } });
+  assert.match(sinAlmacen, /no está configurado/);
+  assert.doesNotMatch(sinAlmacen, /Subir documento/);
 });
