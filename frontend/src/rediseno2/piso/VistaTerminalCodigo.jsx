@@ -20,8 +20,8 @@ export default function VistaTerminalCodigo({
     <MarcoTerminal tema={tema} encabezado={false} className="r2-pi-terminal">
       <div className="r2-pi-codigo">
         <header className="r2-pi-codigo-cab">
-          {/* 13-dic-2026 · La marca grande va arriba antes de pedir el código. */}
-          <div className="g3-logo--grande r2-pi-codigo-logo"><LogoCompleto /></div>
+          {/* 13-dic-2026 · La placa separa la marca del nombre de la terminal. */}
+          <div className="g3-logo g3-logo--completo g3-logo--grande r2-pi-codigo-logo"><LogoCompleto /></div>
           <span className="r2-pi-codigo-area">
             {datosArea
               ? <span className="r2-piso-punto" style={{ background: datosArea.color }} aria-hidden="true" />

@@ -93,19 +93,20 @@ it('el riel y el cajón siempre incluyen el logo completo y conservan la liga a 
   assert.ok(pantallas.carga.includes(`<span class="g3-logo g3-logo--completo r2-riel-logo">${contenido}</span>`));
 });
 
-// 13-dic-2026 · El logo de la barra compacta va solo y el enlace móvil conserva su isologo.
+// 13-dic-2026 · La placa compacta lleva solo el logo y el enlace móvil conserva su isologo.
 it('la barra compacta siempre incluye el logo sin subtítulo', () => {
-  comprobarLiga(pantallas.barra, 'g3-logo g3-logo--completo r2-barra-logo-completo', marca);
+  comprobarLiga(pantallas.barra, 'g3-logo g3-logo-placa r2-barra-logo-completo', marca);
   comprobarLiga(pantallas.barra, 'g3-logo r2-barra-logo r2-solo-movil', marcaChica);
-  assert.ok(pantallas.carga.includes(`<span class="g3-logo g3-logo--completo r2-barra-logo-completo">${marca}</span>`));
+  assert.ok(pantallas.carga.includes(`<span class="g3-logo g3-logo-placa r2-barra-logo-completo">${marca}</span>`));
 });
 
-// 13-dic-2026 · En las pantallas de entrada, el logo grande va antes del título.
-it('muestra el logo grande en Entrar, en el regreso y en el código de la terminal', () => {
+// 13-dic-2026 · El logo grande usa la placa antes del título de las pantallas de entrada.
+it('muestra el logo grande en placa en Entrar, en el regreso y en el código de la terminal', () => {
+  const placa = 'g3-logo g3-logo--completo g3-logo--grande';
   for (const html of [pantallas.entrar, pantallas.regreso]) {
-    assert.ok(html.includes(`<div class="g3-logo--grande">${marca}</div><h1`));
+    assert.ok(html.includes(`<div class="${placa}">${marca}</div><h1`));
   }
-  assert.ok(pantallas.terminal.includes(`<header class="r2-pi-codigo-cab"><div class="g3-logo--grande r2-pi-codigo-logo">${marca}</div>`));
+  assert.ok(pantallas.terminal.includes(`<header class="r2-pi-codigo-cab"><div class="${placa} r2-pi-codigo-logo">${marca}</div>`));
   assert.ok(pantallas.terminal.includes('<p class="r2-pi-codigo-pie">3G Velarias · Sistema de producción</p>'));
 });
 
@@ -116,7 +117,7 @@ it('la TV pública conserva su isologo', () => {
 });
 
 // 13-dic-2026 · Protege la altura y la visibilidad de las marcas según el ancho.
-it('el CSS reserva la barra de 72 px y el logo de 160 px al escritorio compacto', () => {
+it('el CSS conserva la barra de 72 px y reserva la placa compacta al escritorio intermedio', () => {
   const hoja = postcss.parse(readFileSync(new URL('../src/rediseno2/fundacion/r2.css', import.meta.url), 'utf8'));
   const compacto = '(min-width: 861px) and (max-width: 1200px)';
   const raizDiseno = ':root[data-diseno="3g"]';
@@ -142,19 +143,52 @@ it('el CSS reserva la barra de 72 px y el logo de 160 px al escritorio compacto'
   const logoBarra = `${raizDiseno} .r2-barra-logo-completo`;
   assert.deepEqual(valores(logoBarra, 'display'), ['none']);
   assert.deepEqual(valores(logoBarra, 'display', compacto), ['inline-flex']);
-  assert.deepEqual(valores(logoBarra, '--g3-logo-ancho', compacto), ['160px']);
   assert.deepEqual(valores(`${raizDiseno} .r2-barra`, 'align-items'), ['center']);
   assert.deepEqual(valores(`${raizDiseno} .r2-encabezado--pestanas`, 'top'), ['var(--r2-barra-alto)']);
   assert.deepEqual(valores(`${raizDiseno} .r2-filtros--fija`, 'top'), ['calc(var(--r2-barra-alto) + var(--r2-enc-fijo))']);
-  // 13-dic-2026 · Alinea el logo del riel ancho con los íconos y los títulos de grupo.
-  assert.deepEqual(valores(`${raizDiseno} .r2-riel-logo`, 'padding'), ['16px 8px 12px']);
+  // 13-dic-2026 · Conserva la alineación y deja el riel angosto solo con el isologo.
+  assert.deepEqual(valores(`${raizDiseno} .r2-riel-logo`, 'margin'), ['12px 0 14px -8px']);
+  // 14-dic-2026 · Comprueba que el ajuste arranca apagado y fija el margen al encenderlo.
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /\bdata-placa-ajuste\b/);
+  assert.deepEqual(valores(`${raizDiseno}[data-placa-ajuste="1"] .r2-riel-logo`, 'margin'), ['12px 0 14px -4px']);
+  assert.deepEqual(valores(soloRiel, 'margin', compacto), ['0']);
+  assert.deepEqual(valores(soloRiel, 'padding', compacto), ['0']);
+  assert.deepEqual(valores(soloRiel, 'background', compacto), ['transparent']);
+  assert.deepEqual(valores(soloRiel, 'box-shadow', compacto), ['none']);
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-completo`, 'display', compacto), ['none']);
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-sistema`, 'display', compacto), ['none']);
   assert.deepEqual(valores(`${soloRiel} > .g3-logo-marca`, 'display', compacto), ['block']);
 });
 
+// 13-dic-2026 · Fija el fondo y la tinta de las placas que usan el riel y las pantallas de entrada.
+it('las placas tienen fondo gris profundo, tinta blanca y conservan el cuadro rojo', () => {
+  const hoja = postcss.parse(readFileSync(new URL('../src/diseno-3g/diseno-3g.css', import.meta.url), 'utf8'));
+  function valor(selector, propiedad) {
+    return hoja.nodes.filter((nodo) => nodo.selectors?.includes(`[data-diseno="3g"] ${selector}`))
+      .flatMap((regla) => regla.nodes)
+      .find((nodo) => nodo.prop === propiedad)?.value;
+  }
+
+  for (const [placa, logo, relleno, radio] of [
+    ['.g3-logo.g3-logo--completo', '.g3-logo--completo .g3-logo-completo', '16px 16px 12px', '14px'],
+    ['.g3-logo-placa', '.g3-logo-placa .g3-logo-completo', '6px 10px', '10px'],
+  ]) {
+    assert.equal(valor(placa, 'background'), 'var(--g3-logo-placa, #0E1414)');
+    assert.equal(valor(placa, 'padding'), relleno);
+    assert.equal(valor(placa, 'border-radius'), radio);
+    assert.equal(valor(placa, 'box-shadow'), '0 0 0 1px rgba(250, 252, 252, .10)');
+    assert.equal(valor(logo, 'color'), '#FAFCFC');
+  }
+  assert.equal(valor('.g3-logo--completo .g3-logo-sistema', 'color'), '#D5DCDC');
+  assert.equal(valor('.g3-logo--completo .g3-logo-sistema', 'border-top-color'), 'rgba(250, 252, 252, .18)');
+  assert.equal(valor('.g3-logo-placa .g3-logo-completo', '--g3-logo-ancho'), '142px');
+  assert.equal(valor('.g3-logo-completo::before', 'background'), 'currentColor');
+  assert.match(valor('.g3-logo-completo', 'background'), /%23BE202E/);
+});
+
 // 13-dic-2026 · Comprueba que la hoja del paquete sigue siendo la copia oficial.
-it('la huella del CSS es la publicada en Diseño 3G v2.2.0', () => {
+it('la huella del CSS es la publicada en Diseño 3G v2.2.1', () => {
   const css = readFileSync(new URL('../src/diseno-3g/diseno-3g.css', import.meta.url));
-  assert.equal(createHash('sha256').update(css).digest('hex'), '431b4aacf0379e4fa538c51e82736fa27b3861117e3c2315ebd0895a9c4d63fc');
+  assert.equal(createHash('sha256').update(css).digest('hex'), '773fc3f9ad60d59a09972d617ff187fb3992a869aa018103b0a6794cd23a208d');
 });

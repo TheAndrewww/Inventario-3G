@@ -14,8 +14,8 @@ import './gestion.css';
 function Marca({ subtitulo }) {
   return (
     <div className="r2g-entrar-marca">
-      {/* 13-dic-2026 · Muestra la marca grande arriba y conserva el título de Taller. */}
-      <div className="g3-logo--grande"><LogoCompleto /></div>
+      {/* 13-dic-2026 · La placa distingue la marca grande del título de Taller. */}
+      <div className="g3-logo g3-logo--completo g3-logo--grande"><LogoCompleto /></div>
       <h1 className="r2g-entrar-titulo">Taller <span className="r2g-entrar-titulo-sec">· 3G Velarias</span></h1>
       {subtitulo && <p className="r2g-sec">{subtitulo}</p>}
     </div>

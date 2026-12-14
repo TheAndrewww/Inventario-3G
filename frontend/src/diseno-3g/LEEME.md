@@ -2,8 +2,8 @@
 
 ## Logo completo (13-dic-2026)
 
-CSS v2.2.0 (logo completo); JS y datos v2.1.0 con el renombre local de Planta a Taller.
-El logo completo forma parte del marcado del panel y de las pantallas de entrada.
+CSS v2.2.1 (placa oscura para el logo completo). JS y datos v2.1.0 con el renombre local de Planta a Taller.
+La placa usa tinta blanca en ambos temas y tiene una versión compacta para la barra de escritorio.
 
 ## Diseño 3G v2.1.0 (3-dic-2026): el selector lleva a todas las apps
 
@@ -99,7 +99,7 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 
 | Archivo | Origen | Qué es |
 |---|---|---|
-| `diseno-3g.css` | Diseño 3G v2.2.0, 13-dic-2026. SHA-256 abajo. | Tokens y componentes `.g3-*`, incluido el logo completo. |
+| `diseno-3g.css` | Diseño 3G v2.2.1, 13-dic-2026. SHA-256 abajo. | Tokens y componentes `.g3-*`, incluida la placa del logo completo. |
 | `diseno-3g.js`, `sistemas.json` | Diseño 3G v2.1.0, 3-dic-2026, con el renombre local de Planta a Taller. SHA-256 abajo. | Interruptor y selector de apps. |
 | `puentes/tailwind-preset.cjs` | Diseño 3G v2.1.0, igual que en v1. SHA-256 abajo. | Variante `g3:` de Tailwind. |
 | `fuentes/` | Copia de `Plataforma-3G/diseno-3g/fuentes/` (v2.0.0; v2.1.0 no la cambió) | Archivo (woff2 latin y latin-ext, SIL OFL 1.1 en `OFL.txt`) que declara el `@font-face` de `diseno-3g.css`. |
@@ -114,7 +114,7 @@ Desde el 16-oct-2026 ya no aplica: ver «Solo el diseño nuevo».
 SHA-256 de los archivos del paquete (para saber si ya hay versión nueva):
 
 ```
-431b4aacf0379e4fa538c51e82736fa27b3861117e3c2315ebd0895a9c4d63fc  diseno-3g.css   (v2.2.0)
+773fc3f9ad60d59a09972d617ff187fb3992a869aa018103b0a6794cd23a208d  diseno-3g.css   (v2.2.1)
 320088010b4ff6e9826729e98e800987188037203f36137585be370c7ff606ad  diseno-3g.js    (v2.1.0, renombre local)
 56cb7d88b17f652825667b2de610fe89fa2d69212967ee3bdfe7257ab8aa2de1  fuentes/archivo-latin.woff2
 c73b45e56fdb05d119f0088b8fc8f964f352a43adfead275118ba36a3473444c  fuentes/archivo-latin-ext.woff2

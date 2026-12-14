@@ -142,8 +142,10 @@
   scrollbar-width: thin;
 }
 :root[data-diseno="3g"] .r2-riel-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--r2-barra-alto); padding: 0 4px; flex: none; }
-/* 13-dic-2026 · Alinea el logo del riel ancho y del cajón con los íconos y títulos de grupo. */
-:root[data-diseno="3g"] .r2-riel-logo { padding: 16px 8px 12px; border-radius: 12px; min-width: 0; }
+/* 13-dic-2026 · Compensa el relleno de la placa para alinear el dibujo con los íconos y títulos de grupo. */
+:root[data-diseno="3g"] .r2-riel-logo { margin: 12px 0 14px -8px; }
+/* 14-dic-2026 · Con el ajuste activo, alinea la orilla de la placa con las píldoras del menú. */
+:root[data-diseno="3g"][data-placa-ajuste="1"] .r2-riel-logo { margin: 12px 0 14px -4px; }
 :root[data-diseno="3g"] .r2-riel-logo .g3-logo-marca { display: none; width: 32px; height: 32px; border-radius: 10px; font-size: 0.875rem; }
 :root[data-diseno="3g"] .r2-barra-logo-completo { display: none; }
 :root[data-diseno="3g"] .r2-riel-grupos { display: grid; gap: 4px; align-content: start; padding-top: 4px; }
@@ -232,7 +234,10 @@
   :root[data-diseno="3g"] .r2-marco { --r2-riel-ancho: 72px; }
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) { padding: 0 8px 12px; align-items: stretch; }
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-cab { flex-direction: column; gap: 4px; padding: 10px 0 4px; min-height: 0; }
-  :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo { padding: 0; }
+  /* 13-dic-2026 · El isologo del riel angosto conserva su espacio y su fondo de siempre. */
+  :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo {
+    margin: 0; padding: 0; border-radius: 12px; background: transparent; box-shadow: none;
+  }
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-menu { display: flex; }
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) :is(.r2-riel-texto, .r2-riel-grupo-titulo, .r2-riel-personalizar) { display: none; }
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-item { justify-content: center; padding: 0; width: 48px; min-height: 44px; margin: 0 auto; gap: 0; }
@@ -243,7 +248,8 @@
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo > .g3-logo-sistema { display: none; }
   :root[data-diseno="3g"] .r2-riel:not(.r2-riel--abierto) .r2-riel-logo > .g3-logo-marca { display: block; }
   :root[data-diseno="3g"] .r2-marco > .r2-columna { --r2-barra-alto: 72px; }
-  :root[data-diseno="3g"] .r2-barra-logo-completo { display: inline-flex; --g3-logo-ancho: 160px; }
+  /* 13-dic-2026 · La placa compacta cabe en la altura que ya tiene la barra. */
+  :root[data-diseno="3g"] .r2-barra-logo-completo { display: inline-flex; }
 }
 /* 13-dic-2026 · Las tabletas antiguas reservan el alto del dibujo aunque no entiendan aspect-ratio. */
 @supports not (aspect-ratio: 1) {

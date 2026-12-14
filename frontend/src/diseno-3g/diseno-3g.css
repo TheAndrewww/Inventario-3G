@@ -1,4 +1,4 @@
-/*! Diseño 3G v2.2.0 — diseno-3g.css
+/*! Diseño 3G v2.2.1 — diseno-3g.css
    Sistema de diseño común de 3G Arquitectura Textil, alineado al libro de marca (dic 2026): letra Archivo (alojada,
    sin Google Fonts), neutros de la marca (Gris profundo #0E1414, Blanco #FAFCFC, Niebla #E4E7E7) y el ROJO 3G
    #BE202E como color de acción. El azul 3G #0E4E92 queda para foco e información. Guía completa en DESIGN.md.
@@ -237,7 +237,7 @@
 }
 [data-diseno="3g"] .g3-logo small { display: block; font: 500 var(--g3-t-min)/1.3 var(--g3-f-texto); color: var(--g3-tinta-2); }
 
-/* «logo-completo» v2.2.0 — inicio (generado por herramientas/logo_completo.py) */
+/* «logo-completo» v2.2.1 — inicio (generado por herramientas/logo_completo.py) */
 /* El logo completo de la marca (horizontal con «SAL. 90:17»). Mínimo en pantalla: 160 px de ancho (libro de marca p. 10);
    si no cabe, va el isologo (.g3-logo-marca). La tinta toma currentColor: Gris profundo en claro, blanco en oscuro. */
 [data-diseno="3g"] .g3-logo-completo {
@@ -250,14 +250,30 @@
   content: ""; position: absolute; inset: 0; background: currentColor;
   -webkit-mask: var(--g3-logo-tinta) center / 100% 100% no-repeat; mask: var(--g3-logo-tinta) center / 100% 100% no-repeat;
 }
-[data-diseno="3g"] .g3-logo--completo { flex-direction: column; align-items: flex-start; gap: 10px; }
 [data-diseno="3g"] .g3-logo-sistema {
   display: block; padding-top: 8px; border-top: 1px solid var(--g3-linea); align-self: stretch;
   font: 600 var(--g3-t-chico, .875rem)/1.25 var(--g3-f-titulo); color: var(--g3-tinta-2); letter-spacing: .01em;
 }
 [data-diseno="3g"] .g3-logo-sistema small { display: block; font-weight: 500; font-size: var(--g3-t-min); }
-[data-diseno="3g"] .g3-riel .g3-logo--completo { padding: 10px 12px 16px; }
+/* v2.2.1 · Placa (pedido del dueño, 13-dic): el logo completo va sobre una placa Gris profundo con la tinta en blanco,
+   para que no se pierda junto al título de la página. En oscuro la placa lleva un filo claro. El cuadro rojo no cambia. */
+[data-diseno="3g"] .g3-logo.g3-logo--completo {
+  flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 16px 12px; border-radius: 14px;
+  background: var(--g3-logo-placa, #0E1414); color: #FAFCFC; box-shadow: 0 0 0 1px rgba(250, 252, 252, .10);
+}
+[data-diseno="3g"] .g3-logo--completo .g3-logo-completo,
+[data-diseno="3g"] .g3-logo-placa .g3-logo-completo { color: #FAFCFC; }
+[data-diseno="3g"] .g3-logo--completo .g3-logo-sistema { color: #D5DCDC; border-top-color: rgba(250, 252, 252, .18); }
+[data-diseno="3g"] .g3-logo--completo .g3-logo-sistema small { color: #9AA6A6; }
+[data-diseno="3g"] .g3-riel .g3-logo.g3-logo--completo { margin: 12px 12px 14px; padding: 16px 16px 12px; }
 [data-diseno="3g"] .g3-logo--grande .g3-logo-completo { --g3-logo-ancho: 260px; }
+/* Placa compacta: barras horizontales de escritorio (sin nombre del sistema) y el SVG suelto de páginas fuera del
+   paquete (<span class="g3-logo-placa"><img src="logotipo-horizontal-blanco-recortado.svg"></span>). Mide ~62 px de alto. */
+[data-diseno="3g"] .g3-logo-placa {
+  display: inline-flex; align-items: center; flex: none; line-height: 0; padding: 6px 10px; border-radius: 10px;
+  background: var(--g3-logo-placa, #0E1414); color: #FAFCFC; box-shadow: 0 0 0 1px rgba(250, 252, 252, .10);
+}
+[data-diseno="3g"] .g3-logo-placa .g3-logo-completo { --g3-logo-ancho: 142px; }
 @media (max-width: 860px) { [data-diseno="3g"] .g3-barra .g3-logo--completo { display: none; } }
 /* «logo-completo» — fin */
 

@@ -5,10 +5,11 @@ export function LogoCompleto() {
   return <span className="g3-logo-completo" role="img" aria-label="3G Arquitectura Textil" />;
 }
 
-// 13-dic-2026 · El riel lleva el nombre y tiene isologo para el modo compacto.
+// 13-dic-2026 · El riel usa la placa completa y la barra de escritorio usa la compacta.
 /** @param {{inicio?: import('react-router-dom').To, className: string, paraRiel?: boolean}} props */
 export function MarcaTaller({ inicio, className, paraRiel = false }) {
-  const clases = `g3-logo g3-logo--completo ${className}`;
+  const placa = paraRiel ? 'g3-logo--completo' : 'g3-logo-placa';
+  const clases = `g3-logo ${placa} ${className}`;
   const contenido = (
     <>
       <LogoCompleto />

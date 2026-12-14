@@ -93,8 +93,8 @@
   opacity: 1; background: var(--g3-contenedor); color: var(--g3-tinta-2); border-color: var(--g3-linea-fuerte);
 }
 :root[data-diseno="3g"] .r2-pi-codigo-cab { display: grid; gap: 10px; }
-/* 13-dic-2026 · Deja aire entre el logo completo y el nombre de la terminal. */
-:root[data-diseno="3g"] .r2-pi-codigo-logo { min-width: 0; margin-bottom: 8px; }
+/* 13-dic-2026 · La placa se alinea a la izquierda y cabe entre los bordes de la terminal. */
+:root[data-diseno="3g"] .r2-pi-codigo-logo { justify-self: start; width: 100%; max-width: 292px; margin-bottom: 8px; }
 :root[data-diseno="3g"] .r2-pi-codigo-area { display: inline-flex; align-items: center; gap: 14px; }
 :root[data-diseno="3g"] .r2-pi-codigo-titulo { margin: 0; font: 600 32px/38px var(--g3-f-titulo); letter-spacing: -0.01em; }
 :root[data-diseno="3g"] .r2-pi-codigo-sub { margin: 0; font: 400 20px/28px var(--g3-f-texto); color: var(--g3-tinta-2); }
