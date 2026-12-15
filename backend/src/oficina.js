@@ -101,6 +101,20 @@ export async function comprasOficina() {
   return { articulos, proveedores, solicitudes, ordenes, detalles };
 }
 
+// Cada persona de Dirección conserva su propio usuario. Las dos cuentas de una
+// misma persona pueden apuntar al mismo registro. Nunca aceptar el autor del formulario.
+function vinculoDireccion(env, sub) {
+  if (env.OFICINA_DIRECCION_USUARIOS === undefined)
+    return { id: env.OFICINA_DIRECCION_ID, correo: env.OFICINA_DIRECCION_CORREO };
+  try {
+    const usuarios = JSON.parse(env.OFICINA_DIRECCION_USUARIOS);
+    if (usuarios && Object.hasOwn(usuarios, sub)) return usuarios[sub];
+  } catch {
+    // Una configuración inválida no puede atribuir la compra a otra persona.
+  }
+  return null;
+}
+
 export function oficinaPlanta(
   env = process.env,
   servicios = {
@@ -118,15 +132,19 @@ export function oficinaPlanta(
     async (req, res) => {
       try {
         // El canal ya comprobó las cuentas permitidas. Usar el id propio del autor y limitar siempre a Compras.
-        const direccion = res.locals.oficina.sub !== env.OFICINA_SUB;
-        const id = Number(direccion ? env.OFICINA_DIRECCION_ID : env.OFICINA_USUARIO_ID);
-        const correo = direccion ? env.OFICINA_DIRECCION_CORREO : env.OFICINA_CORREO;
+        const { sub } = res.locals.oficina;
+        const direccion = sub !== env.OFICINA_SUB;
+        const perfil = direccion
+          ? vinculoDireccion(env, sub)
+          : { id: env.OFICINA_USUARIO_ID, correo: env.OFICINA_CORREO };
+        const id = Number(perfil?.id);
+        const correo = typeof perfil?.correo === 'string' ? perfil.correo.trim().toLowerCase() : '';
         const u = entero(id) && (await servicios.usuario(id));
         if (
           !u ||
           u.rol !== (direccion ? 'administrador' : 'compras') ||
           !correo ||
-          u.email?.trim().toLowerCase() !== correo.trim().toLowerCase()
+          u.email?.trim().toLowerCase() !== correo
         )
           return res.status(403).json({ error: 'Falta vincular la cuenta de Oficina con Compras.' });
         req.usuario = { id: u.id, nombre: u.nombre, rol: 'compras' };
