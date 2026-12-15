@@ -93,6 +93,10 @@ app.use(cors({
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Codigo-Area']
 }));
 
+if (process.env.PANEL_OFICINA === '1') {
+    const { oficinaPlanta } = await import('./src/oficina.js');
+    app.post('/api/oficina/v1', ...oficinaPlanta());
+}
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
