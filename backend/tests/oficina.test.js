@@ -20,7 +20,7 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
   app.post(
     '/',
     ...oficinaPlanta(env, {
-      usuario: (id) => ({ id, rol, nombre: 'Oficina', email: 'test@example.invalid' }),
+      usuario: (id) => ({ id, rol, nombre: 'Oficina', email: id === 9 ? 'otra@example.invalid' : 'test@example.invalid' }),
       compras: () => ({}),
       inventario: () => ({ pagina: 1 }),
       solicitud: eco,
@@ -79,7 +79,24 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
   assert.equal(dir.actor.rol, 'compras');
   assert.equal((await post('aprobar', {}, 'direccion')).status, 400);
   assert.equal((await post('compras')).status, 403);
+  env.OFICINA_DIRECCION_SUB = 'direccion,alternativa,otra,sinmapa';
+  const titular = { id: 8, correo: 'test@example.invalid' };
+  const perfiles = { direccion: titular, alternativa: titular, otra: { id: 9, correo: 'otra@example.invalid' } };
+  env.OFICINA_DIRECCION_USUARIOS = JSON.stringify(perfiles);
+  for (const [sub, perfil] of Object.entries(perfiles)) {
+    const pedido = await post('orden', { solicitudes_ids: [1], proveedor_id: 2, usuario_id: 8 }, sub);
+    assert.equal(pedido.status, 200);
+    const { actor, datos } = await pedido.json();
+    assert.deepEqual([actor.id, actor.rol], [perfil.id, 'compras']);
+    assert.equal(datos.usuario_id, undefined);
+  }
+  assert.equal((await post('compras', {}, 'sinmapa')).status, 403);
+  env.OFICINA_DIRECCION_USUARIOS = JSON.stringify({ otra: { id: 9, correo: titular.correo } });
+  assert.equal((await post('compras', {}, 'otra')).status, 403);
+  env.OFICINA_DIRECCION_USUARIOS = 'incompleto';
+  assert.equal((await post('compras', {}, 'direccion')).status, 403);
   rol = 'compras';
+  assert.equal((await post('compras')).status, 200);
   env.OFICINA_CORREO = 'otro@example.invalid';
   assert.equal((await post('compras')).status, 403);
 });
