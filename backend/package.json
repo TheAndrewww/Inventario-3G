@@ -24,6 +24,7 @@
   "license": "ISC",
   "dependencies": {
     "@google/generative-ai": "^0.21.0",
+    "@hyzyla/pdfium": "2.1.13",
     "axios": "^1.13.2",
     "bcryptjs": "^2.4.3",
     "bwip-js": "^4.7.0",

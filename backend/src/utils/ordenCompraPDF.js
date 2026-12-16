@@ -43,7 +43,7 @@ function calcularAlturaEstimada(articulosPorCategoria) {
  * @param {Object} orden - Orden completa con detalles, proveedor y creador
  * @returns {Promise<Buffer>} - Buffer del PDF generado
  */
-export async function generarPDFOrdenCompra(orden) {
+export async function generarPDFOrdenCompra(orden, oficina = null) {
   return new Promise(async (resolve, reject) => {
     try {
       // URLs de los logos (MISMO que frontend)
@@ -52,7 +52,7 @@ export async function generarPDFOrdenCompra(orden) {
 
       // Agrupar artículos por categoría
       const articulos = orden.detalles || [];
-      const articulosPorCategoria = {};
+      const articulosPorCategoria = Object.create(null);
       articulos.forEach(detalle => {
         const categoria = detalle.articulo?.categoria?.nombre || 'GENERAL';
         if (!articulosPorCategoria[categoria]) {
@@ -64,12 +64,13 @@ export async function generarPDFOrdenCompra(orden) {
       // Calcular altura dinámica
       const alturaEstimada = calcularAlturaEstimada(articulosPorCategoria);
       const anchoTicket = 226.77; // 80mm en puntos
-      const altoTicket = Math.max(566.93, alturaEstimada * 2.83465); // Mínimo 200mm, convertir mm a puntos
+      // En el visor una hoja larga se reduciría hasta volverse ilegible al imprimir.
+      const altoTicket = oficina ? 648 : Math.max(566.93, alturaEstimada * 2.83465);
 
       // Crear documento con formato ticket (MISMO que frontend)
       const doc = new PDFDocument({
         size: [anchoTicket, altoTicket],
-        margins: { top: 0, bottom: 0, left: 0, right: 0 }
+        margins: { top: oficina ? 14 : 0, bottom: oficina ? 14 : 0, left: 0, right: 0 }
       });
 
       const buffers = [];
@@ -86,16 +87,17 @@ export async function generarPDFOrdenCompra(orden) {
       let yPos = 5 * 2.83465; // 5mm
 
       // === CARGAR IMÁGENES ===
+      const cargar = oficina?.cargar || cargarImagen;
       const [logoBuffer, marcaAguaBuffer] = await Promise.all([
-        cargarImagen(logoCompletoUrl),
-        cargarImagen(marcaAguaUrl)
+        cargar(logoCompletoUrl, true),
+        cargar(marcaAguaUrl, true)
       ]);
 
       // Cargar imágenes de artículos
       const imagenesArticulos = {};
       for (const detalle of articulos) {
         if (detalle.articulo?.imagen_url) {
-          const imgBuffer = await cargarImagen(detalle.articulo.imagen_url);
+          const imgBuffer = await cargar(detalle.articulo.imagen_url);
           if (imgBuffer) {
             imagenesArticulos[detalle.articulo_id] = imgBuffer;
           }
@@ -112,6 +114,20 @@ export async function generarPDFOrdenCompra(orden) {
         yPos += logoHeight + (5 * 2.83465);
       }
 
+      if (oficina) {
+        // El folio identifica también las hojas sueltas al imprimir una orden larga.
+        const folio = () => {
+          doc.text(orden.ticket_id, margen, yPos, { width: anchoUtil, align: 'center' });
+          yPos = doc.y + 6;
+        };
+        doc.font('Helvetica-Bold').fontSize(9);
+        folio();
+        doc.on('pageAdded', () => {
+          yPos = margen;
+          folio();
+        });
+      }
+
       // === INFORMACIÓN DE LA ORDEN (centrada) ===
       doc.fontSize(8);
 
@@ -124,6 +140,8 @@ export async function generarPDFOrdenCompra(orden) {
       doc.text(proveedor, margen, yPos, { width: anchoUtil, align: 'center' });
       yPos += 3.5 * 2.83465 + 2 * 2.83465;
 
+      if (oficina) yPos = Math.max(yPos, doc.y + 4);
+
       // CREADO POR
       doc.font('Helvetica-Bold');
       doc.text('CREADO POR', margen, yPos, { width: anchoUtil, align: 'center' });
@@ -133,6 +151,8 @@ export async function generarPDFOrdenCompra(orden) {
       doc.text(creador, margen, yPos, { width: anchoUtil, align: 'center' });
       yPos += 3.5 * 2.83465 + 2 * 2.83465;
 
+      if (oficina) yPos = Math.max(yPos, doc.y + 4);
+
       // FECHA DE PEDIDO
       doc.font('Helvetica-Bold');
       doc.text('FECHA DE PEDIDO', margen, yPos, { width: anchoUtil, align: 'center' });
@@ -140,6 +160,7 @@ export async function generarPDFOrdenCompra(orden) {
       doc.font('Helvetica');
       const fechaPedido = orden.created_at
         ? new Date(orden.created_at).toLocaleDateString('es-MX', {
+            ...(oficina && { timeZone: 'America/Mexico_City' }),
             day: '2-digit',
             month: '2-digit',
             year: 'numeric'
@@ -155,6 +176,7 @@ export async function generarPDFOrdenCompra(orden) {
       doc.font('Helvetica');
       const fechaLlegada = orden.fecha_llegada_estimada
         ? new Date(orden.fecha_llegada_estimada).toLocaleDateString('es-MX', {
+            ...(oficina && { timeZone: 'UTC' }),
             day: '2-digit',
             month: '2-digit',
             year: 'numeric'
@@ -180,10 +202,13 @@ export async function generarPDFOrdenCompra(orden) {
       // === ARTÍCULOS AGRUPADOS POR CATEGORÍA ===
       doc.fontSize(8);
       Object.keys(articulosPorCategoria).forEach(categoria => {
+        if (oficina && yPos + 70 > altoTicket - margen) doc.addPage();
         // Nombre de categoría
         doc.font('Helvetica-Bold');
         doc.text(categoria.toUpperCase(), margen, yPos, { width: anchoUtil });
         yPos += 4 * 2.83465;
+
+        if (oficina) yPos = Math.max(yPos, doc.y + 2);
 
         // Lista de artículos
         doc.font('Helvetica');
@@ -196,6 +221,12 @@ export async function generarPDFOrdenCompra(orden) {
 
           // Dibujar imagen del artículo si existe (12mm de tamaño)
           const imgSize = 12 * 2.83465; // 12mm
+          if (oficina) {
+            const width = anchoUtil - (imagenArticulo ? imgSize + 2 * 2.83465 : 0);
+            const alto = doc.heightOfString(`• ${nombreArticulo} - ${cantidad} ${unidad}`, { width, lineGap: 1 }) +
+              (descripcion ? doc.heightOfString(descripcion, { width, lineGap: 1 }) : 0);
+            if (yPos + Math.max(imgSize, alto + 20) > altoTicket - margen && yPos > 40) doc.addPage();
+          }
           let textX = margen;
           let textStartY = yPos;
 

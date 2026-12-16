@@ -37,6 +37,16 @@ export async function inventarioOficina(b = {}, modelo = Articulo) {
   return { articulos: rows, pagina, paginas: Math.ceil(count / limite), total: count };
 }
 
+// Las fichas y los PDF consultan la misma ventana de órdenes.
+function visibles() {
+  return {
+    [Op.or]: [
+      { estado: { [Op.in]: ['pendiente_aprobacion', 'enviada', 'parcial', 'borrador'] } },
+      { created_at: { [Op.gte]: new Date(Date.now() - 90 * 86400000) } },
+    ],
+  };
+}
+
 // Para resolver los pendientes basta con las referencias de sus solicitudes y órdenes.
 export async function comprasOficina() {
   const [proveedores, solicitudes, ordenes] = await Promise.all([
@@ -63,12 +73,7 @@ export async function comprasOficina() {
       order: [['id', 'ASC']],
     }),
     OrdenCompra.findAll({
-      where: {
-        [Op.or]: [
-          { estado: { [Op.in]: ['pendiente_aprobacion', 'enviada', 'parcial', 'borrador'] } },
-          { created_at: { [Op.gte]: new Date(Date.now() - 90 * 86400000) } },
-        ],
-      },
+      where: visibles(),
       attributes: [
         'id',
         'ticket_id',
@@ -121,6 +126,10 @@ export function oficinaPlanta(
     usuario: (id) =>
       Usuario.findOne({ where: { id, activo: true }, attributes: ['id', 'rol', 'nombre', 'email'] }),
     compras: comprasOficina,
+    verArchivoOrden: async (datos) => {
+      const { archivoOrden } = await import('./archivoOrdenOficina.js');
+      return archivoOrden(datos, visibles());
+    },
     inventario: inventarioOficina,
     solicitud: crearSolicitudCompraManual,
     orden: crearOrdenDesdeSolicitudes,
@@ -152,6 +161,22 @@ export function oficinaPlanta(
         switch (res.locals.oficina.accion) {
           case 'compras':
             return res.json(await servicios.compras());
+          case 'verArchivoOrden': {
+            const { id, folio, modo, pagina, version } = b;
+            if (!Number.isSafeInteger(id) || id < 1 || typeof folio !== 'string' || !folio || folio.length > 50 ||
+                (version !== undefined && (typeof version !== 'string' || !/^[0-9a-f]{64}$/.test(version))) ||
+                !['miniatura', 'vista', 'descarga'].includes(modo) ||
+                !Number.isSafeInteger(pagina) || pagina < 1 || (modo !== 'vista' && pagina !== 1)) break;
+            const archivo = await servicios.verArchivoOrden({ id, folio, modo, pagina, version });
+            if (archivo?.cambio) return res.status(409).json({ error: 'La orden cambió. Actualiza Compras para volver a abrirla.' });
+            if (!archivo) return res.status(404).json({ error: 'Orden o página no disponible. Actualiza Compras.' });
+            const descarga = modo === 'descarga';
+            res.set('X-Content-Type-Options', 'nosniff');
+            res.set('Content-Disposition', descarga ? 'attachment' : 'inline');
+            if (archivo.revision) res.set('X-Oficina-Revision', archivo.revision);
+            if (!descarga) res.set('X-Oficina-Paginas', String(archivo.paginas));
+            return res.type(descarga ? 'application/octet-stream' : 'image/jpeg').send(archivo.datos);
+          }
           case 'inventario':
             return res.json(await servicios.inventario(b));
           case 'recepciones':
