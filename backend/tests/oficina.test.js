@@ -26,6 +26,8 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
       solicitud: eco,
       orden: eco,
       recepciones: eco,
+      verArchivoOrden: ({ id, folio, pagina }) =>
+        id === 15 && folio === 'OC-15' && pagina <= 2 ? { datos: Buffer.from('orden'), paginas: 2 } : null,
     })
   );
   const srv = app.listen(0, '127.0.0.1');
@@ -61,6 +63,20 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
   for (const a of ['aprobar', 'recibir', 'pagar', 'cancelar', 'cambiarStock'])
     assert.notEqual((await post(a)).status, 200);
   assert.equal((await post('compras', {}, 'segunda')).status, 403);
+  const ficha = { id: 15, folio: 'OC-15', modo: 'vista', pagina: 1 };
+  for (const modo of ['miniatura', 'vista', 'descarga']) {
+    const r = await post('verArchivoOrden', { ...ficha, modo });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), modo === 'descarga' ? 'application/octet-stream' : 'image/jpeg');
+    assert.equal(r.headers.get('content-disposition'), modo === 'descarga' ? 'attachment' : 'inline');
+    assert.equal(r.headers.get('x-oficina-paginas'), modo === 'descarga' ? null : '2');
+    assert.match(r.headers.get('cache-control'), /no-store/);
+  }
+  assert.equal((await post('verArchivoOrden', ficha, 'segunda')).status, 403);
+  for (const cambio of [{ id: -1 }, { folio: ['OC-15'] }, { modo: 'publicar' }, { pagina: 0 }, { pagina: 2, modo: 'miniatura' }])
+    assert.equal((await post('verArchivoOrden', { ...ficha, ...cambio })).status, 400);
+  for (const cambio of [{ id: 1 }, { folio: 'otra' }, { pagina: 3 }])
+    assert.equal((await post('verArchivoOrden', { ...ficha, ...cambio })).status, 404);
   const c = await post('compras');
   const revision = c.headers.get('X-Oficina-Revision');
   assert.match(revision, /^[0-9a-f]{64}$/);
@@ -76,6 +92,8 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
   rol = 'administrador';
   const dir = await (await post('orden', { solicitudes_ids: [1], proveedor_id: 2 }, 'direccion')).json();
   assert.equal(dir.actor.id, 8);
+  assert.equal((await post('verArchivoOrden', ficha, 'direccion')).status, 200);
+  assert.equal((await post('verArchivoOrden', ficha)).status, 403);
   assert.equal(dir.actor.rol, 'compras');
   assert.equal((await post('aprobar', {}, 'direccion')).status, 400);
   assert.equal((await post('compras')).status, 403);
