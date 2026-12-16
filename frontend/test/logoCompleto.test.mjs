@@ -85,10 +85,9 @@ function comprobarLiga(html, clase, contenido) {
   assert.ok(liga.endsWith(`>${contenido}</a>`));
 }
 
-// 13-dic-2026 · El riel y el cajón comparten un enlace con el nombre y las dos marcas.
+// 13-dic-2026 · El riel y el cajón comparten un enlace con el logo y su versión compacta.
 it('el riel y el cajón siempre incluyen el logo completo y conservan la liga a Inicio', () => {
-  const nombre = '<span class="g3-logo-sistema">Taller<small>3G Velarias</small></span>';
-  const contenido = marca + nombre + marcaChica;
+  const contenido = marca + marcaChica;
   comprobarLiga(pantallas.riel, 'g3-logo g3-logo--completo r2-riel-logo', contenido);
   comprobarLiga(pantallas.cajon, 'g3-logo g3-logo--completo r2-riel-logo', contenido);
   assert.ok(pantallas.carga.includes(`<span class="g3-logo g3-logo--completo r2-riel-logo">${contenido}</span>`));
