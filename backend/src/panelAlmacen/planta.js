@@ -1,0 +1,261 @@
+import { mesCivil } from './calendario.js';
+import { Op, col, fn } from 'sequelize';
+import {
+  Articulo,
+  Usuario,
+  Movimiento,
+  OrdenCompra,
+  ConteoCiclico,
+  ProduccionProyecto,
+} from '../models/index.js';
+import { MESES } from '../utils/aniosTaller.js';
+import { listarPedidosPendientes } from '../controllers/pedidos.controller.js';
+import { listarPedidosEncargados } from '../controllers/pedidosEncargados.controller.js';
+import { getArticulosPendientes } from '../controllers/conteosCiclicos.controller.js';
+import { obtenerCalendarioMes } from '../controllers/calendario.controller.js';
+import { getAllData } from '../controllers/campanaControlController.js';
+import { Rechazo } from './rechazo.js';
+
+// Adaptar las lecturas de Planta y compartir solo los campos usados en pantalla.
+async function usar(controlador, { params = {}, body = {}, query = {}, usuario } = {}) {
+  let resultado;
+  const res = {
+    locals: {},
+    statusCode: 200,
+    setHeader() {},
+    status(n) {
+      this.statusCode = n;
+      return this;
+    },
+    json(r) {
+      resultado = r;
+    },
+  };
+  await controlador({ params, body, query, usuario }, res);
+  if (res.statusCode >= 500 || !resultado) throw new Error('Sin respuesta de Planta');
+  if (res.statusCode >= 400 || resultado.success === false)
+    throw new Rechazo(
+      resultado.message || 'No se pudo completar la solicitud.',
+      res.statusCode >= 400 ? res.statusCode : 400,
+    );
+  return resultado.data;
+}
+const ubicacion = { association: 'ubicacion', attributes: ['codigo', 'almacen'] };
+const seleccion = {
+  attributes: [
+    'id',
+    'nombre',
+    'descripcion',
+    'sku',
+    'codigo_ean13',
+    'stock_actual',
+    'stock_minimo',
+    'stock_maximo',
+    'unidad',
+  ],
+  include: [
+    ubicacion,
+    { association: 'categoria', attributes: ['nombre'] },
+    { association: 'seccion', attributes: ['nombre'] },
+  ],
+};
+const ficha = (a) => ({
+  id: a.id,
+  nombre: a.nombre,
+  sku: a.sku,
+  codigo: a.codigo_ean13,
+  categoria: a.categoria?.nombre,
+  seccion: a.seccion?.nombre,
+  maximo: a.stock_maximo == null ? null : Number(a.stock_maximo),
+  unidad: a.unidad,
+  stock: Number(a.stock_actual),
+  minimo: Number(a.stock_minimo),
+  descripcion: a.descripcion || '',
+  ubicacion: [a.ubicacion?.almacen, a.ubicacion?.codigo].filter(Boolean).join(' · '),
+});
+const detalle = { association: 'articulo', attributes: ['nombre', 'unidad'] };
+const linea = (d) => ({
+  id: d.id,
+  nombre: d.articulo?.nombre || 'Artículo ' + d.articulo_id,
+  unidad: d.articulo?.unidad || '',
+  cantidad: Number(d.cantidad),
+});
+const fechaMx = (f) =>
+  f && new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date(f));
+const porId = (a, b) => a.id - b.id;
+
+export const serviciosPlanta = {
+  usuario: (id) =>
+    Usuario.findOne({ where: { id, activo: true }, attributes: ['id', 'nombre', 'rol', 'activo', 'email'] }),
+  async inventario(q, pagina, bajo) {
+    const where = { activo: true };
+    if (bajo) where.stock_actual = { [Op.lte]: col('stock_minimo') };
+    const patron = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
+    if (q) where[Op.or] = ['nombre', 'sku', 'codigo_ean13'].map((k) => ({ [k]: { [Op.iLike]: patron } }));
+    const { rows, count } = await Articulo.findAndCountAll({
+      ...seleccion,
+      where,
+      order: [
+        ['nombre', 'ASC'],
+        ['id', 'ASC'],
+      ],
+      limit: 60,
+      offset: (pagina - 1) * 60,
+    });
+    return { items: rows.map(ficha), total: count, pagina };
+  },
+  async tickets() {
+    const { pedidos } = await usar(listarPedidosPendientes);
+    return pedidos.map((t) => ({
+      id: t.id,
+      folio: t.ticket_id,
+      proyecto: t.proyecto || t.equipo?.nombre || 'Equipo',
+      quien: t.usuario?.nombre,
+      fecha: fechaMx(t.fecha_hora),
+      nota: t.observaciones,
+      revision: !!t.revision_requerida,
+      lineas: t.detalles.map((d) => ({ ...linea(d), listo: !!d.dispersado })).sort(porId),
+    }));
+  },
+  async pedidos() {
+    const { solicitudes } = await usar(listarPedidosEncargados, { query: { estado: 'pendiente' } });
+    return solicitudes.map((p) => ({
+      id: p.id,
+      encargado: p.encargado,
+      texto: p.texto,
+      proyecto: p.proyecto,
+      fecha: p.para_fecha,
+      tipo: p.tipo,
+    }));
+  },
+  async recepciones(id) {
+    const ordenes = await OrdenCompra.findAll({
+      where: { estado: ['enviada', 'parcial'], ...(id ? { id } : {}) },
+      attributes: ['id', 'ticket_id', 'fecha_llegada_estimada', 'estado'],
+      include: [
+        { association: 'proveedor', attributes: ['nombre'] },
+        {
+          association: 'detalles',
+          attributes: ['id', 'articulo_id', 'cantidad_solicitada', 'cantidad_recibida'],
+          include: [detalle],
+        },
+      ],
+      order: [
+        ['fecha_llegada_estimada', 'ASC'],
+        ['id', 'ASC'],
+      ],
+    });
+    return ordenes
+      .map((o) => ({
+        id: o.id,
+        folio: o.ticket_id,
+        proveedor: o.proveedor?.nombre,
+        fecha: o.fecha_llegada_estimada,
+        parcial: o.estado === 'parcial',
+        lineas: o.detalles
+          .map((d) => ({
+            id: d.id,
+            nombre: d.articulo?.nombre || 'Artículo ' + d.articulo_id,
+            unidad: d.articulo?.unidad || '',
+            total: Number(d.cantidad_solicitada),
+            faltan: Number((Number(d.cantidad_solicitada) - Number(d.cantidad_recibida || 0)).toFixed(2)),
+          }))
+          .filter((l) => l.faltan > 0)
+          .sort(porId),
+      }))
+      .filter((o) => o.lineas.length);
+  },
+  async movimientos() {
+    const filas = await Movimiento.findAll({
+      where: {
+        [Op.or]: [
+          { tipo: 'pedido', estado: 'entregado' },
+          {
+            tipo: ['retiro', 'devolucion', 'ajuste_entrada', 'ajuste_salida', 'entrada_orden_compra'],
+            estado: 'completado',
+          },
+        ],
+      },
+      attributes: [
+        'id',
+        'ticket_id',
+        'tipo',
+        'fecha_hora',
+        'fecha_recepcion',
+        'proyecto',
+        'destino_area',
+        'observaciones',
+      ],
+      include: [
+        { association: 'detalles', attributes: ['id', 'articulo_id', 'cantidad'], include: [detalle] },
+        { association: 'camioneta', attributes: ['nombre'] },
+      ],
+      order: [
+        [fn('COALESCE', col('Movimiento.fecha_recepcion'), col('Movimiento.fecha_hora')), 'DESC'],
+        ['id', 'DESC'],
+      ],
+      limit: 100,
+    });
+    return filas.map((m) => ({
+      id: m.id,
+      folio: m.ticket_id,
+      tipo: m.tipo,
+      fecha: fechaMx(m.fecha_recepcion || m.fecha_hora),
+      referencia: m.proyecto || m.camioneta?.nombre || m.destino_area || m.observaciones,
+      nota: m.observaciones,
+      lineas: m.detalles.map(linea),
+    }));
+  },
+  async conteo() {
+    // Igual que getConteoHoy, pero sin abrir jornadas ni cerrar las anteriores al consultar.
+    const c = await ConteoCiclico.findOne({
+      where: { fecha: new Date().toISOString().slice(0, 10) },
+      order: [['secuencia', 'DESC']],
+    });
+    if (!c) return { id: null, total: 0, hechos: 0, items: [] };
+    const restantes = Math.max(0, c.total_asignados - c.articulos_contados);
+    const items =
+      restantes && c.estado === 'pendiente' ? await usar(getArticulosPendientes, { params: { id: c.id } }) : [];
+    return {
+      id: c.id,
+      total: c.total_asignados,
+      hechos: c.articulos_contados,
+      items: items.slice(0, restantes).map((a) => ({
+        id: a.id,
+        nombre: a.nombre,
+        unidad: a.unidad,
+        stock: Number(a.stock_actual),
+        ubicacion: a.ubicacion?.codigo,
+        sku: a.codigo_ean13,
+      })),
+    };
+  },
+  async produccion() {
+    const { proyectos } = await ProduccionProyecto.obtenerResumenDashboard();
+    return proyectos.map((p) => ({
+      id: p.id,
+      nombre: p.nombre,
+      etapa: p.etapa_actual,
+      limite: p.fecha_limite,
+      pausa: !!p.pausado,
+      porcentaje: p.getPorcentajeAvance(),
+      areas: {
+        ...(p.tiene_manufactura ? { manufactura: !!p.manufactura_completado } : {}),
+        ...(p.tiene_herreria
+          ? {
+              herreria_armado: !!(p.herreria_completado || p.herreria_armado_completado),
+              herreria_pintado: !!(p.herreria_completado || p.herreria_pintado_completado),
+            }
+          : {}),
+      },
+    }));
+  },
+  calendario: (mes, anio) =>
+    mesCivil(mes, anio, (m, a) =>
+      usar(obtenerCalendarioMes, {
+        params: { mes: MESES[m - 1] },
+        query: { anio: String(a) },
+      }),
+    ),
+  campana: (anio) => usar(getAllData, { query: { year: anio } }),
+};

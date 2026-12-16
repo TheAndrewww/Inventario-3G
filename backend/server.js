@@ -97,6 +97,10 @@ if (process.env.PANEL_OFICINA === '1') {
     const { oficinaPlanta } = await import('./src/oficina.js');
     app.post('/api/oficina/v1', ...oficinaPlanta());
 }
+if (process.env.PANEL_ALMACEN_CONSULTA === '1') {
+    const { panelAlmacen } = await import('./src/panelAlmacen/panel.js');
+    app.post('/api/almacen/v1', ...panelAlmacen());
+}
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
