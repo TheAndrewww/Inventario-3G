@@ -12,7 +12,6 @@ export function MarcaTaller({ inicio, className }) {
   const contenido = (
     <>
       <LogoCompleto />
-      <span className="g3-logo-sistema">Taller<small>3G Velarias</small></span>
       <span className="g3-logo-marca" aria-hidden="true">3G</span>
     </>
   );
