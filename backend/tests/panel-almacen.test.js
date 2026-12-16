@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createHmac, randomBytes } from 'node:crypto';
+import express from 'express';
+import { panelAlmacen } from '../src/panelAlmacen/panel.js';
+
+test('Firma específica, perfil de Dirección activo y solo consulta', async (t) => {
+  const env = {
+    PANEL_OFICINA: '1',
+    PANEL_ALMACEN_CONSULTA: '1',
+    OFICINA_SUB: 'titular',
+    OFICINA_DIRECCION_SUB: 'prueba,otra',
+    OFICINA_DIRECCION_USUARIOS: JSON.stringify({ prueba: { id: 7, correo: 'test@example.invalid' } }),
+    OFICINA_CLAVE: randomBytes(32).toString('hex'),
+  };
+  const perfil = { id: 7, activo: true, email: 'test@example.invalid', rol: 'administrador' };
+  const app = express();
+  app.post(
+    '/',
+    ...panelAlmacen(env, {
+      usuario: () => perfil,
+      inventario: async (q, pagina, bajo) => ({ q, pagina, bajo }),
+    }),
+  );
+  const srv = app.listen(0, 'localhost');
+  t.after(() => srv.close());
+  await once(srv, 'listening');
+  const enviar = (extra = {}) => {
+    const body = JSON.stringify({
+      destino: 'PLANTA_ALMACEN_CONSULTA',
+      sub: 'prueba',
+      ts: Date.now(),
+      nonce: randomBytes(16).toString('hex'),
+      accion: 'inventario',
+      datos: { pagina: 1, q: 'test', bajo: true },
+      ...extra,
+    });
+    return fetch('http://localhost:' + srv.address().port, {
+      method: 'POST',
+      body,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Oficina-Firma': createHmac('sha256', env.OFICINA_CLAVE).update(body).digest('hex'),
+      },
+    });
+  };
+  const nonce = randomBytes(16).toString('hex');
+  const r = await enviar({ nonce });
+  assert.equal(r.status, 200);
+  assert.deepEqual((await r.json()).data, { q: 'test', pagina: 1, bajo: true });
+  for (const datos of [{ nonce }, { sub: 'titular' }, { sub: 'otra' }, { destino: 'PLANTA' }, { ts: 1 }])
+    assert.equal((await enviar(datos)).status, 403);
+  for (const accion of [
+    'editar',
+    'contar',
+    'iniciarConteo',
+    'avanzar',
+    'entrada',
+    'salida',
+    'recibir',
+    'entregar',
+    'autorizar',
+    'responder',
+    'pagar',
+    'constructor',
+  ])
+    assert.equal((await enviar({ accion, datos: {} })).status, 400);
+  perfil.activo = false;
+  assert.equal((await enviar()).status, 403);
+  perfil.activo = true;
+  perfil.rol = 'compras';
+  assert.equal((await enviar()).status, 403);
+  perfil.rol = 'administrador';
+  env.PANEL_ALMACEN_CONSULTA = '0';
+  assert.equal((await enviar()).status, 403);
+});
+
+test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer datos del proveedor', async (t) => {
+  const { serviciosPlanta: s } = await import('../src/panelAlmacen/planta.js');
+  const { OrdenCompra, Movimiento, ProduccionProyecto, ConteoCiclico, Articulo } =
+    await import('../src/models/index.js');
+  const articulo = {
+    id: 42,
+    nombre: 'Artículo',
+    sku: 'SKU-42',
+    unidad: 'm',
+    stock_actual: '15.50',
+    stock_minimo: '8.00',
+    costo_unitario: 50,
+    ubicacion: { codigo: 'A1', almacen: 'Principal' },
+  };
+  const detalle = { id: 11, articulo, cantidad_recibida: '0.10', cantidad_solicitada: '0.30' };
+  t.mock.method(OrdenCompra, 'findAll', async ({ where }) => {
+    assert.deepEqual(where.estado, ['enviada', 'parcial']);
+    return [
+      {
+        id: 31,
+        ticket_id: 'OC-31',
+        proveedor: { nombre: 'Proveedor', email: 'oculto' },
+        detalles: [detalle],
+        estado: 'parcial',
+      },
+    ];
+  });
+  const [orden] = await s.recepciones();
+  assert.equal(orden.lineas[0].faltan, 0.2);
+  assert.equal(orden.proveedor, 'Proveedor');
+  assert.doesNotMatch(JSON.stringify(orden), /oculto|costo_unitario/);
+  detalle.cantidad_recibida = '0.20';
+  t.mock.method(Articulo, 'findAndCountAll', async () => ({ count: 1, rows: [articulo] }));
+  t.mock.method(Articulo, 'findOne', async () => articulo);
+  const inventario = await s.inventario('SKU', 1, false);
+  assert.equal(inventario.items[0].stock, 15.5);
+  t.mock.method(ConteoCiclico, 'findOne', async () => null);
+  assert.equal((await s.conteo()).id, null);
+  t.mock.method(ProduccionProyecto, 'findAll', async () => [{ nombre: 'Proyecto A' }]);
+  t.mock.method(Movimiento, 'findAll', async () => [
+    {
+      proyecto: 'Proyecto A',
+      toJSON: () => ({
+        id: 10,
+        ticket_id: 'T10',
+        fecha_hora: '2026-12-16T04:10Z',
+        proyecto: 'Proyecto A',
+        usuario: { nombre: 'Ficticio', email: 'oculto' },
+        detalles: [{ ...detalle, cantidad: '5', dispersado: true }],
+      }),
+    },
+  ]);
+  const [ticket] = await s.tickets();
+  assert.equal(ticket.fecha, '2026-12-15');
+  assert.equal(ticket.lineas[0].listo, true);
+  assert.doesNotMatch(JSON.stringify(ticket), /oculto|costo_unitario/);
+  t.mock.method(ProduccionProyecto, 'obtenerResumenDashboard', async () => ({
+    proyectos: [
+      {
+        id: 9,
+        nombre: 'Obra',
+        etapa_actual: 'produccion',
+        tiene_herreria: true,
+        herreria_armado_completado: true,
+        getPorcentajeAvance: () => 60,
+      },
+    ],
+  }));
+  assert.deepEqual((await s.produccion())[0].areas, { herreria_armado: true, herreria_pintado: false });
+});
+
+test('Mes civil con semanas en diciembre y febrero, sin duplicar ni perder visitas simultáneas', async () => {
+  const { mesCivil } = await import('../src/panelAlmacen/calendario.js');
+  const rango = (ini, fin) => Array.from({ length: fin - ini + 1 }, (_, i) => ({ numero: ini + i }));
+  const central = { semanas: [{ dias: rango(3, 30) }], proyectos: [{ fecha: '2027-01-03', nombre: 'Centro' }] };
+  const visitas = [
+    { fecha: '2027-01-01', nombre: 'Obra A' },
+    { fecha: '2027-01-01', nombre: 'Obra B' },
+  ];
+  const peticiones = [];
+  const leer = async (m, a) => {
+    peticiones.push([m, a]);
+    if (m === 12)
+      return {
+        semanas: [{ dias: [...rango(1, 2), ...rango(27, 31)] }],
+        proyectos: [...visitas, ...central.proyectos],
+      };
+    if (m === 2)
+      return { semanas: [{ dias: rango(1, 31) }], proyectos: [{ fecha: '2027-01-31', nombre: 'Cierre' }] };
+    return central;
+  };
+  const r = await mesCivil(1, 2027, leer);
+  assert.deepEqual(peticiones, [
+    [1, 2027],
+    [12, 2026],
+    [2, 2027],
+  ]);
+  assert.deepEqual(r.sinDatos, []);
+  assert.deepEqual(r.citas.map((x) => x.nombre).sort(), ['Centro', 'Cierre', 'Obra A', 'Obra B']);
+  const parcial = await mesCivil(1, 2027, async (m, a) => {
+    if (m === 12) throw Error('Sin respuesta');
+    return leer(m, a);
+  });
+  assert.deepEqual(parcial.sinDatos, ['2027-01-01', '2027-01-02']);
+  await assert.rejects(mesCivil(1, 2027, async () => ({ sinLibro: true })));
+});
