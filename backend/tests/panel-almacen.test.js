@@ -141,16 +141,23 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
         tiene_herreria: true,
         herreria_armado_completado: true,
         getPorcentajeAvance: () => 60,
+        getEstadoRetraso: () => ({ enRetraso: false }),
       },
     ],
   }));
-  assert.deepEqual((await s.produccion())[0].areas, { herreria_armado: true, herreria_pintado: false });
+  assert.deepEqual((await s.produccion(async () => ({ data: { proyectos: [] } })))[0].areas, {
+    herreria_armado: true,
+    herreria_pintado: false,
+  });
 });
 
 test('Mes civil con semanas en diciembre y febrero, sin duplicar ni perder visitas simultáneas', async () => {
   const { mesCivil } = await import('../src/panelAlmacen/calendario.js');
   const rango = (ini, fin) => Array.from({ length: fin - ini + 1 }, (_, i) => ({ numero: ini + i }));
-  const central = { semanas: [{ dias: rango(3, 30) }], proyectos: [{ fecha: '2027-01-03', nombre: 'Centro' }] };
+  const central = {
+    semanas: [{ dias: rango(3, 30) }],
+    proyectos: [{ fecha: '2027-01-03', nombre: 'Centro' }],
+  };
   const visitas = [
     { fecha: '2027-01-01', nombre: 'Obra A' },
     { fecha: '2027-01-01', nombre: 'Obra B' },
