@@ -1,13 +1,7 @@
+import { leerTablero } from './produccion.js';
 import { mesCivil } from './calendario.js';
 import { Op, col, fn } from 'sequelize';
-import {
-  Articulo,
-  Usuario,
-  Movimiento,
-  OrdenCompra,
-  ConteoCiclico,
-  ProduccionProyecto,
-} from '../models/index.js';
+import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico } from '../models/index.js';
 import { MESES } from '../utils/aniosTaller.js';
 import { listarPedidosPendientes } from '../controllers/pedidos.controller.js';
 import { listarPedidosEncargados } from '../controllers/pedidosEncargados.controller.js';
@@ -215,7 +209,9 @@ export const serviciosPlanta = {
     if (!c) return { id: null, total: 0, hechos: 0, items: [] };
     const restantes = Math.max(0, c.total_asignados - c.articulos_contados);
     const items =
-      restantes && c.estado === 'pendiente' ? await usar(getArticulosPendientes, { params: { id: c.id } }) : [];
+      restantes && c.estado === 'pendiente'
+        ? await usar(getArticulosPendientes, { params: { id: c.id } })
+        : [];
     return {
       id: c.id,
       total: c.total_asignados,
@@ -230,26 +226,7 @@ export const serviciosPlanta = {
       })),
     };
   },
-  async produccion() {
-    const { proyectos } = await ProduccionProyecto.obtenerResumenDashboard();
-    return proyectos.map((p) => ({
-      id: p.id,
-      nombre: p.nombre,
-      etapa: p.etapa_actual,
-      limite: p.fecha_limite,
-      pausa: !!p.pausado,
-      porcentaje: p.getPorcentajeAvance(),
-      areas: {
-        ...(p.tiene_manufactura ? { manufactura: !!p.manufactura_completado } : {}),
-        ...(p.tiene_herreria
-          ? {
-              herreria_armado: !!(p.herreria_completado || p.herreria_armado_completado),
-              herreria_pintado: !!(p.herreria_completado || p.herreria_pintado_completado),
-            }
-          : {}),
-      },
-    }));
-  },
+  produccion: leerTablero,
   calendario: (mes, anio) =>
     mesCivil(mes, anio, (m, a) =>
       usar(obtenerCalendarioMes, {
