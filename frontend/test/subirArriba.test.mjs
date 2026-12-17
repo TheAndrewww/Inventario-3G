@@ -208,7 +208,9 @@ describe('el cajón «Subir producción»', () => {
 });
 
 it('Dirección conserva carpeta, avance, plazo y controles. El tablero independiente sigue usando tarjetas', () => {
-  const obra = { ...OBRAS[1], fecha_limite: '2026-12-15', diasRestantes: -1, tiene_manufactura: true };
+  const obra = { ...OBRAS[1], fecha_limite: '2026-12-15', diasRestantes: -1, tiene_manufactura: true,
+    porcentaje: 70, manufactura_completado: true, tiene_herreria: true, herreria_armado_completado: true,
+    _fechaCalendario: true, _fechaIndice: '2026-12-18', _fechaInstalacion: '2026-12-16' };
   const datos = { proyectos: [obra], proyectosFiltrados: [obra], proyectosVisibles: [obra] };
   const pintar = () => tablero({ activo: false }, datos);
   assert.match(pintar(), /Tarjeta de Planta/);
@@ -216,11 +218,17 @@ it('Dirección conserva carpeta, avance, plazo y controles. El tablero independi
     globalThis.__direccion = true;
     const html = pintar();
     assert.match(html, /Abrir carpeta de Obra Álamo/);
-    assert.match(html, /<progress .*value="60"/);
+    assert.match(html, /<progress .*value="70"/);
+    assert.match(html, /Soldadura · Terminada/);
+    assert.match(html, /Pintura · En curso/);
+    assert.match(html, /18 dic.*15 dic.*16 dic/);
     assert.match(html, /1 día tarde/);
     assert.match(html, /aria-expanded="false"/);
     assert.match(html, /Etapas y acciones/);
-    assert.match(html, /Pausar/);
+    assert.match(html, /aria-haspopup="dialog"/);
+    assert.match(html, /Entrega en taller/);
+    assert.match(html, /Fecha máxima/);
+    assert.match(html, /Cita/);
   } finally {
     delete globalThis.__direccion;
   }

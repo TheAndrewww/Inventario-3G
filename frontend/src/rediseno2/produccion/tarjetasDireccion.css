@@ -1,0 +1,166 @@
+/* Tarjetas de producción de Almacén, adaptadas al marco verificado de Dirección. */
+:root[data-diseno="3g"] .r2-isa-opciones {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 12px;
+}
+:root[data-diseno="3g"] .r2-prod-direccion .r2-selector-caja { width: auto; }
+:root[data-diseno="3g"] .r2-prod-direccion .r2-filtros-fila { flex-wrap: wrap; }
+:root[data-diseno="3g"][data-g3-marco] .r2-isa-tarjetas .r2-prod-tira .r2-prod-cifra {
+  flex: 1 0 auto; flex-direction: row-reverse; align-items: center; gap: 8px; min-height: 38px;
+  border: 1px solid var(--g3-linea-fuerte); box-shadow: none; border-radius: 9px; padding: 5px 10px;
+  color: var(--g3-tinta); background: var(--g3-superficie);
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-isa-tarjetas .r2-prod-tira .r2-prod-cifra[aria-pressed="true"] {
+  background: var(--g3-primario-suave); border-color: transparent; color: var(--g3-sobre-primario-suave);
+}
+:root[data-diseno="3g"][data-g3-marco] .r2-isa-tarjetas .r2-prod-tira .r2-tira-valor { font-size: .875rem; }
+:root[data-diseno="3g"][data-g3-marco] .r2-isa-tarjetas .r2-prod-tira .r2-tira-texto { color: inherit; }
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-cifra :is(.r2-tira-punto,.r2-tira-palomita) { display: none; }
+
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo--atrasadas {
+  --r2p-color: #d02e41; --r2p-suave: #fce6e9; --plazo: #b1182b;
+}
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo--semana {
+  --r2p-color: #db8b0a; --r2p-suave: #fff0d4; --plazo: #864804;
+}
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo--tiempo {
+  --r2p-color: #16814c; --r2p-suave: #e1f4e8; --plazo: #086a3d;
+}
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo-titulo {
+  padding: 4px 0 9px; font-size: 1rem; letter-spacing: -.02em; text-transform: none;
+  color: var(--plazo, var(--r2p-color)); background: none; gap: 8px;
+}
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo-n {
+  background: var(--r2p-suave); color: inherit; border-radius: 6px;
+}
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo-lista {
+  grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; border: 0; overflow: visible;
+}
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo-lista > .r2-prod-tarjeta {
+  container-type: inline-size; border: 1px solid var(--g3-linea); border-top: 3px solid var(--r2p-color);
+  border-radius: 14px; background: var(--g3-superficie); box-shadow: var(--g3-sombra-1);
+}
+:root[data-diseno="3g"] .r2-isa-tarjetas .r2-dir-obra { height: 100%; display: flex; flex-direction: column; }
+:root[data-diseno="3g"] .r2-isa-tarjeta {
+  display: flex; flex: 1; flex-direction: column; padding: 13px 16px; color: var(--g3-tinta);
+}
+:root[data-diseno="3g"] .r2-isa-distintivos {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--g3-tinta-2);
+  font-size: .75rem; font-weight: 600; line-height: 1.25;
+}
+:root[data-diseno="3g"] .r2-isa-distintivos span { border-radius: 6px; padding: 4px 7px; background: var(--g3-neutro-suave); }
+:root[data-diseno="3g"] .r2-isa-distintivos strong { margin-left: auto; font-weight: 600; }
+:root[data-diseno="3g"] .r2-isa-distintivos .r2-isa-urgente {
+  display: inline-flex; align-items: center; gap: 4px; color: #ad1427; background: #fae3e6;
+}
+:root[data-diseno="3g"] .r2-isa-nombre {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 3px;
+  cursor: pointer; text-align: left; color: inherit; overflow-wrap: anywhere;
+}
+:root[data-diseno="3g"] .r2-isa-nombre b { font: 680 1.125rem/1.25 var(--g3-f-texto); letter-spacing: -.025em; }
+:root[data-diseno="3g"] .r2-isa-nombre:hover { color: var(--g3-primario); }
+:root[data-diseno="3g"] .r2-isa-nombre small { display: block; font-size: .8125rem; color: var(--g3-tinta-2); }
+:root[data-diseno="3g"] .r2-isa-nombre svg { color: var(--g3-tinta-2); flex: none; }
+:root[data-diseno="3g"] .r2-isa-plazo {
+  margin-top: auto; display: flex; align-items: center; gap: 6px; justify-content: space-between;
+  font-size: .8125rem; font-weight: 550; color: var(--plazo, var(--r2p-color));
+}
+:root[data-diseno="3g"] .r2-isa-plazo > span { display: flex; align-items: center; gap: 5px; }
+:root[data-diseno="3g"] .r2-isa-plazo svg { flex: none; }
+:root[data-diseno="3g"] .r2-isa-plazo .r2-boton {
+  flex: none; padding-inline: 5px; font-size: .8125rem; background: transparent; box-shadow: none; border-color: transparent;
+}
+:root[data-diseno="3g"] .r2-isa-plazo .r2-boton:hover { background: var(--g3-hover); }
+:root[data-diseno="3g"] .r2-isa-avance { display: flex; align-items: center; gap: 10px; font-size: .8125rem; }
+:root[data-diseno="3g"] .r2-isa-avance progress {
+  flex: 1; width: 0; height: 7px; border-radius: 5px; border: 0; appearance: none; overflow: hidden; background: var(--g3-linea);
+}
+:root[data-diseno="3g"] .r2-isa-avance progress::-webkit-progress-bar { background: var(--g3-linea); }
+:root[data-diseno="3g"] .r2-isa-avance progress::-webkit-progress-value { background: var(--r2p-color); border-radius: 5px; }
+:root[data-diseno="3g"] .r2-isa-avance progress::-moz-progress-bar { background: var(--r2p-color); }
+
+:root[data-diseno="3g"] .r2-isa-recorrido {
+  display: flex; isolation: isolate; justify-content: space-around; list-style: none; margin: 10px 0 13px; padding: 0;
+}
+:root[data-diseno="3g"] .r2-isa-recorrido li {
+  flex: 1 0 auto; position: relative; display: grid; justify-items: center; gap: 6px; color: var(--g3-tinta-2);
+  font-size: .75rem; line-height: 1.2;
+}
+:root[data-diseno="3g"] .r2-isa-recorrido li:not(:last-child)::before {
+  position: absolute; z-index: -1; content: ''; width: 100%; left: 50%; top: 16px; height: 2px; background: var(--g3-linea);
+}
+:root[data-diseno="3g"] .r2-isa-recorrido [role="img"] {
+  display: grid; place-items: center; position: relative; width: 34px; height: 34px; border-radius: 11px;
+  background: var(--g3-neutro-suave); border: 1px solid var(--g3-linea); box-shadow: 0 0 0 3px var(--g3-superficie);
+}
+:root[data-diseno="3g"] .r2-isa-recorrido li[data-estado="hecha"] { color: var(--g3-ok); }
+:root[data-diseno="3g"] .r2-isa-recorrido li[data-estado="hecha"]::before { background: #a8d6bc; }
+:root[data-diseno="3g"] .r2-isa-recorrido [data-estado="hecha"] [role="img"] { background: var(--g3-ok-suave); border-color: #acd8bc; }
+:root[data-diseno="3g"] .r2-isa-recorrido svg + svg {
+  position: absolute; bottom: -4px; right: -4px; border-radius: 50%; color: white; background: #147842;
+  border: 1px solid var(--g3-superficie); stroke-width: 3;
+}
+:root[data-diseno="3g"] .r2-isa-recorrido [data-area="diseno"] { --area: #7341c6; }
+:root[data-diseno="3g"] .r2-isa-recorrido [data-area="compras"] { --area: #097859; }
+:root[data-diseno="3g"] .r2-isa-recorrido [data-area="manufactura"] { --area: #985600; }
+:root[data-diseno="3g"] .r2-isa-recorrido [data-area="herreria_armado"] { --area: #bc3239; }
+:root[data-diseno="3g"] .r2-isa-recorrido [data-area="herreria_pintado"] { --area: #9e2332; }
+:root[data-diseno="3g"] .r2-isa-recorrido li[data-estado="activa"] { color: var(--area); font-weight: 600; }
+:root[data-diseno="3g"] .r2-isa-recorrido [data-estado="activa"] [role="img"] { color: white; background: var(--area); border-color: var(--area); }
+
+:root[data-diseno="3g"] .r2-isa-fechas {
+  display: flex; justify-content: space-between; gap: 6px; margin: 0; border-top: 1px solid var(--g3-linea);
+  padding-top: 10px; font-size: .875rem; font-weight: 600;
+}
+:root[data-diseno="3g"] .r2-isa-fechas dt { color: var(--g3-tinta-2); font-size: .75rem; font-weight: 400; }
+:root[data-diseno="3g"] .r2-isa-fechas dd { margin: 0; }
+:root[data-diseno="3g"] .r2-isa-fechas div:nth-child(2) { color: var(--plazo, var(--r2p-color)); text-align: center; }
+:root[data-diseno="3g"] .r2-isa-fechas div:last-child { text-align: right; }
+@media (max-width: 1199px) {
+  :root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo-lista { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 830px) {
+  :root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-grupo-lista { grid-template-columns: minmax(0,1fr); }
+}
+@container (max-width: 395px) {
+  :root[data-diseno="3g"] .r2-isa-tarjeta { padding: 12px; }
+  :root[data-diseno="3g"] .r2-isa-recorrido li { font-size: .6875rem; }
+  :root[data-diseno="3g"] .r2-isa-plazo { flex-wrap: wrap; }
+}
+@container (max-width: 355px) {
+  :root[data-diseno="3g"] .r2-isa-recorrido:has(li:nth-child(5)) { display: grid; grid-template-columns: repeat(3,1fr); row-gap: 10px; }
+  :root[data-diseno="3g"] .r2-isa-recorrido:has(li:nth-child(5)) li:nth-child(3n)::before { display: none; }
+  :root[data-diseno="3g"] .r2-isa-fechas dt { font-size: .6875rem; }
+}
+
+@media (min-width: 721px) and (max-width: 960px) {
+  :root[data-diseno="3g"][data-g3-marco] .r2-isa-tarjetas .r2-prod-tira {
+    display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+  :root[data-diseno="3g"] .r2-isa-tarjetas .r2-prod-tira-separador { display: none; }
+}
+@media (max-width: 720px) {
+  :root[data-diseno="3g"] .r2-isa-opciones { gap: 4px; flex-wrap: nowrap; }
+  :root[data-diseno="3g"] .r2-isa-opciones .r2-selector-caja { flex: 1; }
+  :root[data-diseno="3g"] .r2-isa-opciones .r2-selector { padding-left: 8px; font-size: .875rem; }
+  :root[data-diseno="3g"] .r2-isa-opciones .r2-segmento { padding: 0 9px; }
+}
+@media (max-width: 440px) {
+  :root[data-diseno="3g"] .r2-isa-opciones .r2-segmento svg { display: none; }
+}
+@media (max-width: 360px) {
+  :root[data-diseno="3g"] .r2-isa-opciones { flex-direction: column; align-items: stretch; }
+  :root[data-diseno="3g"] .r2-isa-opciones .r2-segmento { flex: 1; }
+}
+
+/* Las acciones de una tarjeta se abren al lado de la obra sin reordenar las demás. */
+:root[data-diseno="3g"] .r2-cajon .r2-dir-detalle .r2-dir-pasos {
+  grid-auto-flow: row; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px 12px;
+  padding: 16px; border-radius: 10px;
+}
+:root[data-diseno="3g"] .r2-cajon .r2-dir-detalle .r2-dir-pasos li { gap: 4px; }
+:root[data-diseno="3g"] .r2-cajon .r2-dir-detalle button > :is(svg,div) { flex-shrink: 0; }
+:root[data-diseno="3g"] .r2-cajon .r2-dir-detalle .flex-wrap button.flex-1 { flex-basis: 150px; }
+@media (max-width: 565px) {
+  :root[data-diseno="3g"] .r2-cajon .r2-dir-detalle .r2-dir-pasos { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  :root[data-diseno="3g"] .r2-cajon .r2-dir-detalle .px-6 { padding-inline: 0; }
+}
