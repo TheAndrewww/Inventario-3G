@@ -1,5 +1,5 @@
 import React, { memo, useState } from 'react';
-import { CheckCircle2, RefreshCw, ChevronRight, ChevronLeft, Pause, Play, Snowflake } from 'lucide-react';
+import { CheckCircle2, RefreshCw, ChevronRight, ChevronLeft, Pause, Play, Snowflake } from '../../iconos-3g';
 import { ETAPAS_CONFIG, ETAPAS_ORDEN, usaTimelineSimplificado } from './constants';
 import { confirmarG3, pedirTextoG3 } from '../../diseno-3g/dialogosG3';
 

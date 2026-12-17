@@ -7,7 +7,7 @@
 //      vaciarCarrito }} />
 //   <IndicadorLecturaR2 />                         la pistola está escribiendo (lo que hoy es «Escaneando código…»)
 //   <AvisoLecturaR2 articulo visible alCerrar />   «Agregado a la orden» con la foto, la clave y la existencia
-import { Camera, CheckCircle2, ScanLine, SwitchCamera, Trash2, X, Minus, Plus, CameraOff } from 'lucide-react';
+import { Camera, CheckCircle2, ScanLine, SwitchCamera, Trash2, X, Minus, Plus, CameraOff } from '../../iconos-3g';
 import { Boton, BotonIcono, Campo, Selector, Miniatura, Vacio, cantidad, numero, plural, clases } from '../fundacion';
 import { getImageUrl } from '../../utils/imageUtils';
 import './tickets.css';

@@ -4,7 +4,7 @@
 // la decisión arriba. Todo el estado, las peticiones y los manejadores siguen en OrdenesCompraPage: aquí solo se pinta.
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Check, Download } from 'lucide-react';
+import { Plus, Check, Download } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, TiraCifras, BarraFiltros, FiltroMenu, Segmentado, Tabla, Estado, Fecha, Boton,
   useEsCelular,

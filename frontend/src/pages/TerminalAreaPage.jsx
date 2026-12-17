@@ -7,7 +7,7 @@ import {
     Truck,
     Hammer,
     Wrench,
-} from 'lucide-react';
+} from '../iconos-3g';
 import produccionService from '../services/produccion.service';
 import toast from 'react-hot-toast';
 import VistaTerminalCodigo from '../rediseno2/piso/VistaTerminalCodigo';

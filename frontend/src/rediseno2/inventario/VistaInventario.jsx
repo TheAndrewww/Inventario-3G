@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, ScanLine, Tags, SlidersHorizontal, Lock, Unlock, Warehouse, Columns3, PackagePlus, PackageMinus, Eye, MapPin,
   Ban, RotateCcw, Trash2, ChevronDown, Settings2, Wrench, Package, Wand2,
-} from 'lucide-react';
+} from '../../iconos-3g';
 // 10-dic-2026 · El botón de fotos usa el mismo rol que tenía la liga del riel.
 import { rolPuedeVer } from '../../components/layout/Sidebar';
 import { useArmazon } from '../fundacion/contexto';

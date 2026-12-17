@@ -151,7 +151,7 @@ test('Drive y B2 siguen directos; Ventas se cancela en visor y miniatura', async
         esArchivoDeVentas,
       },
       '../../rediseno2/produccion/VistaCarpeta': {},
-      'lucide-react': {},
+      '../../iconos-3g': {},
     };
     const Controlador = ventas ? class extends AbortController {
       constructor() { super(); controladores.push(this); }

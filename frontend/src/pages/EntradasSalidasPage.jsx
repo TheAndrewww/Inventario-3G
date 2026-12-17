@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Factory, Hammer, PaintBucket } from 'lucide-react';
+import { Factory, Hammer, PaintBucket } from '../iconos-3g';
 import toast from 'react-hot-toast';
 import articulosService from '../services/articulos.service';
 import camionetasService from '../services/camionetas.service';

@@ -18,7 +18,7 @@
 // (ejemplo), vacio («Ningún proveedor coincide»), deshabilitado. Casilla: marcada, alCambiar(bool), texto, mixta,
 // soloCasilla (sin texto visible; usa etiqueta), deshabilitado. Interruptor: activo, alCambiar(bool), texto, deshabilitado.
 import { Children, cloneElement, forwardRef, isValidElement, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Minus, Search } from 'lucide-react';
+import { Check, ChevronDown, Minus, Search } from '../../../iconos-3g';
 import { clases } from '../formato';
 
 export function Campo({ etiqueta, ayuda, error, requerido = false, id, ancho, icono: Icono, className, children }) {

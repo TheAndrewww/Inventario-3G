@@ -20,8 +20,8 @@ const raizDiseno = ':root[data-diseno="3g"]';
 // 14-dic-2026 · Fija las huellas oficiales y las dos huellas con el nombre local.
 it('trae el paquete 2.3.0 y los planos con las huellas aprobadas', () => {
   const huellas = {
-    'diseno-3g.css': 'fc6a7994153ad5465c42dfc72ec2637e9afbd517167686f926838b05b9b3deac',
-    'diseno-3g.js': '785699973b887a8bf9a3cf36b727f8c87097210ccfa297ae025216c41322a77b',
+    'diseno-3g.css': '5ff042e7fda1690731996dd0f72352880f383dd3bd8ae0d7e315e6853d1a824f',
+    'diseno-3g.js': '0e7da25a869e86fa620548c0e89d928ca215337a4601e3aea6c2a79d478c3237',
     'sistemas.json': 'c6a6854f1b70af42839aa7762b8c54cb22d7dcb9055cf0c4a1d0884646930cb5',
     'fondos/fondo-plano-a.svg': '21ae7a8614199f169dd5cbda97c202830d96726d592c4b1a08d99761548ea76e',
     'fondos/fondo-plano-b.svg': 'b2f43552e8937c6f5793cb14d56fc50eff8c5f681274d6e7faedbd372ca144bb',

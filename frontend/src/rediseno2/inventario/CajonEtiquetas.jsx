@@ -3,7 +3,7 @@
 // unidad) y al pie «Generar PDF de N etiquetas». Los filtros, la selección y el PDF son los de la página (mismo estado y
 // mismos manejadores: handleSeleccionarTodosEtiquetas, handleToggleArticuloEtiqueta, handleToggleHerramientaEtiquetas,
 // handleToggleUnidadEtiqueta, handleSeleccionarTodasUnidades, handleGenerarEtiquetas).
-import { ChevronDown, ChevronRight, FileDown } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileDown } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonCuerpo, CajonPie } from '../fundacion/piezas/Cajon';
 import { Busqueda } from '../fundacion/piezas/BarraFiltros';
 import { Segmentado } from '../fundacion/piezas/Pestanas';

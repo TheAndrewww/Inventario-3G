@@ -5,7 +5,7 @@
 // <FiltroVarios etiqueta="Para" elegidas={['susana', 'asesor']} alAlternar={(id) => …} alLimpiar={() => …}
 //   opciones={[{ valor: 'produccion', texto: 'Grupo Producción', cuenta: 12 }]} />
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from '../../iconos-3g';
 import { clases, numero } from '../fundacion/formato';
 
 export function FiltroVarios({ etiqueta, opciones = [], elegidas = [], alAlternar, alLimpiar, textoTodos = 'Todos' }) {

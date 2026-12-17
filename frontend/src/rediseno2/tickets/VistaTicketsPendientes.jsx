@@ -5,7 +5,7 @@
 // Completados recientes» y el filtro «Por revisar · cierre de obra» → la lista de trabajo a todo lo ancho, agrupada (lo
 // que hay que revisar primero), con «Preparar» por renglón → checklist en cajón (pantalla completa en celular).
 import { useEffect, useState } from 'react';
-import { Ban, ClipboardList, PackageCheck, RotateCcw, Trash2 } from 'lucide-react';
+import { Ban, ClipboardList, PackageCheck, RotateCcw, Trash2 } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Tabla, Boton, Segmentado, ChipFiltro, Fecha, Estado, MenuAcciones,
   Cajon, CajonCabecera, CajonDecision, CajonCuerpo, useEsCelular, numero, plural, clases,

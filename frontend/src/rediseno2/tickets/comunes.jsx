@@ -8,7 +8,7 @@
 //   <ListaResultados … />                   → resultados bajo el buscador (foto, nombre, clave, existencia, «Agregar»)
 //   <EstadoPistola leyendo activa />        → «Pistola activa» / «Leyendo código…» / «Pistola en pausa»
 import { forwardRef } from 'react';
-import { Minus, Plus, Search, X, ScanLine } from 'lucide-react';
+import { Minus, Plus, Search, X, ScanLine } from '../../iconos-3g';
 import { clases, numero, IndicadorPistola, Miniatura, Cargando } from '../fundacion';
 
 // ───────── Piezas ─────────

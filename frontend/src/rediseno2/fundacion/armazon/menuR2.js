@@ -8,7 +8,7 @@
 //  - Personalizar menú: mismas claves g3-riel-ocultos:<id>, g3-riel-orden:<id> y g3-riel-suborden:<id>:compras.
 //    La primera vez, heredarAjustesDelMenu (menuPlanta.js) copia a esas claves lo que el usuario ya tenía en el menú de
 //    siempre (paneles ocultos, orden y orden de las pestañas de Compras); el armazón lo llama igual que el marco anterior.
-import { ShoppingBag, Package, ClipboardList, CalendarDays, Factory, UserRound, Flag, ArrowUpDown, PackageCheck, AlertCircle, FileText, Truck } from 'lucide-react';
+import { ShoppingBag, Package, ClipboardList, CalendarDays, Factory, UserRound, Flag, ArrowUpDown, PackageCheck, AlertCircle, FileText, Truck } from '../../../iconos-3g';
 import { rutaInicialPorRol } from '../../../components/layout/Sidebar';
 // 11-dic-2026 · El acceso del celular lleva a la misma salida que el riel.
 import { RUTA_SALIDA_SIN_TICKET, TITULO_SALIDA_SIN_TICKET } from '../../../diseno-3g/menuSalidaSinTicket';

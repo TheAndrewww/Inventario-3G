@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { User, Clock, Calendar, AlertTriangle, CheckCircle2, CalendarClock } from 'lucide-react';
+import { User, Clock, Calendar, AlertTriangle, CheckCircle2, CalendarClock } from '../../iconos-3g';
 import { s, px, calcularDiasPorEtapa, esUrgenteMTO } from '../../utils/produccion';
 import { ETAPAS_CONFIG, getColorPorTipo, calcularPorcentaje, usaTimelineSimplificado } from './constants';
 import { tipoTv } from '../../diseno-3g/tvG3';

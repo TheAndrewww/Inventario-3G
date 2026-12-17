@@ -2,7 +2,7 @@
 // <CajonTaxonomia>: lista de lo que hay en el almacén con «Editar» y «Eliminar» (en «⋯») y el botón «Nueva…». Se abre desde
 // el pie de cada menú de filtro («Administrar categorías…»). <DialogosTaxonomia>: los tres formularios cortos de hoy
 // (nueva/editar categoría, ubicación y sección). Mismos permisos, mismas confirmaciones y mismos manejadores de la página.
-import { Pencil, Trash2, Plus } from 'lucide-react';
+import { Pencil, Trash2, Plus } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonCuerpo } from '../fundacion/piezas/Cajon';
 import { Dialogo } from '../fundacion/piezas/Dialogo';
 import { Boton } from '../fundacion/piezas/Boton';

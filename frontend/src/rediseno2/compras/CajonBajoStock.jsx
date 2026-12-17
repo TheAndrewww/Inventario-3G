@@ -2,7 +2,7 @@
 // ModalArticulosEncontrados). Hoy eran tarjetas de 270 px con tres cajas adentro; aquí un renglón por artículo con lo que se
 // decide: existencia contra mínimo, cuándo se movió por última vez y «Crear solicitud». Los filtros de almacén y sección,
 // el PDF y la petición de «última actualización» por artículo son los mismos de hoy.
-import { Download, Plus, CheckCircle2 } from 'lucide-react';
+import { Download, Plus, CheckCircle2 } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonDecision, CajonCuerpo, FiltroMenu, QuitarFiltros, Tabla, Estado, Boton, Miniatura, Fecha,
   cantidad, plural, useEsCelular,

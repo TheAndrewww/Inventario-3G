@@ -6,7 +6,7 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 // TAL-06 (10-dic): el aviso de Ventas lleva su propio ícono.
-import { X, FolderOpen, Lock, AlertCircle } from 'lucide-react';
+import { X, FolderOpen, Lock, AlertCircle } from '../../iconos-3g';
 import { useCapa } from '../fundacion/useCapa';
 import { Cargando, Vacio, ErrorCarga } from '../fundacion/piezas/Estados';
 import { SeccionCajon } from '../fundacion/piezas/Cajon';

@@ -1,7 +1,7 @@
 // Rediseño 2 · Historial (/historial), vista encendida. La página guarda el estado, la carga y el filtro de búsqueda;
 // aquí solo se pinta. Plano (DISENO-v2 §5.2): pestañas de la sección → fila de filtros (búsqueda con foco y fecha) →
 // tabla compacta que cabe, agrupada por día → detalle en cajón con «Descargar PDF» arriba.
-import { Download, History, Printer } from 'lucide-react';
+import { Download, History, Printer } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, Tabla, Boton, Fecha, Estado, Datos,
   Cajon, CajonCabecera, CajonDecision, CajonCuerpo, SeccionCajon,

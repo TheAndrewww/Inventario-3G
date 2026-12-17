@@ -6,7 +6,7 @@
 // Abrir un tipo pide sus unidades como hoy (toggleTipo); asignar, devolver, cambiar condición y nuevo tipo son los
 // diálogos de siempre (cada uno pinta su cajón nuevo encendido).
 import { Fragment, useState } from 'react';
-import { Plus, ChevronDown, ChevronRight, UserCheck, RotateCcw, Settings2, Printer, Wrench } from 'lucide-react';
+import { Plus, ChevronDown, ChevronRight, UserCheck, RotateCcw, Settings2, Printer, Wrench } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, TiraCifras, BarraFiltros, Boton, MenuAcciones, Miniatura, Estado, Fecha, Plazo, Cargando, ErrorCarga, Vacio,
   numero, plural, clases, useEsCelular,

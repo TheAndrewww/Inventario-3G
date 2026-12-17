@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { rolPuedeVer } from '../../components/layout/Sidebar';
-import { ChevronLeft, ChevronRight, Users, RefreshCw, Maximize2, ZoomIn, ZoomOut, CalendarDays, Rows3, ExternalLink } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Users, RefreshCw, Maximize2, ZoomIn, ZoomOut, CalendarDays, Rows3, ExternalLink } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Boton, BotonIcono, Segmentado, FiltroMenu, Tabla,
   Cargando, ErrorCarga, Vacio, TipoTrabajo, useAnchoR2, horaCorta, fechaExacta, plural, clases,

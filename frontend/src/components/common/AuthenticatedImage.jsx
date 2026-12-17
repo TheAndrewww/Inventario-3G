@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
-import { Image as ImageIcon, ImageOff } from 'lucide-react';
+import { Image as ImageIcon, ImageOff } from '../../iconos-3g';
 
 /**
  * Componente que carga imágenes que requieren autenticación

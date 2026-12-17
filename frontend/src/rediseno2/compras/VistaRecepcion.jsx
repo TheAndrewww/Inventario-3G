@@ -4,7 +4,7 @@
 // (con foto de la factura o capturando a mano) y el historial plegado al pie. Todo el estado y las peticiones siguen en
 // RecepcionMercanciaPage y en los componentes de siempre.
 import { useState } from 'react';
-import { PackageCheck, History, Sparkles, ClipboardCheck, ChevronDown, ChevronRight } from 'lucide-react';
+import { PackageCheck, History, Sparkles, ClipboardCheck, ChevronDown, ChevronRight } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, Tabla, Estado, Fecha, Boton, Cajon, CajonCabecera, Segmentado, Seccion, SeccionCajon,
   plural, useEsCelular,

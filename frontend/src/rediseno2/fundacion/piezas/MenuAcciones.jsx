@@ -17,7 +17,7 @@
 // (https://…) sin nuevaPestana es un <a href> real en la misma pestaña, como en Boton (ver comoAbre.js).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, MoreHorizontal } from 'lucide-react';
+import { ExternalLink, MoreHorizontal } from '../../../iconos-3g';
 import { clases } from '../formato';
 import { comoAbre } from './comoAbre';
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FolderOpen, Calendar, User, FileText, AlertCircle, Factory, Hammer } from 'lucide-react';
+import { FolderOpen, Calendar, User, FileText, AlertCircle, Factory, Hammer } from '../../iconos-3g';
 import CarpetaProyectoModal, { Dato } from '../carpetas/CarpetaProyectoModal';
 import { obtenerCarpetaProduccion } from '../../services/produccion.service';
 import { estadoDe, tipoTrabajo } from '../../rediseno2/fundacion/vocabulario';

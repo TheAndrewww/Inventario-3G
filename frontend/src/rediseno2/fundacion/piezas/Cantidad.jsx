@@ -6,7 +6,7 @@
 //
 // Props: valor, alCambiar(numero | texto mientras se escribe), min, max, paso (1), unidad, etiqueta (lectores),
 // deshabilitado, decimales (permite punto decimal al escribir).
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from '../../../iconos-3g';
 import { clases } from '../formato';
 
 export function Cantidad({ valor, alCambiar, min, max, paso = 1, unidad, etiqueta = 'Cantidad', deshabilitado = false, decimales = false, className }) {

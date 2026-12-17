@@ -5,7 +5,7 @@
 // POST /auth/login), mismos mensajes (incluido «Demasiados intentos. Espera N minutos.») y la misma entrada con Cuentas 3G
 // cuando VITE_CUENTAS3G_MODO la pide.
 import { useState } from 'react';
-import { AlertCircle, LogIn, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, LogIn, Eye, EyeOff } from '../../iconos-3g';
 import { Campo, Entrada, Boton } from '../fundacion';
 // 13-dic-2026 · Entrar y el regreso de Cuentas 3G comparten la marca completa.
 import { LogoCompleto } from '../fundacion/MarcaTaller';

@@ -4,7 +4,7 @@
 // «Marcar como leída», «Eliminar» en «⋯», «Marcar todas como leídas», «Ver todas», «Activar notificaciones push» y el sonido.
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, BellRing, Check, CheckCheck, Trash2, X } from 'lucide-react';
+import { Bell, BellRing, Check, CheckCheck, Trash2, X } from '../../../iconos-3g';
 import { useCapa } from '../useCapa';
 import { Boton } from '../piezas/Boton';
 import { MenuAcciones } from '../piezas/MenuAcciones';

@@ -1,6 +1,6 @@
 // Rediseño 2 · Producción · «Ordenar filtros» con flechas (para el celular, la tableta y el teclado, donde arrastrar no
 // sirve). Guarda en la MISMA clave que arrastrar (produccion-filtros-orden:<id>) con la misma función de la página.
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp } from '../../iconos-3g';
 import { Dialogo, Boton, BotonIcono } from '../fundacion';
 import { textoFiltro } from './filtros';
 

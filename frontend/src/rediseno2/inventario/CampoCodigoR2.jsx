@@ -1,7 +1,7 @@
 // Rediseño 2 · grupo inventario · campo del código con escáner de cámara (EAN13InputScanner encendido).
 // El campo, «Escanear» / «Detener» y el área de la cámara (el mismo id que usa la librería). La ayuda va UNA sola vez en
 // el <Campo> de quien lo usa. La cámara la prende y la apaga el componente de siempre.
-import { Camera, X, ScanLine, SwitchCamera } from 'lucide-react';
+import { Camera, X, ScanLine, SwitchCamera } from '../../iconos-3g';
 import { Boton, BotonIcono } from '../fundacion/piezas/Boton';
 import { clases } from '../fundacion/formato';
 import './inventario.css';

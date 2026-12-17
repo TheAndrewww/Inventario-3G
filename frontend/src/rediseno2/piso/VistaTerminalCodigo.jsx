@@ -4,7 +4,7 @@
 // Manufactura» de 80 px y, si la liga trae un área, «Cambiar de área» como acción secundaria. El error se queda en una
 // caja bajo el campo (código equivocado, demasiados intentos, sin internet), como hoy. Mismo formulario y mismo
 // manejador (handleSubmit de la página): la misma petición validar-codigo y el mismo guardado del código.
-import { Lock, LogIn } from 'lucide-react';
+import { Lock, LogIn } from '../../iconos-3g';
 import { MarcoTerminal, CampoCodigo, BotonPiso, useTemaPiso, AREAS } from '../fundacion';
 // 13-dic-2026 · La pantalla del código usa el logo del paquete con el tema de la terminal.
 import { LogoCompleto } from '../fundacion/MarcaTaller';

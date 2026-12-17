@@ -12,7 +12,7 @@
 // pide nada. «Terminar» llama al MISMO manejador de hoy (handleCompletar de la página) con el mismo resguardo de la
 // tarjeta (no deja tocar dos veces mientras se procesa ni durante una actualización).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, FileText, LogOut } from 'lucide-react';
+import { ArrowLeft, FileText, LogOut } from '../../iconos-3g';
 import {
   MarcoTerminal, FilaPiso, BotonPiso, BotonTerminar, VisorPlano, HoraDeDatos, useTemaPiso, useHoraDeDatos, useEsCelular, plural, clases,
   fechaExacta, AREAS,

@@ -3,7 +3,7 @@
 // configurado en una columna angosta a la derecha. Ahora: arriba lo que ya tiene mínimo (lo que se revisa), después lo que se
 // va a agregar con su cantidad, y abajo el catálogo para buscar y agregar; «Guardar» al pie dice cuántos van. Mismos
 // manejadores y mismas peticiones del modal de siempre.
-import { Plus, Pencil, Trash2, X, Wrench } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Wrench } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Tabla, Boton, BotonIcono, Busqueda, Miniatura, Entrada, Cargando, Vacio,
   numero, plural,

@@ -2,7 +2,7 @@
 // Antes: diálogos centrados con cajas de color (azul, verde, gris) y emojis en las condiciones. Ahora: cajones con los
 // datos de la unidad arriba, los mismos campos (cada uno a su medida) y el verbo concreto en el pie. Cada diálogo de
 // siempre (dentro de RentaHerramientasPage) conserva su estado, sus cargas y su envío; aquí solo se pinta.
-import { UserCheck, RotateCcw, Settings2, Plus, Check, Info } from 'lucide-react';
+import { UserCheck, RotateCcw, Settings2, Plus, Check, Info } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Campo, Entrada, Selector, Area, Segmentado, Boton, Datos, Estado, Nota, clases,
 } from '../fundacion';

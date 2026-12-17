@@ -7,7 +7,7 @@ import {
   ArrowLeft,
   AlertCircle,
   Folder,
-} from 'lucide-react';
+} from '../../iconos-3g';
 import api from '../../services/api';
 import VistaCarpeta from '../../rediseno2/produccion/VistaCarpeta';
 // TAL-06 (10-dic-2026): la cola se comparte entre todas las miniaturas de Ventas.

@@ -1,7 +1,7 @@
 // Rediseño 2 · Compras · conteo de una recepción por factura en cajón (vista ENCENDIDA de ConteoRecepcionModal).
 // Lo facturado contra lo que realmente se contó; la diferencia con signo y color, y lo que se le reportará a Compras.
 // «Cerrar conteo» usa la misma confirmación (con antes → después) y la misma petición de hoy.
-import { ClipboardCheck, Clock } from 'lucide-react';
+import { ClipboardCheck, Clock } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Tabla, Boton, Nota, cantidad, numero, plural } from '../fundacion';
 import './compras.css';
 

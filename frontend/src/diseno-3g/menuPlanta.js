@@ -5,7 +5,7 @@ import {
   Package, ClipboardList, ArrowUpDown, ClipboardCheck, Inbox, Layers, PackageOpen, Wand2, AlertCircle, FileText,
   PackageCheck, AlertTriangle, Truck, Factory, Gauge, Flag, CalendarDays, Briefcase, Wrench, UserRound, UserCog,
   BarChart3, ShoppingCart, History, ShoppingBag, Megaphone, Tablet,
-} from 'lucide-react';
+} from '../iconos-3g';
 // 11-dic-2026 · El riel y sus pestañas comparten el permiso de Herramientas de renta.
 import { ALL_MENU_ITEMS, MENU_GRUPOS, opcionesMenu, rolesDeRuta } from '../components/layout/Sidebar';
 // 11-dic-2026 · La salida sin ticket se ubica en el mismo grupo de Almacén.

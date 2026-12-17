@@ -9,7 +9,7 @@
 // Vacio: icono, titulo, texto, accion ({texto, alHacer | href, icono} o un nodo), sinResultados + busqueda + donde + alQuitar.
 // ErrorCarga: titulo, mensaje, motivo (lo que dijo el servidor; «Network Error» y parecidos se dicen en palabras con motivoLegible), alReintentar (la MISMA función de carga de la
 // página), sinConexion (texto de sin internet), reintentando.
-import { AlertCircle, RotateCw, SearchX, WifiOff } from 'lucide-react';
+import { AlertCircle, RotateCw, SearchX, WifiOff } from '../../../iconos-3g';
 import { Boton } from './Boton';
 import { clases, motivoLegible } from '../formato';
 

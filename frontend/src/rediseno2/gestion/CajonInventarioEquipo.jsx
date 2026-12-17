@@ -3,7 +3,7 @@
 // «Sin configurar»; «Cerrar» gris a todo lo ancho como única acción. Ahora: cifras que filtran (lo que falta primero), una
 // tabla con lo vacío arriba y los números a la derecha. Mismo resumen que pide el modal de siempre (no pide nada más).
 import { useState } from 'react';
-import { Package } from 'lucide-react';
+import { Package } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, SeccionCajon, TiraCifras, Tabla, Estado, Cargando, ErrorCarga, Vacio, numero, plural,
 } from '../fundacion';

@@ -1,6 +1,6 @@
 // En Dirección se consulta primero el resumen. Las acciones y sus confirmaciones son las de Planta.
 import { useId, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, FolderOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, FolderOpen } from '../../iconos-3g';
 import { Boton } from '../fundacion/piezas/Boton';
 import { Cajon, CajonCabecera, CajonCuerpo } from '../fundacion/piezas/Cajon';
 import { TipoTrabajo } from '../fundacion/piezas/Estado';

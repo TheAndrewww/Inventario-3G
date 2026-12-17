@@ -2,7 +2,7 @@
 // El almacén es un filtro de la fila (cambiar es elegir otro); la tabla trae «Descontar» CON TEXTO en cada renglón (hoy era
 // un guion naranja). En Membranas el renglón despliega sus rollos y cada uno trae «Descontar metros». Los diálogos dicen
 // cuánto hay, la cantidad en grande con «Todo» y la vista previa «48 → 40 pzas». Mismo estado y mismas peticiones.
-import { Minus, Layers, ChevronDown, ChevronRight, Warehouse } from 'lucide-react';
+import { Minus, Layers, ChevronDown, ChevronRight, Warehouse } from '../../iconos-3g';
 import { Pagina } from '../fundacion/piezas/Pagina';
 import { EncabezadoPagina } from '../fundacion/piezas/EncabezadoPagina';
 import { BarraFiltros, FiltroMenu } from '../fundacion/piezas/BarraFiltros';

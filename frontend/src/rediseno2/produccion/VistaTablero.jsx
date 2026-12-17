@@ -8,7 +8,7 @@ import { marco } from '../../marco/enMarco';
 import { FilaDireccion, TarjetaDireccion } from './FilaDireccion';
 import { Segmentado } from '../fundacion/piezas/Pestanas';
 import { Selector } from '../fundacion/piezas/Campos';
-import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload, LayoutGrid, List } from 'lucide-react';
+import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload, LayoutGrid, List } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, Boton, plural, numero, clases, useEsCelular,
 } from '../fundacion';

@@ -6,7 +6,7 @@
 //
 // No pide nada: todo lo que hace llama a los manejadores de la página (abrir detalle, entrada, salida, desplegar unidades…).
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Eye, Download, Printer, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eye, Download, Printer, Loader2 } from '../../iconos-3g';
 import { Lista, FilaLista } from '../fundacion/piezas/FilaLista';
 import { MenuAcciones } from '../fundacion/piezas/MenuAcciones';
 import { Boton } from '../fundacion/piezas/Boton';

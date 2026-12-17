@@ -1,7 +1,7 @@
 // Rediseño 2 · Compras · confirmar «Cancelar solicitud» (vista ENCENDIDA de CancelarSolicitudModal). Es destructivo: va en un
 // diálogo corto con lo que se cancela, el motivo obligatorio (10 letras o más, como hoy) y «No cancelar» como salida.
 import { useId } from 'react';
-import { XCircle } from 'lucide-react';
+import { XCircle } from '../../iconos-3g';
 import { Dialogo, Datos, Campo, Area, Boton, Nota, cantidad } from '../fundacion';
 import './compras.css';
 

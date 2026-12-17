@@ -8,7 +8,7 @@
 //   observaciones={obs} alCambiarObservaciones={setObs} ejemploObservaciones="…"
 //   previa={{ antes: '48', despues: '58', unidad: 'pzas', tono: null, aviso: null }}
 //   boton={{ texto: 'Registrar entrada de 10 pzas', alHacer: guardar, cargando, deshabilitado }} nota="…" />
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight } from '../../iconos-3g';
 import { Dialogo } from '../fundacion/piezas/Dialogo';
 import { Boton } from '../fundacion/piezas/Boton';
 import { Campo, Entrada } from '../fundacion/piezas/Campos';

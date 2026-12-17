@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, X, Check, RotateCw } from 'lucide-react';
+import { Camera, X, Check, RotateCw } from '../../iconos-3g';
 import { Modal } from './index';
 import { Boton } from '../../rediseno2/fundacion/piezas/Boton';
 

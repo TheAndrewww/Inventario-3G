@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { Camera, X, AlertCircle, SwitchCamera } from 'lucide-react';
+import { Camera, X, AlertCircle, SwitchCamera } from '../../iconos-3g';
 import toast from 'react-hot-toast';
 import articulosService from '../../services/articulos.service';
 

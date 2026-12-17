@@ -8,7 +8,7 @@
 //     «Sincronizar y generar todo» es la única acción principal; «Solo leer la lista» es secundaria.
 // Datos, carga cada hora, vistas contadas, manejadores y avisos son los de la página: aquí solo se pinta.
 import { useState } from 'react';
-import { FileText, ImageOff, Maximize2, Minimize2, RefreshCw, RotateCcw, Settings, Sparkles } from 'lucide-react';
+import { FileText, ImageOff, Maximize2, Minimize2, RefreshCw, RotateCcw, Settings, Sparkles } from '../../iconos-3g';
 import {
   AvisosFlotantes, Boton, Cajon, CajonCabecera, CajonCuerpo, CajonDecision, Estado, SeccionCajon, useTemaPiso, horaCorta, plural, clases,
   estadoDe,

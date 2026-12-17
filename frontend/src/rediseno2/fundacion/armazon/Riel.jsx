@@ -4,7 +4,7 @@
 // sesión al pie. Personalizar menú: mismas claves g3-riel-ocultos / g3-riel-orden / g3-riel-suborden:<id>:compras.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { GripVertical, Eye, EyeOff, RotateCcw, Check, SlidersHorizontal, X, Menu, LogOut, Sun, Moon, SunMoon, ChevronDown } from 'lucide-react';
+import { GripVertical, Eye, EyeOff, RotateCcw, Check, SlidersHorizontal, X, Menu, LogOut, Sun, Moon, SunMoon, ChevronDown } from '../../../iconos-3g';
 import { useCapa } from '../useCapa';
 import { useTemaR2 } from '../useDiseno3G';
 import { iniciales, clases } from '../formato';

@@ -1044,3 +1044,13 @@
   /* v2.3.0 · Evita que el plano B quede encima del A. */
   [data-diseno="3g"] .g3-fondo-planos::after { opacity: 0; }
 }
+
+/* Trazo bicolor 3G. En botones sólidos y estados se respeta la tinta del control. */
+:is(.g3-btn--primario, .g3-btn--peligro, .g3-btn--destructivo, .g3-caja, .g3-insignia,
+    .red, .pri, .btn-primary, .btn--primario, .btn-primario, .btn-rojo, .primario, .primary, .btn-danger,
+    .badge, .pill, .chip, .prod-plazo, .bg-primary, .bg-destructive, .bg-red-600, .bg-red-700,
+    .text-white, .text-primary-foreground, .text-destructive-foreground,
+    [class*="bg-[#be202e]"], [class*="bg-[#BE202E]"], [class*="text-emerald-"], [class*="text-amber-"],
+    [class*="text-green-"], [class*="text-orange-"], [class*="text-blue-"]) {
+  --g3-icono-detalle: currentColor;
+}

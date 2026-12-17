@@ -24,7 +24,7 @@
 // queden encima, como hoy.
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { X } from '../../../iconos-3g';
 import { useCapa } from '../useCapa';
 import { confirmarG3 } from '../../../diseno-3g/dialogosG3';
 import { clases } from '../formato';

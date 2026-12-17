@@ -6,7 +6,7 @@
 // con «Aplicar N ajustes». El resumen (cifras, estado del stock, más consumidos y valoración) va en su propia pestaña.
 // Mismo reporte, mismo período, misma selección, la misma vista previa antes → después y la misma petición de ReportesPage.
 import { useState } from 'react';
-import { RefreshCw, Check, Sparkles } from 'lucide-react';
+import { RefreshCw, Check, Sparkles } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Pestanas, BarraFiltros, FiltroMenu, Selector, Tabla, Estado, BarraAccion, TiraCifras, Seccion, Cargando, ErrorCarga, Vacio,
   Nota, Dialogo, Boton, Casilla, numero, dinero, plural, clases, useEsCelular,

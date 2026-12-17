@@ -4,7 +4,7 @@
 // filtro: se cuenta con el mismo hook, así el número siempre cuadra con la lista. No pide nada.
 // Para la revisión final: TiraCifras de la fundación corta en 6 cifras y no se arrastra; aquí hay 8 y se arrastran.
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check } from '../../iconos-3g';
 import { useProduccionFilters } from '../../hooks/useProduccionFilters';
 import { clases, numero } from '../fundacion/formato';
 import { AYUDA_FILTRO, textoFiltro } from './filtros';

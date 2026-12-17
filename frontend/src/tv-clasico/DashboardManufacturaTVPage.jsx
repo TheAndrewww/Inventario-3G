@@ -1,7 +1,7 @@
 // TV clásica (19-oct-2026, a pedido del usuario): copia de la versión de ANTES del Diseño 3G (b411ea5^), fondo blanco y logos.
 // No usar useDiseno3G aquí ni borrar con la limpieza de lo VIEJO del 24-oct. Ver tv-clasico/rutasTvClasica.js.
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { ZoomIn, ZoomOut, RotateCw, Clock, AlertTriangle, Calendar } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCw, Clock, AlertTriangle, Calendar } from '../iconos-3g';
 import Loader from './Loader';
 import { Toaster } from 'react-hot-toast';
 import { useProduccionData } from '../hooks/useProduccionData';

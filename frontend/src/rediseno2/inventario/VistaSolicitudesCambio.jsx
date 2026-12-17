@@ -4,7 +4,7 @@
 // almacén (configuración rara y de riesgo) pasa a «Más acciones», en un cajón corto con su explicación.
 // Mismas confirmaciones (aprobar) y el mismo motivo (rechazar): son los manejadores de la página.
 import { useState } from 'react';
-import { RefreshCw, Check, SlidersHorizontal, ArrowRight } from 'lucide-react';
+import { RefreshCw, Check, SlidersHorizontal, ArrowRight } from '../../iconos-3g';
 import { Pagina } from '../fundacion/piezas/Pagina';
 import { EncabezadoPagina } from '../fundacion/piezas/EncabezadoPagina';
 import { Pestanas } from '../fundacion/piezas/Pestanas';

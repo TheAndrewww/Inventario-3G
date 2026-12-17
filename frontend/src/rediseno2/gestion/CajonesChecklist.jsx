@@ -4,7 +4,7 @@
 // dicho solo por el color del ícono. Ahora: cajones con pestañas subrayadas, tablas por sección en oración y el enlace en
 // texto («Sin artículos enlazados», «1 artículo enlazado»). Cada componente de siempre conserva su estado, sus cargas y
 // sus manejadores; aquí solo se pinta.
-import { Upload, Link2, Trash2, Plus, ClipboardList, FileSpreadsheet, Check, ChevronDown, ChevronRight, Package, Sparkles } from 'lucide-react';
+import { Upload, Link2, Trash2, Plus, ClipboardList, FileSpreadsheet, Check, ChevronDown, ChevronRight, Package, Sparkles } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonDecision, CajonCuerpo, CajonPie, SeccionCajon, Pestanas, Tabla, Boton, Busqueda, Selector, Casilla,
   Miniatura, Cargando, Vacio, Nota, numero, plural, clases,

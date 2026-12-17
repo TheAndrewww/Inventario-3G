@@ -1,6 +1,6 @@
 // Rediseño 2 · Compras · «Editar orden» en cajón ancho (vista ENCENDIDA de EditarOrdenModal). Mismos campos, mismo
 // buscador de artículos (10 resultados) y el mismo envío; la orden se ve primero y se agrega abajo.
-import { Search, X, Save, Plus } from 'lucide-react';
+import { Search, X, Save, Plus } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Campo, Entrada, Area, Selector, Boton, BotonIcono, Nota, dinero,
   cantidad, plural,
