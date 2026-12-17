@@ -1,6 +1,14 @@
 import { Op, col } from 'sequelize';
 import { canalOficina } from './canalOficina.js';
-import { Usuario, SolicitudCompra, Articulo, OrdenCompra, DetalleOrdenCompra, Proveedor } from './models/index.js';
+import {
+  Usuario,
+  SolicitudCompra,
+  Articulo,
+  Categoria,
+  OrdenCompra,
+  DetalleOrdenCompra,
+  Proveedor,
+} from './models/index.js';
 import {
   crearOrdenDesdeSolicitudes,
   crearSolicitudCompraManual,
@@ -70,6 +78,8 @@ export async function comprasOficina() {
         'prioridad',
         'created_at',
       ],
+      // 16-dic-2026 · Quién pidió, como en Solicitudes de compra de Planta.
+      include: [{ model: Usuario, as: 'solicitante', attributes: ['nombre', 'rol'], required: false }],
       order: [['id', 'ASC']],
     }),
     OrdenCompra.findAll({
@@ -98,12 +108,25 @@ export async function comprasOficina() {
   const articulos = ids.length
     ? await Articulo.findAll({
         where: { id: { [Op.in]: ids } },
-        attributes: ['id', 'nombre', 'proveedor_id'],
+        // 16-dic-2026 · Existencia, mínimo y categoría para pintar la tabla igual que Planta.
+        attributes: ['id', 'nombre', 'proveedor_id', 'unidad', 'stock_actual', 'stock_minimo'],
+        include: [{ model: Categoria, as: 'categoria', attributes: ['nombre'], required: false }],
         order: [['id', 'ASC']],
-        raw: true,
       })
     : [];
-  return { articulos, proveedores, solicitudes, ordenes, detalles };
+  return {
+    articulos: articulos.map((a) => {
+      const { categoria, ...resto } = a.get({ plain: true });
+      return { ...resto, categoria: categoria?.nombre || null };
+    }),
+    proveedores,
+    solicitudes: solicitudes.map((x) => {
+      const { solicitante, ...resto } = x.get({ plain: true });
+      return { ...resto, solicitante: solicitante?.nombre || null, solicitante_rol: solicitante?.rol || null };
+    }),
+    ordenes,
+    detalles,
+  };
 }
 
 // Cada persona de Dirección conserva su propio usuario. Las dos cuentas de una
