@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createHmac, randomBytes } from 'node:crypto';
 import express from 'express';
+import { canalOficina } from '../src/canalOficina.js';
 import { panelAlmacen } from '../src/panelAlmacen/panel.js';
 
 test('Firma específica, perfil de Dirección activo y solo consulta', async (t) => {
@@ -23,10 +24,11 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       inventario: async (q, pagina, bajo) => ({ q, pagina, bajo }),
     }),
   );
+  app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
   const srv = app.listen(0, 'localhost');
   t.after(() => srv.close());
   await once(srv, 'listening');
-  const enviar = (extra = {}) => {
+  const enviar = (extra = {}, ruta = '') => {
     const body = JSON.stringify({
       destino: 'PLANTA_ALMACEN_CONSULTA',
       sub: 'prueba',
@@ -36,7 +38,7 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       datos: { pagina: 1, q: 'test', bajo: true },
       ...extra,
     });
-    return fetch('http://localhost:' + srv.address().port, {
+    return fetch('http://localhost:' + srv.address().port + ruta, {
       method: 'POST',
       body,
       headers: {
@@ -72,7 +74,31 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   perfil.rol = 'compras';
   assert.equal((await enviar()).status, 403);
   perfil.rol = 'administrador';
+  const trabajador = { sub: 'almacen-1' };
+  const enlace = { ...trabajador, id: 23, correo: 'almacen@example.invalid' };
+  const original = { ...perfil };
+  Object.assign(perfil, { id: 23, rol: 'almacen', email: 'ALMACEN@example.invalid' });
+  for (const valor of [undefined, '{', '{}', JSON.stringify({ ...enlace, id: 0 })]) {
+    env.ALMACEN_TITULAR = valor;
+    assert.equal((await enviar(trabajador)).status, 403);
+  }
+  env.ALMACEN_TITULAR = JSON.stringify(enlace);
+  const consulta = { ...trabajador, nonce: randomBytes(16).toString('hex') };
+  assert.equal((await enviar(consulta)).status, 200);
+  assert.equal((await enviar(consulta)).status, 403);
+  assert.equal((await enviar({ ...trabajador, destino: 'PLANTA' }, '/oficina')).status, 403);
+  assert.equal((await enviar({ sub: 'almacen-2' })).status, 403);
+  assert.equal((await enviar({ ...trabajador, accion: 'recibir' })).status, 400);
+  assert.equal((await enviar({ ...trabajador, datos: { sub: 'prueba', q: '', pagina: 1 } })).status, 400);
+  for (const cambio of [{ id: 7 }, { activo: false }, { rol: 'administrador' }, { email: 'otro@example.invalid' }]) {
+    const anterior = { ...perfil };
+    Object.assign(perfil, cambio);
+    assert.equal((await enviar(trabajador)).status, 403);
+    Object.assign(perfil, anterior);
+  }
+  Object.assign(perfil, original);
   env.PANEL_ALMACEN_CONSULTA = '0';
+  assert.equal((await enviar(trabajador)).status, 403);
   assert.equal((await enviar()).status, 403);
 });
 
