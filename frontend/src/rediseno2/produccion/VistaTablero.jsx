@@ -3,7 +3,9 @@
 // 19-oct-2026 (a pedido del usuario: «mantén la estructura anterior con el diseño nuevo»), la tarjeta de siempre por obra
 // (botones de etapa ahí mismo, fecha máxima, cita del calendario) agrupada por lo que se decide y con color por urgencia.
 // Todo lo que pinta sale de la página: mismos datos, mismos filtros, mismos manejadores.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { marco } from '../../marco/enMarco';
+import { FilaDireccion } from './FilaDireccion';
 import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload } from 'lucide-react';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, Boton, plural, numero, clases, useEsCelular,
@@ -57,6 +59,7 @@ export default function VistaTablero({
   traerDesdeOperacion,
 }) {
   const celular = useEsCelular();
+  const enFilas = useSyncExternalStore(marco.suscribir, marco.enDireccion, marco.enDireccion);
   // 11-dic-2026 · Almacén ve el botón «Nuevo proyecto» con el permiso activo.
   const estadoAlmacen = usePermisosAlmacen(usuario);
   const puedeCrear = !esAlmacen || estadoAlmacen?.activo === true;
@@ -122,7 +125,8 @@ export default function VistaTablero({
     };
 
   return (
-    <Pagina titulo="Tablero de producción" densidad="comoda" className="r2-prod-tablero">
+    <Pagina titulo="Tablero de producción" densidad={enFilas ? 'compacta' : 'comoda'}
+      className={clases('r2-prod-tablero', enFilas && 'r2-prod-direccion')}>
       <EncabezadoPagina titulo="Tablero de producción" dato={dato}
         ayuda={esAlmacen ? 'Vista de almacén: solo obras en producción. En el cajón de cada obra puedes marcar manufactura y herrería.' : null}
         masAcciones={masAcciones || []}
@@ -160,8 +164,9 @@ export default function VistaTablero({
               <div className="r2-prod-grupo-lista">
                 {g.filas.map(({ p }) => (
                   <article key={p.id} className={clases('r2-prod-tarjeta', p.prioridad === 1 && 'r2-prod-tarjeta--urgente')}>
-                    {p.prioridad === 1 && <span className="r2-prod-tarjeta-prioridad">Prioridad urgente</span>}
+                    {!enFilas && p.prioridad === 1 && <span className="r2-prod-tarjeta-prioridad">Prioridad urgente</span>}
                     <ProyectoTimeline
+                      Fila={enFilas ? FilaDireccion : null}
                       proyecto={p}
                       onAbrirCarpeta={() => setProyectoCarpeta(p)}
                       onCompletar={esAlmacen ? undefined : completarEtapa}

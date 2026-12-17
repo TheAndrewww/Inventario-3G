@@ -33,6 +33,27 @@ function ventanaDePrueba({ enIframe = true, search = '?marco=inicio', origen = O
   return { ventana, salientes, recibir, escuchas };
 }
 
+it('solo el Inicio verificado selecciona la presentación de Dirección en un marco activo', () => {
+  for (const enIframe of [true, false]) {
+    const { ventana, recibir } = ventanaDePrueba({ enIframe });
+    const panel = crearMarco(ventana, '1');
+    const vista = { presentacion: 'direccion' };
+    assert.equal(panel.enDireccion(), false);
+    recibir('visible', vista, { origin: otroOrigen });
+    recibir('visible', vista, { source: {} });
+    assert.equal(panel.enDireccion(), false);
+    recibir('visible', vista);
+    assert.equal(panel.enDireccion(), enIframe);
+    recibir('oculto');
+    assert.equal(panel.enDireccion(), enIframe);
+    recibir('visible', {});
+    assert.equal(panel.enDireccion(), false);
+    recibir('visible', vista);
+    recibir('salir');
+    assert.equal(panel.enDireccion(), false);
+  }
+});
+
 describe('bandera de Vercel', () => {
   it('solo admite el texto exacto del origen de Inicio y registra como inválidos los demás valores', () => {
     assert.equal(origenPermitido(ORIGEN_INICIO), true);

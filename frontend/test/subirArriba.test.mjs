@@ -60,7 +60,9 @@ const STUBS = {
   useSubirProduccion: 'export const useSubirProduccion = () => globalThis.__subida;',
   CajonSubirProduccionMentira: `export const CajonSubirProduccion = (p) => { globalThis.__cajon = p; return null; };`,
   ProyectoCarpetaModal: 'export default () => null;',
-  ProyectoTimeline: 'export default () => null;',
+  marcoDireccion: 'export const marco = { suscribir: () => () => {}, enDireccion: () => !!globalThis.__direccion };',
+  ProyectoTimeline: `import { createElement as h } from 'react';
+    export default ({ Fila, proyecto }) => Fila ? h(Fila, { proyecto, pie: h('button', null, 'Pausar') }) : h('div', null, 'Tarjeta de Planta');`,
   TiraFiltrosObras: 'export const TiraFiltrosObras = () => null;',
   DialogoOrdenFiltros: 'export const DialogoOrdenFiltros = () => null;',
   CajonNuevoProyecto: 'export const CajonNuevoProyecto = () => null;',
@@ -105,6 +107,7 @@ before(async () => {
   (ruta, importador) => {
     if (!/VistaTablero\.jsx$/.test(importador || '')) return null;
     if (ruta === '../fundacion') return 'fundacion';
+    if (ruta === '../../marco/enMarco') return 'marcoDireccion';
     if (ruta === './CajonSubirProduccion') return 'CajonSubirProduccionMentira';
     const nombre = ['useSubirProduccion', 'ProyectoCarpetaModal', 'ProyectoTimeline', 'TiraFiltrosObras', 'DialogoOrdenFiltros', 'CajonNuevoProyecto']
       .find((n) => ruta.endsWith(n));
@@ -202,4 +205,23 @@ describe('el cajón «Subir producción»', () => {
     assert.ok(!html.includes('Suelta aquí los PDF'));
     assert.ok(!html.includes('Buscar obra'));
   });
+});
+
+it('Dirección conserva carpeta, avance, plazo y controles. El tablero independiente sigue usando tarjetas', () => {
+  const obra = { ...OBRAS[1], fecha_limite: '2026-12-15', diasRestantes: -1, tiene_manufactura: true };
+  const datos = { proyectos: [obra], proyectosFiltrados: [obra], proyectosVisibles: [obra] };
+  const pintar = () => tablero({ activo: false }, datos);
+  assert.match(pintar(), /Tarjeta de Planta/);
+  try {
+    globalThis.__direccion = true;
+    const html = pintar();
+    assert.match(html, /Abrir carpeta de Obra Álamo/);
+    assert.match(html, /<progress .*value="60"/);
+    assert.match(html, /1 día tarde/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.match(html, /Etapas y acciones/);
+    assert.match(html, /Pausar/);
+  } finally {
+    delete globalThis.__direccion;
+  }
 });
