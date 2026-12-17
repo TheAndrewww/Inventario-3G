@@ -1,6 +1,7 @@
 import { canalOficina } from '../canalOficina.js';
 import { accesoInventario } from '../middleware/auth.middleware.js';
 import { serviciosPlanta } from './planta.js';
+import { titularAlmacen } from './titular.js';
 
 import { Rechazo } from './rechazo.js';
 const exigir = (ok, mensaje = 'Revisa los datos del registro.') => {
@@ -35,18 +36,20 @@ export async function consultar(accion, b, s) {
   }
 }
 
-// Misma identificación que Oficina en Planta. Solo se admiten cuentas de Dirección
-// vinculadas individualmente a un usuario administrador activo. Sin rol delegado.
+// Cada consulta comprueba el usuario activo de Planta y su rol real. Sin rol delegado.
 export function panelAlmacen(env = process.env, s = serviciosPlanta) {
   return [
     ...canalOficina('PLANTA_ALMACEN_CONSULTA', env),
     async (req, res, next) => {
       const { sub } = res.locals.oficina;
-      let perfil;
-      try {
-        const mapa = JSON.parse(env.OFICINA_DIRECCION_USUARIOS);
-        if (Object.hasOwn(mapa, sub)) perfil = mapa[sub];
-      } catch {}
+      const titular = titularAlmacen(sub, env);
+      let perfil = titular;
+      if (!titular && (env.OFICINA_DIRECCION_SUB || '').split(',').includes(sub)) {
+        try {
+          const mapa = JSON.parse(env.OFICINA_DIRECCION_USUARIOS);
+          if (Object.hasOwn(mapa, sub)) perfil = mapa[sub];
+        } catch {}
+      }
       const negar = () =>
         res.status(403).json({ error: 'Esta cuenta no tiene acceso a la consulta de Almacén.' });
       const id = Number(perfil?.id);
@@ -58,7 +61,7 @@ export function panelAlmacen(env = process.env, s = serviciosPlanta) {
         !u ||
         !u.activo ||
         u.id !== id ||
-        u.rol !== 'administrador' ||
+        u.rol !== (titular ? 'almacen' : 'administrador') ||
         u.email?.trim().toLowerCase() !== correo
       )
         return negar();

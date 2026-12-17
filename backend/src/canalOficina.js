@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { raw } from 'express';
+import { titularAlmacen } from './panelAlmacen/titular.js';
 
 // Canal exclusivo de Oficina. La firma cubre los bytes exactos, el destino y la identidad.
 // Nunca se convierte en una sesión del panel general.
@@ -36,7 +37,9 @@ export function canalOficina(destino, env = process.env) {
         sobre.destino !== destino ||
         typeof sobre.sub !== 'string' ||
         !sobre.sub.trim() ||
-        (sobre.sub !== env.OFICINA_SUB && !(env.OFICINA_DIRECCION_SUB || '').split(',').includes(sobre.sub)) ||
+        (sobre.sub !== env.OFICINA_SUB &&
+          !(env.OFICINA_DIRECCION_SUB || '').split(',').includes(sobre.sub) &&
+          !(destino === 'PLANTA_ALMACEN_CONSULTA' && titularAlmacen(sobre.sub, env))) ||
         !Number.isSafeInteger(sobre.ts) ||
         Math.abs(ahora - sobre.ts) > 60000 ||
         !/^[a-f0-9]{32}$/.test(sobre.nonce) ||
