@@ -5,14 +5,16 @@
 // Todo lo que pinta sale de la página: mismos datos, mismos filtros, mismos manejadores.
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { marco } from '../../marco/enMarco';
-import { FilaDireccion } from './FilaDireccion';
-import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload } from 'lucide-react';
+import { FilaDireccion, TarjetaDireccion } from './FilaDireccion';
+import { Segmentado } from '../fundacion/piezas/Pestanas';
+import { Selector } from '../fundacion/piezas/Campos';
+import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload, LayoutGrid, List } from 'lucide-react';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, Boton, plural, numero, clases, useEsCelular,
 } from '../fundacion';
 import ProyectoCarpetaModal from '../../components/produccion/ProyectoCarpetaModal';
 import ProyectoTimeline from '../../components/produccion/ProyectoTimeline';
-import { atrasoDe, grupoDe, agrupar, GRUPOS_TABLERO, horaDe } from './obras';
+import { atrasoDe, grupoDe, agrupar, GRUPOS_TABLERO, horaDe, coincideDireccion } from './obras';
 import { TiraFiltrosObras } from './TiraFiltrosObras';
 import { DialogoOrdenFiltros } from './DialogoOrdenFiltros';
 import { CajonNuevoProyecto } from './CajonNuevoProyecto';
@@ -27,6 +29,12 @@ import './produccion.css';
 // etapa ahí mismo, la fecha máxima y la cita del calendario (ProyectoTimeline, la misma de siempre), agrupadas por lo que se
 // decide. Cada grupo tiene su color (escala de urgencia): Atrasadas rojo → Vencen esta semana ámbar → En tiempo verde →
 // Listas para instalar azul → Pausadas y cerradas gris. La obra con prioridad «Urgente» lleva su marca.
+const vistasDireccion = [
+  { valor: 'tarjetas', texto: 'Tarjetas', icono: LayoutGrid },
+  { valor: 'lista', texto: 'Lista', icono: List },
+];
+const normalizar = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
 const leerObra = (p) => ({ p, grupo: grupoDe(p, atrasoDe(p)) });
 
 // Conteo por etapa que da el servidor: lo que hoy salía en las 4 tarjetas (En diseño, En compras, En producción,
@@ -59,7 +67,30 @@ export default function VistaTablero({
   traerDesdeOperacion,
 }) {
   const celular = useEsCelular();
-  const enFilas = useSyncExternalStore(marco.suscribir, marco.enDireccion, marco.enDireccion);
+  const direccion = useSyncExternalStore(marco.suscribir, marco.enDireccion, marco.enDireccion);
+  const [vista, cambiarVista] = useState('tarjetas');
+  const [consulta, buscar] = useState('');
+  const [plazo, filtrarPlazo] = useState('');
+  const tarjetas = direccion && vista === 'tarjetas';
+  const buscador = direccion
+    ? { valor: consulta, alCambiar: buscar, texto: 'Obra, cliente o folio…', etiqueta: 'Buscar obra, cliente o folio' }
+    : { valor: busqueda, alCambiar: setBusqueda, texto: celular ? 'Buscar obra…' : 'Buscar obra por nombre…', etiqueta: 'Buscar obra por nombre' };
+  const selectorVista = direccion && (
+    <Segmentado etiqueta="Presentación de obras" opciones={vistasDireccion} valor={vista} alCambiar={cambiarVista} />
+  );
+  const selectorPlazo = direccion && (
+    <Selector aria-label="Filtrar por plazo o prioridad" value={plazo} onChange={(e) => filtrarPlazo(e.target.value)}
+      vacio="Plazo y prioridad">
+      {GRUPOS_TABLERO.map((g) => <option key={g.id} value={g.id}>{g.titulo}</option>)}
+      <option value="prioridad">Prioridad 1</option>
+      <optgroup label="Pendientes del taller">
+        <option value="pendientes">Por avanzar</option>
+        <option value="manufactura">Falta manufactura</option>
+        <option value="herreria_armado">Falta soldadura</option>
+        <option value="herreria_pintado">Falta pintura</option>
+      </optgroup>
+    </Selector>
+  );
   // 11-dic-2026 · Almacén ve el botón «Nuevo proyecto» con el permiso activo.
   const estadoAlmacen = usePermisosAlmacen(usuario);
   const puedeCrear = !esAlmacen || estadoAlmacen?.activo === true;
@@ -85,16 +116,24 @@ export default function VistaTablero({
   const ordenOriginal = () => { guardarOrden(opciones); try { localStorage.removeItem(claveOrdenFiltros(usuario?.id)); } catch { /* nada */ } };
   const personalizado = orden.some((o, i) => o.value !== opciones[i]?.value);
 
-  const obras = useMemo(() => proyectosFiltrados.map(leerObra), [proyectosFiltrados]);
+  const obras = useMemo(() => {
+    const filas = proyectosFiltrados.map(leerObra);
+    if (!direccion) return filas;
+    const q = normalizar(consulta);
+    return filas.filter((fila) => {
+      const { p } = fila;
+      return coincideDireccion(fila, plazo) && (!q || normalizar([p.nombre, p.cliente, p.obra_id].join(' ')).includes(q));
+    });
+  }, [proyectosFiltrados, direccion, consulta, plazo]);
   const grupos = useMemo(() => agrupar(obras, (o) => o.grupo, GRUPOS_TABLERO), [obras]);
 
   // Error de la primera carga: la página solo avisa con un mensaje flotante; sin datos ni estadísticas, falló
   const sinDatos = !loading && proyectos.length === 0 && Object.keys(estadisticas || {}).length === 0;
-  const filtrando = Boolean(busqueda) || filtro !== 'todos';
-  const quitarFiltros = () => { setBusqueda(''); setFiltro('todos'); };
+  const filtrando = Boolean(buscador.valor || (direccion && plazo)) || filtro !== 'todos';
+  const quitarFiltros = () => { buscador.alCambiar(''); filtrarPlazo(''); setFiltro('todos'); };
 
   const dato = sinDatos ? 'sin datos' : loading && proyectos.length === 0 ? 'Cargando obras…' : [
-    plural(proyectosVisibles.length, 'obra', 'obras'),
+    (direccion && filtrando ? `${obras.length} de ` : '') + plural(proyectosVisibles.length, 'obra', 'obras'),
     sincronizando ? 'actualizando…' : ultimaSync ? `datos de las ${horaDe(ultimaSync)}` : null,
   ].filter(Boolean).join(' · ');
 
@@ -115,7 +154,7 @@ export default function VistaTablero({
   ];
 
   const vacio = filtrando
-    ? { sinResultados: true, busqueda: busqueda || null, alQuitar: quitarFiltros }
+    ? { sinResultados: true, busqueda: buscador.valor || null, alQuitar: quitarFiltros }
     : {
       titulo: 'No hay obras en el tablero',
       texto: esAlmacen ? 'Cuando una obra entre a producción aparecerá aquí.' : traerDesdeOperacion
@@ -125,8 +164,8 @@ export default function VistaTablero({
     };
 
   return (
-    <Pagina titulo="Tablero de producción" densidad={enFilas ? 'compacta' : 'comoda'}
-      className={clases('r2-prod-tablero', enFilas && 'r2-prod-direccion')}>
+    <Pagina titulo="Tablero de producción" densidad={direccion ? 'compacta' : 'comoda'}
+      className={clases('r2-prod-tablero', direccion && 'r2-prod-direccion', tarjetas && 'r2-isa-tarjetas')}>
       <EncabezadoPagina titulo="Tablero de producción" dato={dato}
         ayuda={esAlmacen ? 'Vista de almacén: solo obras en producción. En el cajón de cada obra puedes marcar manufactura y herrería.' : null}
         masAcciones={masAcciones || []}
@@ -141,9 +180,11 @@ export default function VistaTablero({
         <TiraFiltrosObras orden={orden} guardar={guardarOrden} personalizado={personalizado} alOrdenOriginal={ordenOriginal}
           filtro={filtro} setFiltro={setFiltro} proyectos={proyectosVisibles} />
       )}
-      <BarraFiltros busqueda={{ valor: busqueda, alCambiar: setBusqueda, texto: celular ? 'Buscar obra…' : 'Buscar obra por nombre…', etiqueta: 'Buscar obra por nombre' }}
-        activos={filtrando ? 1 : 0} alQuitar={quitarFiltros} resultados={proyectosFiltrados.length}
-        vista={celular ? null : <ResumenEtapas estadisticas={estadisticas} />} />
+      <BarraFiltros busqueda={buscador} activos={filtrando ? 1 : 0} alQuitar={quitarFiltros} resultados={obras.length}
+        vista={celular ? null : selectorVista || <ResumenEtapas estadisticas={estadisticas} />}>
+        {!celular && selectorPlazo}
+      </BarraFiltros>
+      {direccion && celular && <div className="r2-isa-opciones">{selectorPlazo}{selectorVista}</div>}
 
       {loading && proyectos.length === 0 ? (
         <Cargando forma="lista" filas={6} etiqueta="Cargando obras…" />
@@ -159,14 +200,14 @@ export default function VistaTablero({
                 <span className="r2-prod-grupo-punto" aria-hidden="true" />
                 {g.titulo}
                 <span className="r2-prod-grupo-n">{g.filas.length}</span>
-                {g.nota && <span className="r2-prod-grupo-nota">{g.nota}</span>}
+                {!tarjetas && g.nota && <span className="r2-prod-grupo-nota">{g.nota}</span>}
               </h2>
               <div className="r2-prod-grupo-lista">
                 {g.filas.map(({ p }) => (
                   <article key={p.id} className={clases('r2-prod-tarjeta', p.prioridad === 1 && 'r2-prod-tarjeta--urgente')}>
-                    {!enFilas && p.prioridad === 1 && <span className="r2-prod-tarjeta-prioridad">Prioridad urgente</span>}
+                    {!direccion && p.prioridad === 1 && <span className="r2-prod-tarjeta-prioridad">Prioridad urgente</span>}
                     <ProyectoTimeline
-                      Fila={enFilas ? FilaDireccion : null}
+                      Fila={direccion ? (tarjetas ? TarjetaDireccion : FilaDireccion) : null}
                       proyecto={p}
                       onAbrirCarpeta={() => setProyectoCarpeta(p)}
                       onCompletar={esAlmacen ? undefined : completarEtapa}
@@ -186,7 +227,7 @@ export default function VistaTablero({
           ))}
         </div>
       )}
-      {celular && !loading && <ResumenEtapas estadisticas={estadisticas} className="r2-prod-resumen--pie" />}
+      {(celular || direccion) && !loading && <ResumenEtapas estadisticas={estadisticas} className="r2-prod-resumen--pie" />}
 
       <CajonNuevoProyecto abierto={modalOpen} alCerrar={() => setModalOpen(false)} onCrear={crearProyecto} />
 

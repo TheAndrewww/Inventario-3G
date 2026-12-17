@@ -218,3 +218,39 @@ export function etapasMarcables(p, etapasPermitidas) {
 
 /** Hora corta «10:28» de un Date. */
 export const horaDe = (f) => (f instanceof Date && !Number.isNaN(f.getTime()) ? `${f.getHours()}:${String(f.getMinutes()).padStart(2, '0')}` : '');
+
+// Dirección desglosa Herrería como Almacén. Las mismas marcas alimentan el dibujo y los filtros.
+export function marcasDeDireccion(p, pasos = pasosDe(p)) {
+  const fin = p.etapa_actual === 'completado';
+  const lista = fin || p.etapa_actual === 'instalacion' || usaTimelineSimplificado(p);
+  const marcas = [];
+  function agregar(clave, hecho, activo) {
+    marcas.push({ clave, estado: hecho ? 'hecha' : activo && !p.pausado ? 'activa' : 'pendiente' });
+  }
+  for (const paso of pasos) {
+    if (paso.estado === 'noaplica') continue;
+    const hecha = paso.estado === 'hecha';
+    if (paso.clave === 'herreria') {
+      const terminada = hecha || p.herreria_completado_en;
+      agregar('herreria_armado', terminada || p.herreria_armado_completado, paso.activo);
+      agregar('herreria_pintado', terminada || p.herreria_pintado_completado, paso.activo);
+    } else if (paso.clave === 'instalacion') {
+      agregar('instalacion', hecha || lista, paso.activo);
+    } else if (paso.clave === 'completado') {
+      if (usaTimelineSimplificado(p)) agregar('completado', fin, false);
+    } else {
+      agregar(paso.clave, hecha || paso.hechoEn, paso.activo);
+    }
+  }
+  return marcas;
+}
+
+export function coincideDireccion({ p, grupo }, filtro) {
+  if (!filtro || filtro === grupo) return true;
+  if (filtro === 'prioridad') return p.prioridad === 1;
+  if (p.pausado || usaTimelineSimplificado(p) || !['diseno', 'compras', 'produccion'].includes(p.etapa_actual)) return false;
+  const taller = ['manufactura', 'herreria_armado', 'herreria_pintado'];
+  if (filtro !== 'pendientes' && !taller.includes(filtro)) return false;
+  return marcasDeDireccion(p).some(({ clave, estado }) =>
+    taller.includes(clave) && estado !== 'hecha' && (filtro === 'pendientes' || filtro === clave));
+}
