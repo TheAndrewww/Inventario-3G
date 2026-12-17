@@ -31,6 +31,7 @@ export function enviarAlInicio(ventana, evento, extra) {
 export function crearMarco(ventana, bandera) {
   const estado = comprobarMarco(ventana, bandera);
   let oculto = false;
+  let direccion = false;
   let listo = false;
   // 12-dic-2026 · El título y la persona se guardan para el aviso inicial y el de recuperación.
   let personaActual = null;
@@ -72,7 +73,11 @@ export function crearMarco(ventana, bandera) {
 
     const estabaOculto = oculto;
     if (evento === 'oculto') oculto = true;
-    if (evento === 'visible') oculto = false;
+    if (evento === 'visible') {
+      oculto = false;
+      // Solo presentación. Se conserva al cambiar de pestaña dentro del mismo marco.
+      direccion = datos.presentacion === 'direccion';
+    }
     if (evento === 'ir' && !vencida) rutaPedida = destino;
     if (evento === 'salir') {
       listo = false;
@@ -81,6 +86,7 @@ export function crearMarco(ventana, bandera) {
       errorDeCarga = null;
       vencida = false;
       cerrada = true;
+      direccion = false;
       rutaPedida = null;
     }
     cambios.forEach((cambio) => cambio());
@@ -91,6 +97,7 @@ export function crearMarco(ventana, bandera) {
 
   return {
     estado: () => estado,
+    enDireccion: () => direccion,
     rutaPedida: () => rutaPedida,
     consumirRuta: () => {
       rutaPedida = null;

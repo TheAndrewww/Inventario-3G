@@ -26,7 +26,7 @@ export { ETAPAS_ORDEN } from './constants';
  * @param {Function} props.onReabrirManufactura - Si se pasa, una obra en Preparado cuya instalación falló (hora en
  *        rojo en el calendario) muestra el aviso de la falla con el botón para regresar su Manufactura a producción.
  */
-const ProyectoTimeline = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa, onCompletarSubEtapa, onToggleEtapa, etapasPermitidas = null, onAbrirCarpeta, modoPreparados = false, onReabrirManufactura }) => {
+const ProyectoTimeline = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa, onCompletarSubEtapa, onToggleEtapa, etapasPermitidas = null, onAbrirCarpeta, modoPreparados = false, onReabrirManufactura, Fila }) => {
     // Estado de cierre (solo aplica en la vista de Preparados)
     const estadoCierre = useMemo(
         () => (modoPreparados ? getEstadoCierrePreparado(proyecto) : { debeCerrar: false, falla: false, nota: null, diasDesde: 0 }),
@@ -114,37 +114,43 @@ const ProyectoTimeline = memo(({ proyecto, onCompletar, onRegresar, onTogglePaus
         };
     }, [proyecto.diasRestantes, proyecto.tipo_proyecto, proyecto.estadoRetraso, proyecto.prioridad, proyecto.pausado, proyecto.etapa_actual, estadoCierre]);
 
+    const aviso = (estadoCierre.falla || reabrible) && (
+        <div
+            className="bg-amber-100 border-y border-amber-300 text-amber-900 font-semibold flex flex-wrap items-center justify-between"
+            style={{ padding: `${px(4)} ${px(12)}`, fontSize: escalar(0.8), gap: px(8) }}
+        >
+            <span>
+                {'Falla en la instalación · reprogramar'}
+                {notaFalla && (
+                    <span className="font-normal"> — {notaFalla}</span>
+                )}
+            </span>
+            {reabrible && (
+                <button
+                    type="button"
+                    onClick={handleReabrir}
+                    disabled={reabriendo}
+                    className="flex items-center gap-1 rounded-lg bg-white border border-amber-400 hover:bg-amber-50 text-amber-900 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                    style={{ padding: `${px(2)} ${px(8)}` }}
+                    title="Regresa solo la Manufactura de esta obra a producción. El motivo se toma de la falla en el calendario y queda en el historial."
+                >
+                    {reabriendo ? <RefreshCw size={14} className="animate-spin" /> : <Undo2 size={14} />}
+                    Regresar Manufactura a producción
+                </button>
+            )}
+        </div>
+    );
+    const pie = <TimelineFooter proyecto={proyecto} onCompletar={onCompletar} onRegresar={onRegresar} onTogglePausa={onTogglePausa} isPaused={containerStyles.isPaused} onCompletarSubEtapa={onCompletarSubEtapa} onToggleEtapa={onToggleEtapa} etapasPermitidas={etapasPermitidas} />;
+    if (Fila) {
+        return <Fila proyecto={proyecto} onAbrirCarpeta={onAbrirCarpeta} aviso={aviso} pie={pie} />;
+    }
+
     return (
         <div className={containerStyles.className} style={containerStyles.style}>
             <TimelineHeader proyecto={proyecto} isPaused={containerStyles.isPaused} onAbrirCarpeta={onAbrirCarpeta} />
-            {(estadoCierre.falla || reabrible) && (
-                <div
-                    className="bg-amber-100 border-y border-amber-300 text-amber-900 font-semibold flex flex-wrap items-center justify-between"
-                    style={{ padding: `${px(4)} ${px(12)}`, fontSize: escalar(0.8), gap: px(8) }}
-                >
-                    <span>
-                        {'Falla en la instalación · reprogramar'}
-                        {notaFalla && (
-                            <span className="font-normal"> — {notaFalla}</span>
-                        )}
-                    </span>
-                    {reabrible && (
-                        <button
-                            type="button"
-                            onClick={handleReabrir}
-                            disabled={reabriendo}
-                            className="flex items-center gap-1 rounded-lg bg-white border border-amber-400 hover:bg-amber-50 text-amber-900 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-                            style={{ padding: `${px(2)} ${px(8)}` }}
-                            title="Regresa solo la Manufactura de esta obra a producción. El motivo se toma de la falla en el calendario y queda en el historial."
-                        >
-                            {reabriendo ? <RefreshCw size={14} className="animate-spin" /> : <Undo2 size={14} />}
-                            Regresar Manufactura a producción
-                        </button>
-                    )}
-                </div>
-            )}
+            {aviso}
             <TimelineStepper proyecto={proyecto} isPaused={containerStyles.isPaused} />
-            <TimelineFooter proyecto={proyecto} onCompletar={onCompletar} onRegresar={onRegresar} onTogglePausa={onTogglePausa} isPaused={containerStyles.isPaused} onCompletarSubEtapa={onCompletarSubEtapa} onToggleEtapa={onToggleEtapa} etapasPermitidas={etapasPermitidas} />
+            {pie}
         </div>
     );
 });
