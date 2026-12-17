@@ -1,7 +1,7 @@
 // Rediseño 2 · Compras · «Anular orden» en cajón normal (vista ENCENDIDA de AnularOrdenCompraModal). Es la acción más
 // destructiva de Compras: dice ANTES qué va a pasar (stock que se revierte, solicitudes que se reactivan, aviso a compras),
 // pide el motivo (10 letras o más) y la salida segura es «No anular». Después muestra lo que se revirtió.
-import { Ban, CheckCircle2 } from 'lucide-react';
+import { Ban, CheckCircle2 } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Datos, Campo, Area, Boton, Estado, Nota, dinero, numero, plural,
 } from '../fundacion';

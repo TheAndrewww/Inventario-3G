@@ -10,7 +10,7 @@
 //
 // Props: cifras [{id, valor, texto, tono ('mal' | 'aviso' | 'ok' | 'info'; solo cuando la cifra es una alarma), activa,
 // alElegir, titulo}], informativas [{valor, texto}] (no filtran: van al final como texto), etiqueta (aria-label).
-import { Check } from 'lucide-react';
+import { Check } from '../../../iconos-3g';
 import { numero, clases } from '../formato';
 
 export function TiraCifras({ cifras = [], informativas = [], etiqueta = 'Cifras', className }) {

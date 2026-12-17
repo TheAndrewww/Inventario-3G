@@ -1,7 +1,7 @@
 // Rediseño 2 · Compras · historial de una orden de compra (vista ENCENDIDA de components/common/TimelineHistorial).
 // Pestaña «Historial» del cajón de la orden: una línea de tiempo sin tarjetas (qué pasó, quién y cuándo) y, plegado, de qué
 // solicitudes y pedidos salió la orden. La petición y el «Reintentar» son los de TimelineHistorial.
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from '../../iconos-3g';
 import { LineaTiempo, Cargando, ErrorCarga, Nota, Estado, plural, numero } from '../fundacion';
 import { importe, nombreRol } from './comunes';
 import './compras.css';

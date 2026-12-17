@@ -3,7 +3,7 @@
 import {
   Check, CheckCircle2, ChevronRight, Clock, Flag, Hammer, PaintRoller, Pause, Pencil,
   Scissors, ShoppingCart, TriangleAlert, Truck,
-} from 'lucide-react';
+} from '../../iconos-3g';
 import { fechaCorta, fechaExacta } from '../fundacion/formato';
 import { tipoTrabajo } from '../fundacion/vocabulario';
 import { textoDias, marcasDeDireccion } from './obras';

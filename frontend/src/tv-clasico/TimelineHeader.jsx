@@ -1,7 +1,7 @@
 // TV clásica (19-oct-2026, a pedido del usuario): copia de la versión de ANTES del Diseño 3G (b411ea5^), fondo blanco y logos.
 // No usar useDiseno3G aquí ni borrar con la limpieza de lo VIEJO del 24-oct. Ver tv-clasico/rutasTvClasica.js.
 import React, { memo } from 'react';
-import { User, Clock, Calendar } from 'lucide-react';
+import { User, Clock, Calendar } from '../iconos-3g';
 import { s, px, calcularDiasPorEtapa, esUrgenteMTO } from '../utils/produccion';
 import { ETAPAS_CONFIG, getColorPorTipo, calcularPorcentaje, usaTimelineSimplificado } from '../components/produccion/constants';
 

@@ -1,5 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
-import { RefreshCw, Undo2 } from 'lucide-react';
+import { RefreshCw, Undo2 } from '../../iconos-3g';
 import { px, s as escalar, calcularDiasPorEtapa, esProyectoMTO, esUrgenteMTO, getEstadoCierrePreparado, puedeReabrirManufactura } from '../../utils/produccion';
 import { confirmarG3 } from '../../diseno-3g/dialogosG3';
 import { ETAPAS_CONFIG, getColorPorTipo, usaTimelineSimplificado } from './constants';

@@ -8,7 +8,7 @@
 //
 // Miniatura: src, alt, tamano (40 | 48 | 64), autenticada, ampliable (true), vacio (nodo cuando no hay foto).
 import { useRef, useState } from 'react';
-import { ImageOff, ScanLine, X } from 'lucide-react';
+import { ImageOff, ScanLine, X } from '../../../iconos-3g';
 import AuthenticatedImage from '../../../components/common/AuthenticatedImage';
 import { useCapa } from '../useCapa';
 import { clases } from '../formato';

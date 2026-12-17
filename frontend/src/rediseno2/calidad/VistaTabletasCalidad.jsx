@@ -3,7 +3,7 @@
 // escribe en la app o se escanea su QR. La lista dice qué tabletas están vinculadas, cuándo se usaron y deja revocarlas.
 // El código y el QR se ven una sola vez (Planta guarda solo su huella).
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Ban, EyeOff } from 'lucide-react';
+import { KeyRound, Ban, EyeOff } from '../../iconos-3g';
 import QRCode from 'qrcode';
 import {
   Pagina, EncabezadoPagina, Tabla, Estado, Boton, Seccion, Nota, Fecha, Pila, plural, horaCorta, confirmarG3, avisoG3, motivoLegible,

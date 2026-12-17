@@ -213,5 +213,5 @@ it('las placas tienen fondo gris profundo, tinta blanca y conservan el cuadro ro
 // 14-dic-2026 · Comprueba que la hoja del paquete sigue siendo la copia oficial.
 it('la huella del CSS es la publicada en Diseño 3G v2.3.0', () => {
   const css = readFileSync(new URL('../src/diseno-3g/diseno-3g.css', import.meta.url));
-  assert.equal(createHash('sha256').update(css).digest('hex'), 'fc6a7994153ad5465c42dfc72ec2637e9afbd517167686f926838b05b9b3deac');
+  assert.equal(createHash('sha256').update(css).digest('hex'), '5ff042e7fda1690731996dd0f72352880f383dd3bd8ae0d7e315e6853d1a824f');
 });

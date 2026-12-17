@@ -5,7 +5,7 @@ import {
     Truck,
     CheckCircle2,
     Circle
-} from 'lucide-react';
+} from '../../iconos-3g';
 
 /**
  * Configuración de etapas del flujo de producción

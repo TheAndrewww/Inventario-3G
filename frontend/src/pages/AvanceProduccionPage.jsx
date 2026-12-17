@@ -11,7 +11,7 @@ import {
     Truck,
     Star,
     Filter,
-} from 'lucide-react';
+} from '../iconos-3g';
 import VistaAvance from '../rediseno2/produccion/VistaAvance';
 import produccionService from '../services/produccion.service';
 import { flattenProyectos, sortProyectosPorUrgencia, esProyectoMTO, esUrgenteMTO } from '../utils/produccion';

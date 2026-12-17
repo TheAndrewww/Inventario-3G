@@ -4,7 +4,7 @@
 // servidor los guarda en la carpeta de PRODUCCIÓN de la obra, mueve el anterior a ANTERIORES (nunca lo borra), revisa la
 // obra y avisa al grupo de Producción en ese momento. La lógica sin pantalla está en reglasSubida.js.
 import { useId, useMemo, useRef, useState } from 'react';
-import { FileText, Upload, X } from 'lucide-react';
+import { FileText, Upload, X } from '../../iconos-3g';
 // Piezas sueltas (no el índice de la fundación, que trae el armazón entero): así la prueba la pinta sin navegador
 import { SeccionCajon } from '../fundacion/piezas/Cajon';
 import { Segmentado } from '../fundacion/piezas/Pestanas';

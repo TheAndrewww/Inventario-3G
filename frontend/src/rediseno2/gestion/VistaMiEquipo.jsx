@@ -4,7 +4,7 @@
 // selector de Dirección estaba a la derecha y sin etiqueta. Ahora: un resumen de una línea, la lista de herramientas
 // primero y la camioneta al lado (escritorio) o debajo (celular); Dirección elige a quién ver como primer control.
 // Mismos datos de MiEquipoPage (GET /mi-equipo y la lista de usuarios para Dirección); no pide nada.
-import { RefreshCw, Wrench, Truck } from 'lucide-react';
+import { RefreshCw, Wrench, Truck } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Tabla, Estado, Fecha, Miniatura, Datos, Seccion, Campo, Selector, Cargando, ErrorCarga,
   numero, plural, useEsCelular,

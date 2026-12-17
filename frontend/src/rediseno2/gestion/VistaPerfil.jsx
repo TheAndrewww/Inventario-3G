@@ -2,7 +2,7 @@
 // Antes: avatar de 128 px, una tarjeta de 850 px y «Cambiar contraseña» y «Configuración» con aspecto de acción principal
 // aunque no hacen nada. Ahora: una columna de lectura con los datos de la cuenta, «Cerrar sesión» como la acción de la
 // pantalla y las dos opciones sin función como renglones desactivados con «Pronto» (anexo A, 8).
-import { LogOut, KeyRound, Settings } from 'lucide-react';
+import { LogOut, KeyRound, Settings } from '../../iconos-3g';
 import { Pagina, EncabezadoPagina, Datos, Seccion, Boton, iniciales } from '../fundacion';
 import { nombreRol } from './comunes';
 import './gestion.css';

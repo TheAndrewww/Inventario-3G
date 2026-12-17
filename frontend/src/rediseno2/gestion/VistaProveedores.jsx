@@ -5,7 +5,7 @@
 // renglón abre la FICHA del proveedor en un cajón (con «Editar» arriba) y el formulario en un cajón con campos a su medida.
 // Mismos datos, mismas fichas, mismo reporte «Sin RFC» y el mismo guardado de ProveedoresPage.
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Landmark, ExternalLink, Truck } from 'lucide-react';
+import { Plus, Pencil, Trash2, Landmark, ExternalLink, Truck } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Pestanas, BarraFiltros, Tabla, Estado, Boton, MenuAcciones, Cajon, CajonCabecera, CajonDecision, CajonCuerpo,
   CajonPie, SeccionCajon, Campo, Entrada, Area, Datos, plural, useEsCelular,

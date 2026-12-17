@@ -10,7 +10,7 @@
 //     se ven las semanas de ESE mes («Viendo noviembre · …»); de regreso al mes de hoy, otra vez hoy y lo que sigue.
 //   · En celular: agenda de un solo hilo (hoy arriba), sin páginas.
 // Los datos, el sondeo de 2 minutos, el reloj, la escala guardada y los manejadores son los de la página: aquí solo se pinta.
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, Plus, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, Plus, RefreshCw } from '../../iconos-3g';
 import { AvisosFlotantes, HoraDeDatos, PaginasTv, TipoTrabajo, useEsCelular, usePaginasAuto, useTemaPiso } from '../fundacion';
 import { BotonControl, ControlesPublicos, Equipo, EquiposTv, MarcoPublico, SemanaTv } from './PiezasPublicas';
 import { usePantallaCompleta, useFactorPantalla } from './ganchos';

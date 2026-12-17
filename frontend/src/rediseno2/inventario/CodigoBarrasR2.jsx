@@ -1,7 +1,7 @@
 // Rediseño 2 · grupo inventario · código de barras del artículo (BarcodeDisplay encendido): la imagen sobre su placa
 // blanca (es la imagen del código, no la interfaz: así se lee también en modo oscuro), el código y «Descargar» e
 // «Imprimir». La imagen la pide BarcodeDisplay como siempre; aquí solo se pinta.
-import { Download, Printer } from 'lucide-react';
+import { Download, Printer } from '../../iconos-3g';
 import { Boton } from '../fundacion/piezas/Boton';
 import './inventario.css';
 

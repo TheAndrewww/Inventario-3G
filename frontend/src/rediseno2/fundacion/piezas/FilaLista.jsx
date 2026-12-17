@@ -10,7 +10,7 @@
 // «…»), derecha (el dato clave a la derecha: número, plazo o importe), debajoDerecha (debajo: el estado), accion (nodo de
 // 44 px; si no hay y el renglón abre, se pinta «›»), alAbrir | href, seleccionada, etiqueta (lectores).
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '../../../iconos-3g';
 import { clases } from '../formato';
 
 export function Lista({ etiqueta, children, className }) {

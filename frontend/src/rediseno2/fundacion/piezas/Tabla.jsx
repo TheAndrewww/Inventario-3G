@@ -29,7 +29,7 @@
 // {titulo, texto, accion}), orden {columna, direccion: 'asc'|'desc'}, alOrdenar(idColumna), fija (cabecera pegada, true),
 // nombreFila(fila) (de qué renglón es el «⋯» para lectores: «Más acciones: OC-1180»; si no, el texto de la primera columna).
 import { Children, isValidElement, useState } from 'react';
-import { ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
+import { ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown } from '../../../iconos-3g';
 import { MenuAcciones } from './MenuAcciones';
 import { Lista, FilaLista } from './FilaLista';
 import { Cargando, Vacio, ErrorCarga } from './Estados';

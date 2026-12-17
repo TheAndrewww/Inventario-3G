@@ -1,6 +1,6 @@
 // Rediseño 2 · Compras · «Crear artículo» desde una orden nueva, en cajón normal encima de la orden (vista ENCENDIDA de
 // ModalNuevoArticulo). Mismos campos, mismo «Crear proveedor nuevo…» rápido y el mismo envío.
-import { Check, X, Plus } from 'lucide-react';
+import { Check, X, Plus } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonCuerpo, CajonPie, Campo, Entrada, Area, Selector, Boton, BotonIcono, Nota } from '../fundacion';
 import './compras.css';
 

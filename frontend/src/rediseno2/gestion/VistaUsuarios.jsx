@@ -5,7 +5,7 @@
 // «Inactivos»), una tabla limpia por nombre donde el renglón abre el formulario, y lo raro en «⋯». Mismo estado, mismas
 // confirmaciones y las mismas peticiones de UsuariosPage.
 import { useMemo, useState } from 'react';
-import { UserPlus, Pencil, UserX, RotateCcw, Trash2, Users, ExternalLink } from 'lucide-react';
+import { UserPlus, Pencil, UserX, RotateCcw, Trash2, Users, ExternalLink } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Pestanas, BarraFiltros, ChipFiltro, FiltroMenu, Tabla, Estado, Boton, Cajon, CajonCabecera, CajonCuerpo, CajonPie,
   SeccionCajon, Campo, Entrada, Selector, Casilla, Nota, Seccion, Fecha, plural, numero, useEsCelular,

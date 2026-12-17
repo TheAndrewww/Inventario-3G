@@ -4,7 +4,7 @@
 // Ahora: una tabla de un renglón por equipo con «Inventario», «Mínimos» y «Checklist» a la vista; «Editar» y «Eliminar» en
 // «⋯»; el formulario en un cajón. Los diálogos (inventario, mínimos, checklist y catálogo) son los de siempre: cada uno
 // pinta su vista nueva encendido. Todo el estado y los manejadores son los de CamionetasPage.
-import { Plus, ClipboardList, Package, Settings, ClipboardCheck, Pencil, Trash2, Briefcase, FileText } from 'lucide-react';
+import { Plus, ClipboardList, Package, Settings, ClipboardCheck, Pencil, Trash2, Briefcase, FileText } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Tabla, Boton, Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Campo, Entrada, Selector, Area,
   Nota, plural, useEsCelular,

@@ -12,7 +12,7 @@ import {
   Minimize2,
   ZoomIn,
   ZoomOut
-} from 'lucide-react';
+} from '../iconos-3g';
 import { obtenerCalendarioMesPublico, obtenerDistribucionEquiposPublico } from '../services/calendario.service';
 // 10-dic-2026 · El calendario y los equipos arrancan en el mes de hoy que devuelve el servidor.
 import { cargarMesCalendario } from '../utils/cargarMesCalendario';

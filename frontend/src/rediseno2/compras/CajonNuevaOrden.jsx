@@ -4,7 +4,7 @@
 // total) con la llegada estimada y las observaciones al final → pie con «Crear orden». En celular las dos zonas se alternan.
 // Todo el estado, las peticiones y el envío siguen en ModalNuevaOrden (OrdenesCompraPage.jsx).
 import { useState } from 'react';
-import { Plus, PlusCircle, X, Search, PackagePlus, ListChecks } from 'lucide-react';
+import { Plus, PlusCircle, X, Search, PackagePlus, ListChecks } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, Campo, Entrada, Area, SelectorBuscable, Boton, BotonIcono, Casilla, Pestanas,
   Segmentado, Vacio, Nota, Estado, dinero, cantidad, plural, numero, useEsCelular, clases,

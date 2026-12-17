@@ -4,7 +4,7 @@
 // Mismos manejadores de la página: handleQuickUpdate(…, { mantenerPendiente: true }), handleNuevoAlmacenChange,
 // handleAutorizarNuevo, handleEditar. Nada se pide al abrir.
 import { useState } from 'react';
-import { Check, Pencil } from 'lucide-react';
+import { Check, Pencil } from '../../iconos-3g';
 import { Tabla } from '../fundacion/piezas/Tabla';
 import { Boton } from '../fundacion/piezas/Boton';
 import { Selector, Campo } from '../fundacion/piezas/Campos';

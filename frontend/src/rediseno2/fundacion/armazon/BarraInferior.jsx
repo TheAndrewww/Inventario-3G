@@ -2,7 +2,7 @@
 // como cajón). Etiquetas de una palabra. Usa la barra del paquete (g3-barra-inferior), que también avisa a las barras fijas
 // de acción cuánto subir (--g3-espacio-inferior).
 import { Link } from 'react-router-dom';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal } from '../../../iconos-3g';
 
 export function BarraInferior({ destinos, rutaActual, masAbierto, alMas }) {
   return (

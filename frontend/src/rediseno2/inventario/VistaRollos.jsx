@@ -2,7 +2,7 @@
 // Tabla a todo lo ancho, ordenada por metros disponibles (lo que importa arriba); los artículos sin rollos van en un grupo
 // plegado al final. Cada membrana abre un cajón ancho con sus rollos (filtros de estado, «Nuevo rollo» como decisión,
 // «Descontar» por renglón y «Editar» / «Eliminar» en «⋯»). Mismo estado y mismas peticiones de la página.
-import { Plus, Minus, Pencil, Trash2, Layers } from 'lucide-react';
+import { Plus, Minus, Pencil, Trash2, Layers } from '../../iconos-3g';
 import { Pagina } from '../fundacion/piezas/Pagina';
 import { EncabezadoPagina } from '../fundacion/piezas/EncabezadoPagina';
 import { BarraFiltros } from '../fundacion/piezas/BarraFiltros';

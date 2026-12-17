@@ -3,7 +3,7 @@
 // Desactivar); después lo que se busca: la existencia en grande con su mínimo y máximo, dónde está (aquí se cambian
 // ubicación, categoría y sección con los mismos PUT de hoy), compra, último movimiento, unidades (herramientas) y al final
 // el código de barras. Las peticiones son las del componente de siempre (último movimiento, unidades, código, IA).
-import { PackagePlus, PackageMinus, Plus, Pencil, Sparkles, Ban, RotateCcw, Trash2 } from 'lucide-react';
+import { PackagePlus, PackageMinus, Plus, Pencil, Sparkles, Ban, RotateCcw, Trash2 } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonDecision, CajonCuerpo, SeccionCajon } from '../fundacion/piezas/Cajon';
 import { Boton } from '../fundacion/piezas/Boton';
 import { MenuAcciones } from '../fundacion/piezas/MenuAcciones';

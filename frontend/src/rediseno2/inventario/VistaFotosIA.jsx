@@ -4,7 +4,7 @@
 // «Procesar 12 fotos». El historial de la cola va en un cajón con duración e intentos en palabras y «Reintentar».
 // Mismo estado, mismos manejadores y el mismo sondeo de la página (cada 3 s mientras hay algo en proceso).
 import { useState } from 'react';
-import { Wand2, History, RefreshCw, Trash2, RotateCcw, Loader2 } from 'lucide-react';
+import { Wand2, History, RefreshCw, Trash2, RotateCcw, Loader2 } from '../../iconos-3g';
 import { Pagina } from '../fundacion/piezas/Pagina';
 import { EncabezadoPagina } from '../fundacion/piezas/EncabezadoPagina';
 import { TiraCifras } from '../fundacion/piezas/TiraCifras';

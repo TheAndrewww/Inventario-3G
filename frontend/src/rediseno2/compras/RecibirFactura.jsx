@@ -2,7 +2,7 @@
 // «Recibir» de la vista de Recepción. Dos pasos: 1) fotos (agregar y quitar, siempre visible para el dedo) → «Leer factura»;
 // 2) cada renglón leído con su artículo de la orden (elegir), cuánto entra y su estado con texto → «Registrar recepción».
 // La lectura, el aprendizaje de equivalencias (aprender-cruce) y el registro son los mismos de hoy.
-import { Camera, Sparkles, PackageCheck, X } from 'lucide-react';
+import { Camera, Sparkles, PackageCheck, X } from '../../iconos-3g';
 import {
   CajonCuerpo, CajonPie, SeccionCajon, Tabla, Casilla, Boton, BotonIcono, Selector, Estado, Nota, numero, dinero, plural,
 } from '../fundacion';

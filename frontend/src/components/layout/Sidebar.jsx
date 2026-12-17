@@ -1,5 +1,5 @@
 
-import { Package, ShoppingCart, History, User, BarChart3, ClipboardList, Truck, CheckSquare, Users, UserCog, FileText, Wrench, PackageCheck, Calendar, Wand2, Factory, Flag, ClipboardCheck, PackageOpen, Layers, Briefcase, Inbox, AlertTriangle, ArrowUpDown, ShoppingBag, AlertCircle } from 'lucide-react';
+import { Package, ShoppingCart, History, User, BarChart3, ClipboardList, Truck, CheckSquare, Users, UserCog, FileText, Wrench, PackageCheck, Calendar, Wand2, Factory, Flag, ClipboardCheck, PackageOpen, Layers, Briefcase, Inbox, AlertTriangle, ArrowUpDown, ShoppingBag, AlertCircle } from '../../iconos-3g';
 
 // Definir todas las opciones del menú con sus roles permitidos.
 // El array es el ORDEN POR DEFECTO. El usuario puede reordenar en la UI.

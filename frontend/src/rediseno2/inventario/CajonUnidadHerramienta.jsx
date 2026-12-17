@@ -1,7 +1,7 @@
 // Rediseño 2 · grupo inventario · detalle de una unidad de herramienta de renta (UnidadHerramientaDetalleModal encendido).
 // Cajón normal: cabecera con la herramienta, el código de la unidad y su estado; arriba «Descargar» e «Imprimir» el código;
 // en el cuerpo, la asignación y el código QR (que el componente de siempre ya pidió).
-import { Download, Printer } from 'lucide-react';
+import { Download, Printer } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonDecision, CajonCuerpo, SeccionCajon } from '../fundacion/piezas/Cajon';
 import { Boton } from '../fundacion/piezas/Boton';
 import { Estado } from '../fundacion/piezas/Estado';

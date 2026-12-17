@@ -28,7 +28,7 @@ import { ROLES_CALIDAD, usePanelCalidad } from '../../calidad/usePanelCalidad';
 import { RUTA_CALIDAD_OBRA } from '../../../diseno-3g/menuPlanta';
 // 28-nov · Vista única: con PLANTA_VISTA_UNICA encendida para el rol, «Inicio» va primero en el riel y el logo lleva ahí.
 // Apagada (o mientras se pregunta), el riel y el logo son los de siempre.
-import { House } from 'lucide-react';
+import { House } from '../../../iconos-3g';
 import { useVistaUnica } from '../../inicio/useVistaUnica';
 import { grupoInicioRiel, RUTA_INICIO } from '../../inicio/vistaUnica';
 import { MENU_GRUPOS } from '../../../components/layout/Sidebar';

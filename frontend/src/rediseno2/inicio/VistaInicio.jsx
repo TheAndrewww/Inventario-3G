@@ -7,7 +7,7 @@
 // de /api/vista-unica/resumen. Ninguna pantalla cambia: cada renglón lleva a la de siempre.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RotateCw, AlertTriangle } from 'lucide-react';
+import { RotateCw, AlertTriangle } from '../../iconos-3g';
 import { useAuth } from '../../context/AuthContext';
 import { Pagina, EncabezadoPagina, TiraCifras, Seccion, Lista, FilaLista, Nota, Boton, numero, clases, motivoLegible } from '../fundacion';
 // 14-dic-2026 · El error del resumen usa la pieza común en escritorio.

@@ -3,7 +3,7 @@
 // renglón), quitar artículo y completar ticket, cada uno con su confirmación de siempre.
 // Los artículos se ORDENAN POR UBICACIÓN solo en la vista (mismo dato, misma petición). La existencia va como número,
 // sin color de «alcanza / no alcanza» (DISENO-v2, anexo A 4: hoy ese color sale mal porque compara textos).
-import { Check, MapPin, Pencil, Save, Trash2 } from 'lucide-react';
+import { Check, MapPin, Pencil, Save, Trash2 } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, Boton, MenuAcciones, Fecha, Estado, Nota,
   cantidad, numero, plural, clases,

@@ -3,7 +3,7 @@
 // sistemas. Aquí Almacén lo atiende: Surtido, Parcial o No se puede (estos dos con nota, que el encargado ve en su
 // tableta). Solo Rediseño 2 (desde el 16-oct todos lo ven).
 import { useEffect, useState } from 'react';
-import { RefreshCw, Check, Trash2 } from 'lucide-react';
+import { RefreshCw, Check, Trash2 } from '../iconos-3g';
 import toast from 'react-hot-toast';
 import { Pagina } from '../rediseno2/fundacion/piezas/Pagina';
 import { EncabezadoPagina } from '../rediseno2/fundacion/piezas/EncabezadoPagina';

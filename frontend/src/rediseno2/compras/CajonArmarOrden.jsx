@@ -1,7 +1,7 @@
 // Rediseño 2 · Compras · «Armar orden» con las solicitudes de un proveedor, en cajón ancho (vista ENCENDIDA de
 // ModalCrearOrdenDesdeSolicitudes; la usan Solicitudes de compra y la Orden de salida). Mismos campos, mismo buscador de
 // productos del proveedor, misma casilla «Herramienta» y el mismo envío (que además descarga el PDF, como hoy).
-import { Check, Plus, Search, Trash2, ShoppingCart } from 'lucide-react';
+import { Check, Plus, Search, Trash2, ShoppingCart } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Campo, Entrada, Area, Selector, Tabla, Boton, Casilla,
   Lista, FilaLista, Vacio, Nota, dinero, plural, numero,

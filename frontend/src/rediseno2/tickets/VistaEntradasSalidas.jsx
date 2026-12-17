@@ -7,7 +7,7 @@
 import { useState } from 'react';
 // 12-dic-2026 · Dirección puede ir directo a descontar metros por rollo.
 import { Link } from 'react-router-dom';
-import { ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, PackageOpen, Trash2, Truck } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Check, ChevronDown, PackageOpen, Trash2, Truck } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraAccion, Boton, Segmentado, Tabla, Lista, MenuAcciones, Miniatura, Vacio, ErrorCarga, Cargando,
   useEsCelular, cantidad, numero, plural, clases,

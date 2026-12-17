@@ -1,7 +1,7 @@
 // Rediseño 2 · grupo inventario · «Gestionar almacenes» en un cajón: nuevo almacén arriba, la lista de almacenes con
 // «Categorías» (asignar o quitar) y, en «⋯», Renombrar y Eliminar. Mismo estado y mismos manejadores de la página
 // (handleCrearAlmacen, handleRenombrarAlmacen, handleEliminarAlmacen y las dos funciones de categorías por almacén).
-import { ChevronDown, ChevronRight, Pencil, Trash2, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pencil, Trash2, Plus } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon } from '../fundacion/piezas/Cajon';
 import { Boton } from '../fundacion/piezas/Boton';
 import { Campo, Entrada, Casilla } from '../fundacion/piezas/Campos';

@@ -23,7 +23,7 @@
 // grupos [{id, titulo, filas}] (Atrasadas → Esta semana → Después), vacio. Renglón de 104 px.
 // CeldaTv: texto (palabra de estado, 28 px), tono, fecha (24 px debajo). ObraTv: nombre (40 px), detalle (26 px).
 // PaginasTv: numero, total, segundos → «Página 1 de 3» y la línea de avance.
-import { Minus, Plus, RotateCw } from 'lucide-react';
+import { Minus, Plus, RotateCw } from '../../../iconos-3g';
 import { horaCorta, numero as fmtNumero, clases } from '../formato';
 
 export function HoraDeDatos({ hora, viejo, className }) {

@@ -3,7 +3,7 @@
 // en una fila y una tabla compacta agrupada por almacén con la columna «A comprar» destacada. Los datos, los filtros y la
 // exportación son los de StockBajoPage; aquí solo se pinta.
 import { useMemo } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, TiraCifras, BarraFiltros, FiltroMenu, ChipFiltro, Tabla, Estado, Miniatura, dinero, cantidad, numero,
   plural, horaCorta, fechaExacta, clases, useEsCelular,

@@ -4,7 +4,7 @@
 // enviado por día, con la primera línea del mensaje a la vista; el mensaje completo en un cajón. La liga sigue guardando
 // ?origen=, ?destino= y ?dia= (los maneja la página, como hoy). Solo lectura: los mensajes no cambian.
 import { useMemo, useState } from 'react';
-import { RefreshCw, Megaphone } from 'lucide-react';
+import { RefreshCw, Megaphone } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, FiltroMenu, Tabla, Estado, Fecha, Cajon, CajonCabecera, CajonCuerpo, SeccionCajon,
   Datos, Mensaje, ErrorCarga, Nota, estadoDe, plural,

@@ -5,7 +5,7 @@
 // lista de obras (con buscador); al elegir una sale lo MISMO que en la ventana de la obra (SubirProduccion: área, soltar los
 // PDF y «reemplaza a…»), con la misma petición al servidor. El botón de la ventana de la obra sigue igual.
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, FolderOpen } from 'lucide-react';
+import { ArrowLeft, FolderOpen } from '../../iconos-3g';
 // Piezas sueltas (no el índice de la fundación, que trae el armazón entero): así la prueba lo pinta sin navegador
 import { Cajon, CajonCabecera, CajonCuerpo } from '../fundacion/piezas/Cajon';
 import { Busqueda } from '../fundacion/piezas/BarraFiltros';

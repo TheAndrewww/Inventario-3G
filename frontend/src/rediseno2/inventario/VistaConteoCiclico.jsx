@@ -3,7 +3,7 @@
 // (como se recorre el almacén) con la captura EN EL RENGLÓN: se escribe lo contado y Enter o «Confirmar» (en celular, el
 // renglón abre un cajón corto con el campo grande). Reportes: filtros de fechas en una fila, tabla por día y las diferencias
 // en un cajón. Todo el estado, los efectos y las peticiones siguen en la página (TabConteo y TabReportes).
-import { RefreshCw, CheckCircle2, FastForward, Search, X } from 'lucide-react';
+import { RefreshCw, CheckCircle2, FastForward, Search, X } from '../../iconos-3g';
 import { Pagina } from '../fundacion/piezas/Pagina';
 import { EncabezadoPagina } from '../fundacion/piezas/EncabezadoPagina';
 import { Pestanas } from '../fundacion/piezas/Pestanas';

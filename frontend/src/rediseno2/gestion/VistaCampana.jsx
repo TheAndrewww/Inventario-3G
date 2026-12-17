@@ -6,7 +6,7 @@
 // bien»); y «Calificar semana 42» abre la lista de las 13 áreas: al guardar una se abre sola la siguiente sin calificar.
 // Cada calificación usa el MISMO diálogo y la misma petición de ControlCampanaPage (handleCellClick → handleSave).
 import { useEffect, useRef, useState } from 'react';
-import { Check, X, Download, ClipboardCheck, ChevronDown, ChevronRight, Trash2, Eye } from 'lucide-react';
+import { Check, X, Download, ClipboardCheck, ChevronDown, ChevronRight, Trash2, Eye } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, Segmentado, Boton, Dialogo, Cajon, CajonCabecera, CajonCuerpo, SeccionCajon, Estado, Area, Cargando, ErrorCarga,
   Nota, numero, clases, useEsCelular,

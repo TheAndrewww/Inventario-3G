@@ -3,7 +3,7 @@
 // Anular / Descargar PDF. Debajo, dos pestañas: «Orden» (datos, pago y pedido, artículos con lo recibido) e «Historial»
 // (la línea de tiempo de siempre: se pide solo al abrir esa pestaña, como hoy).
 import { useState } from 'react';
-import { Check, X, Pencil, Trash2, Ban, Download } from 'lucide-react';
+import { Check, X, Pencil, Trash2, Ban, Download } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonDecision, CajonCuerpo, SeccionCajon, Datos, Tabla, Estado, Boton, MenuAcciones, Pestanas,
   Dialogo, Campo, Area, Nota, cantidad, fechaCita, fechaExacta, useEsCelular,

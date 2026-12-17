@@ -2,7 +2,7 @@
 // Arriba el avance por artículo (tabla, no tarjetas); abajo cada recepción en un renglón que se despliega. Se usa en su propio
 // cajón (desde «⋯ › Historial de recepciones») o plegado al pie del cajón «Recibir» (incrustado). Las dos peticiones son las
 // mismas de hoy y se hacen al abrirlo.
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from '../../iconos-3g';
 import {
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon, Tabla, Estado, Boton, Cargando, Vacio, Nota, Fecha, numero, plural,
 } from '../fundacion';

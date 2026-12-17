@@ -5,7 +5,7 @@ import {
     Scissors,
     Wrench,
     Calendar
-} from 'lucide-react';
+} from '../../iconos-3g';
 
 import { ETAPAS_CONFIG, ETAPAS_ORDEN, TIEMPOS_POR_TIPO, DIAS_INDIVIDUALES_POR_TIPO, usaTimelineSimplificado } from './constants';
 

@@ -7,7 +7,7 @@
 // Props: abierto, alCerrar, titulo, tamano ('sm' 448 | 'md' 512 | 'lg' 672 | 'xl' 896, los mismos de Modal), cerrarConVelo
 // (true), cerrarConEsc (false: los diálogos de siempre no se cerraban con Esc y así se quedan), pie (nodo).
 import { useRef } from 'react';
-import { X } from 'lucide-react';
+import { X } from '../../../iconos-3g';
 import { useCapa } from '../useCapa';
 import { clases } from '../formato';
 

@@ -15,7 +15,7 @@
 // Props: variante, dias [{clave, fecha, numero, nombre, mesTab, proyectos, asueto, sinDatos}], hoy (Date), alAbrir(p, dia)
 // (opcional), colorDeEquipo(equipoHora) → color CSS o null (si no, el de la hoja: proyecto.colorHora), filtro(p) → bool,
 // textoVacio (día sin obras), etiqueta (lectores).
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from '../../iconos-3g';
 import { TipoTrabajo } from '../fundacion/piezas/Estado';
 import { clases } from '../fundacion/formato';
 import { colorRgb, mismoTexto, nombreEquipo } from './comunes';

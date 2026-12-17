@@ -3,7 +3,7 @@
 // cantidad» cuando llegó distinto; la nota por artículo en «⋯». Pie: «Registrar recepción» y, en «⋯», «Cerrar orden
 // incompleta» con el motivo de cada faltante. Todo el estado y las peticiones siguen en RecibirOrdenModal.
 import { createPortal } from 'react-dom';
-import { Check, PackageCheck, Pencil, MessageSquarePlus, CircleSlash } from 'lucide-react';
+import { Check, PackageCheck, Pencil, MessageSquarePlus, CircleSlash } from '../../iconos-3g';
 import {
   CajonCuerpo, CajonPie, SeccionCajon, Tabla, Casilla, Boton, MenuAcciones, Campo, Area, Selector, Dialogo, Nota, Miniatura,
   cantidad, numero, plural,

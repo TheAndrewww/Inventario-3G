@@ -3,7 +3,7 @@
 // encabezado, hoy y los 6 días siguientes; la semana siguiente es una segunda página que cambia sola cada 20 s; la
 // distribución de equipos va al pie. La escala − / + y «Salir» son los manejadores de siempre (calendarioEscala) y solo se
 // ven al mover el ratón (mostrarControles de la página). No pide nada.
-import { Minimize2, Minus, Plus } from 'lucide-react';
+import { Minimize2, Minus, Plus } from '../../iconos-3g';
 import { useTemaPiso, usePaginasAuto, useHoraDeDatos } from '../fundacion/piso/usePiso';
 import { HoraDeDatos, PaginasTv } from '../fundacion/piso/Tv';
 import { clases } from '../fundacion/formato';

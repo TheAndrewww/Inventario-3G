@@ -4,7 +4,7 @@
 // lugar; en cada celda «Marcar» (abre la MISMA confirmación «¿Marcar como completado?»), «Hecha» o «—» si no aplica.
 // Datos, sondeo de 30 s, búsqueda y manejadores son los de la página.
 import { useMemo, useState } from 'react';
-import { AlertTriangle, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, RefreshCw, CheckCircle2 } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, ChipFiltro, Tabla, Estado, Boton, Dialogo, Vacio, ErrorCarga, Cargando,
   plural, fechaExacta, tipoTrabajo, useEsCelular, clases, estadoDe,

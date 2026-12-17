@@ -3,7 +3,7 @@
 // Los campos obligatorios llevan su marca y la ayuda del código aparece una sola vez. Mismo estado, mismas validaciones y
 // mismos manejadores del componente de siempre (handleSubmit, handleIngresoInventario, crear categoría/ubicación/proveedor
 // al vuelo…). El «modo ingreso» de hoy (elegir un artículo que ya existe para sumarle existencias) se conserva.
-import { Plus, X, Check, Save, PackagePlus } from 'lucide-react';
+import { Plus, X, Check, Save, PackagePlus } from '../../iconos-3g';
 import { Cajon, CajonCabecera, CajonCuerpo, CajonPie, SeccionCajon } from '../fundacion/piezas/Cajon';
 import { Boton, BotonIcono } from '../fundacion/piezas/Boton';
 import { Campo, Entrada, Area, Selector, Casilla } from '../fundacion/piezas/Campos';

@@ -17,7 +17,7 @@
 // (cuántos filtros puestos; muestra «Quitar filtros»), alQuitar, vista (nodo), orden (nodo), resultados (número para el
 // botón del cajón en celular), fija (true: se pega arriba).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Search, X, SlidersHorizontal, ChevronDown, Check } from 'lucide-react';
+import { Search, X, SlidersHorizontal, ChevronDown, Check } from '../../../iconos-3g';
 import { Boton } from './Boton';
 import { Cajon, CajonCabecera, CajonCuerpo, CajonPie } from './Cajon';
 import { usePagina } from '../contexto';

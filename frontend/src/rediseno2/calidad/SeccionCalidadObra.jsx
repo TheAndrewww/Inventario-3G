@@ -4,7 +4,7 @@
 // Dice cómo va la hoja de control de calidad de la obra (la llena Charly en la tableta): estado, qué lleva, revisión,
 // defectos, observaciones para instalación, lo último que pasó y el reporte de salida en PDF.
 import { useCallback, useEffect, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText } from '../../iconos-3g';
 import {
   SeccionCajon, Estado, Datos, LineaTiempo, Boton, Nota, Pila, plural, avisoG3, motivoLegible,
 } from '../fundacion';

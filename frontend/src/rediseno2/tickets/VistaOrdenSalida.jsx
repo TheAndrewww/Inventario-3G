@@ -7,7 +7,7 @@
 // 12-nov-2026: en computadora y tableta vuelve el acomodo de antes (dos columnas con «Resumen de la orden» a la derecha)
 // con las piezas y colores del diseño nuevo; el plano apilado de arriba queda solo para celular.
 import { useState } from 'react';
-import { Camera, ChevronRight, Package, Plus, StickyNote, Trash2 } from 'lucide-react';
+import { Camera, ChevronRight, Package, Plus, StickyNote, Trash2 } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraAccion, Boton, Tabla, Lista, FilaLista, MenuAcciones, Miniatura, Vacio,
   Cajon, CajonCabecera, CajonCuerpo, CajonPie, Campo, Selector, SelectorBuscable, Area,

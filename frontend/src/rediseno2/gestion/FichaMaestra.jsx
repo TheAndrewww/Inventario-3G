@@ -3,7 +3,7 @@
 // contacto avisa a Julia) y el mismo valor que la página guarda con fichaParaGuardar (components/proveedores/fichaDatos.js,
 // que no se toca). El crédito no se edita: lo manda Contabilidad desde CTAS CRÉDITO.
 import { useState } from 'react';
-import { Plus, X, Landmark, FileWarning, BadgeCheck } from 'lucide-react';
+import { Plus, X, Landmark, FileWarning, BadgeCheck } from '../../iconos-3g';
 import {
   Campo, Entrada, Selector, Segmentado, Casilla, Boton, Datos, SeccionCajon, Tabla, Fecha, Estado, Cargando, ErrorCarga, Vacio, Nota, numero, plural,
 } from '../fundacion';

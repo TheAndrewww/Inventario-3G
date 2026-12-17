@@ -160,7 +160,7 @@ test('la pantalla registra Membranas por el movimiento rápido y conserva la aut
     const error = t.mock.fn();
     const modulos = {
       react,
-      'lucide-react': {},
+      '../iconos-3g': {},
       'react-hot-toast': { error, success: () => {} },
       '../services/articulos.service': { getAll },
       '../services/camionetas.service': { obtenerTodos: async () => ({ data: { camionetas: [] } }) },
@@ -251,7 +251,7 @@ test('la liga a Rollos de membrana aparece solo para Dirección con Membranas', 
     react: await import('react'),
     'react/jsx-runtime': await import('react/jsx-runtime'),
     'react-router-dom': router,
-    'lucide-react': { ChevronDown: () => null },
+    '../../iconos-3g': { ChevronDown: () => null },
     '../fundacion': {
       Pagina: mostrarHijos, EncabezadoPagina: () => null, Segmentado: () => null,
       Vacio: () => null, Boton: () => null, useEsCelular: () => false,

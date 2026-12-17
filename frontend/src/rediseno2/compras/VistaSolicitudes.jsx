@@ -4,7 +4,7 @@
 // junta todas las suyas). «Nueva solicitud» abre un cajón (buscar artículo → cantidad, prioridad y motivo). Cancelar una
 // solicitud pasa al «⋯» del renglón. Todo el estado y las peticiones siguen en OrdenesCompraPage.
 import { useMemo, useState } from 'react';
-import { Plus, ShoppingCart, XCircle, TrendingDown, Search, ArrowLeft } from 'lucide-react';
+import { Plus, ShoppingCart, XCircle, TrendingDown, Search, ArrowLeft } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, FiltroMenu, Tabla, Estado, Fecha, Boton, Cajon, CajonCabecera, CajonCuerpo,
   CajonPie, SeccionCajon, Campo, Entrada, Area, Segmentado, Datos, Lista, FilaLista, Miniatura, Cargando, Vacio, Nota,

@@ -34,7 +34,7 @@
 // VisorPlano: planos [{id, nombre, src}], elegido, alElegir(id), alCerrar, obra (nombre de la obra arriba de los planos).
 // Pantalla completa, pestañas entre planos.
 import { useEffect, useId, useRef, useState } from 'react';
-import { RotateCw, X, Check, ExternalLink } from 'lucide-react';
+import { RotateCw, X, Check, ExternalLink } from '../../../iconos-3g';
 import { HoraDeDatos } from './Tv';
 import { useCapa } from '../useCapa';
 import { clases } from '../formato';

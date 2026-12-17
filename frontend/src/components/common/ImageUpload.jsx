@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, X, Camera } from 'lucide-react';
+import { Upload, X, Camera } from '../../iconos-3g';
 import CameraCapture from './CameraCapture';
 import { avisoG3 } from '../../diseno-3g/dialogosG3';
 
