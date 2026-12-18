@@ -116,12 +116,12 @@ describe('el calendario del Taller', () => {
   it('ENCENDIDO para administración: «Solo para ver…» y el botón a la agenda de Operación (en la misma pestaña)', () => {
     const html = calendario({ activo: true, liga: LIGA });
     assert.equal(globalThis.__enc.ayuda, TEXTO_SOLO_VER);
-    assert.match(html, /<a href="https:\/\/operacion\.3gvelarias\.com\/agenda">Mover en la agenda de Operación<\/a>/);
+    assert.match(html, /<a href="https:\/\/operacion\.3gvelarias\.com\/agenda">Mover en el calendario de Operación<\/a>/);
     assert.equal(globalThis.__enc.secundarias[0].nuevaPestana, undefined);
   });
   it('ENCENDIDO para los demás: solo el aviso', () => {
     const html = calendario({ activo: true, liga: null });
-    assert.match(html, /Solo para ver\. Las fechas se mueven en la agenda de Operación\./);
+    assert.match(html, /Solo para ver\. Las fechas se mueven en el calendario de Operación\./);
     assert.deepEqual(globalThis.__enc.secundarias, []);
   });
   it('ENCENDIDO en un mes que sale de la hoja CALENDARIO (diciembre de 2026, o la agenda apagada o en ensayo): el encabezado de hoy', () => {
