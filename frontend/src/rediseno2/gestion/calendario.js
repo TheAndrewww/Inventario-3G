@@ -143,3 +143,21 @@ export const minutosDe = (hora) => {
   const m = /^(\d{1,2}):(\d{2})/.exec(String(hora || '').trim());
   return m ? Number(m[1]) * 60 + Number(m[2]) : 24 * 60 + 1;
 };
+
+// 18-dic-2026 · Las reglas de vista del dueño para todos los calendarios (las de Ventas, 15-dic-2026): 4 semanas corridas,
+// 2 obras por día y «N más», y los meses a la vista con su nombre completo. La pantalla completa y el público no las usan.
+export const SEMANAS_A_LA_VISTA = 4;
+export const CABEN_POR_DIA = 2;
+/** «Diciembre 2026 · Enero 2027»: los meses que tocan esos días. */
+export function nombresDeMeses(inicio, fin) {
+  const nombres = [];
+  for (let f = new Date(inicio.getFullYear(), inicio.getMonth(), 1); f <= fin; f = new Date(f.getFullYear(), f.getMonth() + 1, 1)) {
+    nombres.push(nombreMes(MESES[f.getMonth()], f.getFullYear()));
+  }
+  return nombres.join(' · ');
+}
+/** Como minutosDe, pero de la 1 a las 6 es de la tarde («4:00» = 16:00). Sin hora, al final. */
+export const minutosDelDia = (hora) => {
+  const m = minutosDe(hora);
+  return m >= 60 && m < 7 * 60 ? m + 12 * 60 : m;
+};

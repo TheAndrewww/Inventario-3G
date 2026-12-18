@@ -14,12 +14,14 @@
 //    alAbrir. La escala − / + la pone el marco (--r2-escala).
 // Props: variante, dias [{clave, fecha, numero, nombre, mesTab, proyectos, asueto, sinDatos}], hoy (Date), alAbrir(p, dia)
 // (opcional), colorDeEquipo(equipoHora) → color CSS o null (si no, el de la hoja: proyecto.colorHora), filtro(p) → bool,
+// encargadoDe(equipoHora) → nombre (oficina y celular; ahí el color es el del tipo de trabajo, 18-dic-2026),
 // textoVacio (día sin obras), etiqueta (lectores).
 import { AlertTriangle } from '../../iconos-3g';
 import { TipoTrabajo } from '../fundacion/piezas/Estado';
 import { clases } from '../fundacion/formato';
 import { colorRgb, mismoTexto, nombreEquipo } from './comunes';
-import { diaCorto, diaLargo, diaSemanaCorto, minutosDe, mismoDia, relativoDia } from './calendario';
+import { diaCorto, diaLargo, diaSemanaCorto, minutosDe, minutosDelDia, mismoDia, relativoDia } from './calendario';
+import { tipoDeTrabajo } from './tallerCalendario';
 import './gestion.css';
 
 const TIPOS_CON_ETIQUETA = ['MANTENIMIENTO', 'GARANTIA', 'GARANTÍA'];
@@ -27,8 +29,9 @@ const TIPOS_CON_ETIQUETA = ['MANTENIMIENTO', 'GARANTIA', 'GARANTÍA'];
 const TV_CABEN = 5;
 const TV_CABEN_APRETADO = 6;
 
-function Equipo({ p, colorDeEquipo }) {
+function Equipo({ p, colorDeEquipo, encargadoDe, conPunto = false }) {
   if (p.equipoHora === 'FALLA' || !p.equipoHora) return null;
+  if (!conPunto) return <span className="r2g-equipo">{[nombreEquipo(p.equipoHora), encargadoDe?.(p.equipoHora)].filter(Boolean).join(' · ')}</span>;
   const color = colorDeEquipo?.(p.equipoHora) || colorRgb(p.colorHora);
   return (
     <span className="r2g-equipo">
@@ -48,7 +51,7 @@ function Falla({ p }) {
   );
 }
 
-function Obra({ p, dia, alAbrir, colorDeEquipo, variante }) {
+function Obra({ p, dia, alAbrir, colorDeEquipo, encargadoDe, variante }) {
   const cliente = p.cliente && !mismoTexto(p.cliente, p.nombre) ? p.cliente : null;
   const tipo = TIPOS_CON_ETIQUETA.includes(String(p.tipoProyecto || '').toUpperCase()) ? <TipoTrabajo tipo={p.tipoProyecto} /> : null;
   const falla = p.equipoHora === 'FALLA';
@@ -60,7 +63,7 @@ function Obra({ p, dia, alAbrir, colorDeEquipo, variante }) {
   if (variante === 'celular') {
     return (
       <li>
-        <Como type={alAbrir ? 'button' : undefined} className={clases('r2g-agenda-obra', falla && 'r2g-obra--falla')}
+        <Como type={alAbrir ? 'button' : undefined} className={clases('r2g-agenda-obra', `r2g-t--${tipoDeTrabajo(p)}`, falla && 'r2g-obra--falla')}
           onClick={alAbrir ? () => alAbrir(p, dia) : undefined} title={alAbrir ? 'Ver la carpeta de ventas de este proyecto' : undefined}
           aria-label={alAbrir ? `${accesible}. Ver la carpeta de ventas` : undefined}>
           <span className="r2g-agenda-hora">{p.hora || '—'}</span>
@@ -69,7 +72,7 @@ function Obra({ p, dia, alAbrir, colorDeEquipo, variante }) {
             {cliente && <span className="r2g-obra-cliente">{cliente}</span>}
             {p.etiqueta && <span className="r2g-obra-etiqueta">{p.etiqueta}</span>}
             <span className="r2g-obra-pie">
-              <Equipo p={p} colorDeEquipo={colorDeEquipo} />
+              <Equipo p={p} encargadoDe={encargadoDe} />
               {tipo}
             </span>
             <Falla p={p} />
@@ -79,18 +82,20 @@ function Obra({ p, dia, alAbrir, colorDeEquipo, variante }) {
     );
   }
 
-  const color = !falla && (colorDeEquipo?.(p.equipoHora) || colorRgb(p.colorHora));
+  const tv = variante === 'tv';
+  const color = tv && !falla && (colorDeEquipo?.(p.equipoHora) || colorRgb(p.colorHora));
   return (
     <li>
-      <Como type={alAbrir ? 'button' : undefined} className={clases('r2g-obra', falla && 'r2g-obra--falla')}
+      <Como type={alAbrir ? 'button' : undefined} className={clases('r2g-obra', !tv && `r2g-t--${tipoDeTrabajo(p)}`, falla && 'r2g-obra--falla')}
         style={color ? { '--r2g-color': color } : undefined}
         onClick={alAbrir ? () => alAbrir(p, dia) : undefined} title={alAbrir ? 'Ver la carpeta de ventas de este proyecto' : undefined}
         aria-label={alAbrir ? `${accesible}. Ver la carpeta de ventas` : undefined}>
         <span className="r2g-obra-cab">
           {p.hora && <span className="r2g-obra-hora">{p.hora}</span>}
-          <Equipo p={p} colorDeEquipo={colorDeEquipo} />
+          {tv && <Equipo p={p} colorDeEquipo={colorDeEquipo} conPunto />}
+          {!tv && <span className="r2g-obra-nombre">{p.nombre}</span>}
         </span>
-        <span className="r2g-obra-nombre">{p.nombre}</span>
+        {tv ? <span className="r2g-obra-nombre">{p.nombre}</span> : <Equipo p={p} encargadoDe={encargadoDe} />}
         {cliente && <span className="r2g-obra-cliente">{cliente}</span>}
         {p.etiqueta && <span className="r2g-obra-etiqueta">{p.etiqueta}</span>}
         {tipo && <span className="r2g-obra-tipo">{tipo}</span>}
@@ -100,12 +105,12 @@ function Obra({ p, dia, alAbrir, colorDeEquipo, variante }) {
   );
 }
 
-const ordenar = (lista) => lista.map((p, i) => ({ p, i })).sort((a, b) => minutosDe(a.p.hora) - minutosDe(b.p.hora) || a.i - b.i).map((x) => x.p);
+const ordenar = (lista, minutos) => lista.map((p, i) => ({ p, i })).sort((a, b) => minutos(a.p.hora) - minutos(b.p.hora) || a.i - b.i).map((x) => x.p);
 
 export default function SemanaCalendario({
-  variante = 'oficina', dias = [], hoy = new Date(), alAbrir, colorDeEquipo, filtro, textoVacio = 'Sin obras', etiqueta = 'Obras de la semana', className,
+  variante = 'oficina', dias = [], hoy = new Date(), alAbrir, colorDeEquipo, encargadoDe, filtro, textoVacio = 'Sin obras', etiqueta = 'Obras de la semana', className,
 }) {
-  const visibles = (d) => ordenar((d.proyectos || []).filter((p) => (filtro ? filtro(p) : true)));
+  const visibles = (d) => ordenar((d.proyectos || []).filter((p) => (filtro ? filtro(p) : true)), variante === 'tv' ? minutosDe : minutosDelDia);
 
   if (variante === 'celular') {
     return (
@@ -123,7 +128,7 @@ export default function SemanaCalendario({
               </h3>
               {obras.length ? (
                 <ul className="r2g-agenda-lista">
-                  {obras.map((p, i) => <Obra key={`${d.clave}-${i}`} p={p} dia={d} alAbrir={alAbrir} colorDeEquipo={colorDeEquipo} variante="celular" />)}
+                  {obras.map((p, i) => <Obra key={`${d.clave}-${i}`} p={p} dia={d} alAbrir={alAbrir} encargadoDe={encargadoDe} variante="celular" />)}
                 </ul>
               ) : (
                 <p className="r2g-dia-vacio">{d.sinDatos ? 'Este día todavía no se carga' : textoVacio}</p>
@@ -164,7 +169,7 @@ export default function SemanaCalendario({
             )}
             {obras.length ? (
               <ul className="r2g-dia-obras">
-                {obras.map((p, i) => <Obra key={`${d.clave}-${i}`} p={p} dia={d} alAbrir={alAbrir} colorDeEquipo={colorDeEquipo} variante={variante} />)}
+                {obras.map((p, i) => <Obra key={`${d.clave}-${i}`} p={p} dia={d} alAbrir={alAbrir} colorDeEquipo={colorDeEquipo} encargadoDe={encargadoDe} variante={variante} />)}
               </ul>
             ) : (
               <p className="r2g-dia-vacio">{d.sinDatos ? 'Sin cargar' : textoVacio}</p>

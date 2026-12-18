@@ -635,3 +635,32 @@
   :root[data-diseno="3g"] .r2g-reporte .r2g-barra-nombre { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   :root[data-diseno="3g"] .r2-encabezado--compacto select.r2g-periodo { height: var(--g3-vista-fila); }
 }
+
+/* ═════ 18-dic-2026 · Las reglas de vista del dueño, las mismas del calendario de Ventas (15-dic-2026). El color dice el tipo de
+   trabajo: instalación azul, mantenimiento amarillo, garantía y falla en rojo, taller en gris. Meses grandes y enmarcados.
+   La pantalla completa y el calendario público no las llevan: conservan su aspecto de siempre. ═════ */
+:root[data-diseno="3g"] .r2g-t--instalacion { --r2g-color: var(--g3-info); --r2g-tinte: color-mix(in srgb, var(--g3-info) 30%, var(--g3-superficie)); }
+:root[data-diseno="3g"] .r2g-t--mantenimiento { --r2g-color: #e0a800; --r2g-tinte: color-mix(in srgb, #ffd21f 45%, var(--g3-superficie)); }
+:root[data-diseno="3g"] .r2g-t--garantia { --r2g-color: var(--g3-mal); --r2g-tinte: color-mix(in srgb, var(--g3-mal) 26%, var(--g3-superficie)); }
+:root[data-diseno="3g"] .r2g-t--taller { --r2g-color: var(--g3-tinta-3); --r2g-tinte: color-mix(in srgb, var(--g3-tinta) 8%, var(--g3-superficie)); }
+:root[data-diseno="3g"] .r2g-punto[class*="r2g-t--"] { background: var(--r2g-color); }
+:root[data-diseno="3g"] .r2g-semana--oficina .r2g-obra[class*="r2g-t--"] { border-left: 4px solid var(--r2g-color); background: var(--r2g-tinte); }
+:root[data-diseno="3g"] .r2g-semana--oficina button.r2g-obra[class*="r2g-t--"]:hover { background: var(--r2g-tinte); box-shadow: 0 0 0 1px var(--r2g-color); }
+:root[data-diseno="3g"] .r2g-semana--oficina .r2g-obra-cab { display: block; }
+:root[data-diseno="3g"] .r2g-semana--oficina .r2g-obra-cab .r2g-obra-hora { margin-right: 5px; font-weight: 700; }
+:root[data-diseno="3g"] .r2g-semana--oficina .r2g-obra :is(.r2g-equipo, .r2g-obra-cliente, .r2g-obra-nota, .r2g-obra-etiqueta) { color: var(--g3-tinta); white-space: normal; }
+:root[data-diseno="3g"] .r2g-agenda .r2g-agenda-obra[class*="r2g-t--"] { margin-top: 6px; padding: 10px 12px; border: 0; border-left: 4px solid var(--r2g-color); border-radius: 8px; background: var(--r2g-tinte); }
+:root[data-diseno="3g"] .r2g-evento[class*="r2g-t--"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 4px 7px; border-left: 4px solid var(--r2g-color); background: var(--r2g-tinte); color: var(--g3-tinta); }
+:root[data-diseno="3g"] .r2g-evento[class*="r2g-t--"]:hover { background: var(--r2g-tinte); box-shadow: 0 0 0 1px var(--r2g-color); }
+:root[data-diseno="3g"] .r2g-evento .r2g-evento-nombre { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; }
+:root[data-diseno="3g"] .r2g-evento-hora { font-weight: 700; }
+:root[data-diseno="3g"] .r2g-evento-falla { font-weight: 700; color: var(--g3-mal); }
+:root[data-diseno="3g"] .r2g-evento-quien { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; }
+:root[data-diseno="3g"] .r2g-mes-dia-cab .r2g-mes-mas { align-self: center; margin-left: auto; white-space: nowrap; }
+:root[data-diseno="3g"] .r2g-mes-sin { margin: 0; font: var(--r2-t-ayuda); color: var(--g3-tinta-2); }
+:root[data-diseno="3g"] .r2g-cal-rango { display: grid; justify-items: center; gap: 3px; white-space: normal; }
+:root[data-diseno="3g"] .r2g-cal-meses { padding: 4px 16px; border: 2px solid var(--g3-tinta); border-radius: 12px; background: var(--g3-superficie); font: 700 1.5rem/2rem var(--g3-f-texto); }
+:root[data-diseno="3g"] .r2g-cal-fechas { font: var(--r2-t-ayuda); color: var(--g3-tinta-2); }
+@media (max-width: 860px) { :root[data-diseno="3g"] .r2g-cal-meses { padding: 3px 10px; font-size: 1.0625rem; line-height: 1.5rem; } }
+/* La etiqueta del tipo va en neutro sobre su color: su color de siempre contradecía al de la obra. */
+:root[data-diseno="3g"] :is(.r2g-obra, .r2g-agenda-obra)[class*="r2g-t--"] .r2-tipo { background: color-mix(in srgb, var(--g3-superficie) 70%, transparent); color: var(--g3-tinta); }

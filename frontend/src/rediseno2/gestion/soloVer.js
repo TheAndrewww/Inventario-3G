@@ -3,8 +3,8 @@
 // TALLER_CALENDARIO_SOLO_VER (servidor, apagada) el encabezado lo dice y a administración le da el botón a la agenda de
 // Operación. Lógica PURA (sin React ni peticiones): la usan VistaCalendario.jsx, useCalendarioSoloVer.js y las pruebas.
 
-export const TEXTO_SOLO_VER = 'Solo para ver. Las fechas se mueven en la agenda de Operación.';
-export const TEXTO_BOTON_AGENDA = 'Mover en la agenda de Operación';
+export const TEXTO_SOLO_VER = 'Solo para ver. Las fechas se mueven en el calendario de Operación.';
+export const TEXTO_BOTON_AGENDA = 'Mover en el calendario de Operación';
 
 /** Lo que el servidor contestó (GET /api/calendario/solo-ver) → { activo, liga }. Cualquier otra cosa = apagado. */
 export function leerSoloVer(data) {

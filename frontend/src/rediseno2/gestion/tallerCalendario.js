@@ -105,3 +105,14 @@ export function juntarTaller(mapa, taller) {
   });
   return junto;
 }
+
+/**
+ * 18-dic-2026 · El color dice el tipo de trabajo, no el equipo (regla del dueño): instalación azul, mantenimiento amarillo,
+ * garantía y falla en rojo; las entregas de taller y los pedidos de almacén, en gris.
+ */
+export function tipoDeTrabajo(p) {
+  const tipo = String(p?.tipoProyecto || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (p?.equipoHora === 'FALLA' || tipo === 'GARANTIA' || tipo === 'GTIA') return 'garantia';
+  if (tipo === 'MANTENIMIENTO' || tipo === 'MTO') return 'mantenimiento';
+  return p?.virtual || esTaller(p?.equipoHora) ? 'taller' : 'instalacion';
+}
