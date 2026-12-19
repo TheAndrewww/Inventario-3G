@@ -15,6 +15,7 @@ import {
   obtenerHistorialRecepciones,
 } from './controllers/ordenesCompra.controller.js';
 import { posponerSolicitud } from './services/noPorAhora.service.js';
+import { recibirDesdeOficina } from './services/recibirOficina.service.js';
 
 const entero = (x) => Number.isSafeInteger(Number(x)) && Number(x) > 0;
 
@@ -102,7 +103,7 @@ export async function comprasOficina() {
   ]);
   const detalles = await DetalleOrdenCompra.findAll({
     where: { orden_compra_id: ordenes.map((o) => o.id) },
-    attributes: ['orden_compra_id', 'articulo_id', 'cantidad_solicitada', 'cantidad_recibida'],
+    attributes: ['id', 'orden_compra_id', 'articulo_id', 'cantidad_solicitada', 'cantidad_recibida'],
     order: [['id', 'ASC']],
   });
   const ids = [...new Set([...solicitudes, ...detalles].map((x) => x.articulo_id).filter(Boolean))];
@@ -159,6 +160,7 @@ export function oficinaPlanta(
     orden: crearOrdenDesdeSolicitudes,
     recepciones: obtenerHistorialRecepciones,
     noPorAhora: posponerSolicitud,
+    recibir: recibirDesdeOficina,
   }
 ) {
   return [
@@ -208,6 +210,11 @@ export function oficinaPlanta(
             if (!entero(b.id)) break;
             req.params = { id: String(Number(b.id)) };
             return await servicios.recepciones(req, res);
+          // 18-dic-2026 · «Ya llegó»: Oficina marca la llegada con su fecha. Entra por la misma recepción de Almacén.
+          case 'recibir':
+            if (!entero(b.id)) break;
+            req.body = { id: Number(b.id), fecha: b.fecha, articulos: b.articulos, nota: b.nota };
+            return await servicios.recibir(req, res);
           case 'solicitud':
             if (
               !entero(b.articulo_id) ||

@@ -2907,8 +2907,11 @@ export const recibirMercancia = async (req, res) => {
       transaction
     });
 
-    const nn = String(contadorHoy + 1).padStart(2, '0');
-    const ticket_id = `MOV-${ddmmyy}-${hhmm}-${nn}`;
+    // 18-dic-2026: con una fecha pasada el contador de ese día ya no crece; si el folio existe, se toma el siguiente.
+    let consecutivo = contadorHoy + 1;
+    const folioMov = () => `MOV-${ddmmyy}-${hhmm}-${String(consecutivo).padStart(2, '0')}`;
+    while (await Movimiento.count({ where: { ticket_id: folioMov() }, transaction })) consecutivo++;
+    const ticket_id = folioMov();
 
     // Crear movimiento de entrada
     const movimiento = await Movimiento.create({

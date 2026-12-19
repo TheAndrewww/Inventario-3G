@@ -6,7 +6,7 @@ import { randomBytes, createHmac } from 'node:crypto';
 import { Op } from 'sequelize';
 import { inventarioOficina, oficinaPlanta } from '../src/oficina.js';
 
-test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => {
+test('Oficina solicita, prepara y marca lo que llegó', async (t) => {
   const env = {
     PANEL_OFICINA: '1',
     OFICINA_SUB: 'principal',
@@ -26,6 +26,7 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
       solicitud: eco,
       orden: eco,
       recepciones: eco,
+      recibir: eco,
       noPorAhora: ({ id, motivo, usuario }) => (id === 404 ? { status: 409, error: 'ya no' } : { ok: true, id, motivo, quien: usuario.rol }),
       verArchivoOrden: ({ id, folio, pagina }) =>
         id === 15 && folio === 'OC-15' && pagina <= 2 ? { datos: Buffer.from('orden'), paginas: 2 } : null,
@@ -66,6 +67,10 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
   assert.equal(r.datos.estado, undefined);
   assert.equal((await post('solicitud', { articulo_id: 5, cantidad_solicitada: 3 })).status, 200);
   assert.equal((await post('recepciones', { id: 15 })).status, 200);
+  // 18-dic-2026 · «Ya llegó»: pide la orden; el actor sale de la cuenta y no se aceptan otros campos.
+  const llego = await (await post('recibir', { id: 15, fecha: '2026-12-17', articulos: [], estado: 'recibida', usuario: 1 })).json();
+  assert.deepEqual(llego.datos, { id: 15, fecha: '2026-12-17', articulos: [] });
+  assert.equal(llego.actor.nombre, 'Oficina');
   for (const a of ['aprobar', 'recibir', 'pagar', 'cancelar', 'cambiarStock'])
     assert.notEqual((await post(a)).status, 200);
   assert.equal((await post('compras', {}, 'segunda')).status, 403);
