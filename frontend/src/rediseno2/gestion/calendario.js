@@ -3,7 +3,7 @@
 //
 //   const dias = armarDias({ actual: calendario, anterior: calendarioMesAnterior, siguiente: calendarioSiguienteMes, mesActual });
 //   dias.get('2026-10-16') → { clave, fecha, nombre: 'VIERNES', numero: 16, mesTab: 'OCTUBRE', proyectos: [...], asueto: false }
-//   diasDeRango(dias, lunesDe(hoy), 7) → los 7 días (los que no vinieron en ningún mes cargado salen con sinDatos: true)
+//   diasDeRango(dias, inicioSemana(hoy), 7) → los 7 días (los que no vinieron en ningún mes cargado salen con sinDatos: true)
 //
 // Por qué así: cada pestaña del CALENDARIO trae semanas completas (lunes a domingo) y la semana que cruza de mes viene en
 // las dos pestañas. La semana es de la pestaña del mes de su jueves; si esa pestaña no está cargada se usa la otra.
@@ -21,8 +21,8 @@ const dos = (n) => String(n).padStart(2, '0');
 export const claveDia = (f) => `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`;
 export const sinHora = (f) => new Date(f.getFullYear(), f.getMonth(), f.getDate());
 export const sumarDias = (f, n) => new Date(f.getFullYear(), f.getMonth(), f.getDate() + n);
-/** Lunes de la semana de esa fecha. */
-export const lunesDe = (f) => { const d = sinHora(f); const dia = d.getDay() || 7; return sumarDias(d, 1 - dia); };
+/** Domingo de la semana de esa fecha (18-dic-2026: la semana inicia en domingo en todos los calendarios). */
+export const inicioSemana = (f) => sumarDias(f, -f.getDay());
 export const mismoDia = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /** Año de cada pestaña según el mes que se está viendo (diciembre ↔ enero cruzan de año). */
