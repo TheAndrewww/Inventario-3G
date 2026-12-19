@@ -20,6 +20,21 @@ import {
   juntarConDrive, permitirArchivosVentas, leerIdVentas, obraIdParaVentas, ventasSinRespuesta
 } from '../services/archivosVentas.service.js';
 import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
+// 18-dic-2026 · Cada puesto recibe lo suyo: los encargados solo su equipo, Diseño sin la distribución.
+import { calendarioParaQuienPide } from '../utils/calendarioPorPuesto.js';
+
+// La distribución para ubicar al encargado se recuerda 2 min: su pantalla pide tres meses a la vez.
+const equiposLeidos = new Map();
+const leerEquipos = (mes, anio) => {
+  const llave = `${mes} ${anio}`;
+  const previo = equiposLeidos.get(llave);
+  if (previo && Date.now() - previo.cuando < 120000) return previo.lectura;
+  const lectura = obtenerDistribucionEquipos(mes, anio);
+  equiposLeidos.set(llave, { cuando: Date.now(), lectura });
+  lectura.catch(() => equiposLeidos.delete(llave));
+  return lectura;
+};
+const paraQuienPide = (req, resultado, mes, anio) => calendarioParaQuienPide(req, resultado, { mes, anio, leerEquipos });
 
 /**
  * El año del libro CALENDARIO que se lee (frente 03, 3-dic-2026): el de `?anio=` si viene; si no, el probable de ese mes
@@ -64,7 +79,7 @@ export const obtenerCalendarioMes = async (req, res) => {
 
     const resultado = await leerCalendarioMes(mesNormalizado, anio);
 
-    res.json(conVocabulario(resultado));
+    res.json(await paraQuienPide(req, conVocabulario(resultado), mesNormalizado, anio));
   } catch (error) {
     console.error('Error en obtenerCalendarioMes:', error);
     res.status(500).json({
@@ -86,9 +101,10 @@ export const obtenerProyectosDelDia = async (req, res) => {
 
     console.log(`📋 Leyendo proyectos del día ${dia} de ${mesNormalizado}`);
 
-    const resultado = await obtenerProyectosDia(mesNormalizado, dia, anioDeLaConsulta(req, mesNormalizado));
+    const anio = anioDeLaConsulta(req, mesNormalizado);
+    const resultado = await obtenerProyectosDia(mesNormalizado, dia, anio);
 
-    res.json(resultado);
+    res.json(await paraQuienPide(req, resultado, mesNormalizado, anio));
   } catch (error) {
     console.error('Error en obtenerProyectosDelDia:', error);
     res.status(500).json({
@@ -116,7 +132,7 @@ export const obtenerDistribucionEquiposMes = async (req, res) => {
       ? await leerHoy({ mes: mesNormalizado, anio }, obtenerDistribucionEquipos, { equipos: [], total: 0 })
       : await obtenerDistribucionEquipos(mesNormalizado, anio);
 
-    res.json(resultado);
+    res.json(await paraQuienPide(req, resultado, mesNormalizado, anio));
   } catch (error) {
     console.error('Error en obtenerDistribucionEquiposMes:', error);
     res.status(500).json({
@@ -143,7 +159,7 @@ export const obtenerCalendarioActual = async (req, res) => {
       ? await leerHoy(mesActual, leerCalendarioMes, { semanas: [], proyectos: [] })
       : await leerCalendarioMes(mesActual.mes, mesActual.anio);
 
-    res.json(conVocabulario(mesActual.hoy ? { ...resultado, mesOperativo: mesActual } : resultado));
+    res.json(await paraQuienPide(req, conVocabulario(mesActual.hoy ? { ...resultado, mesOperativo: mesActual } : resultado), mesActual.mes, mesActual.anio));
   } catch (error) {
     console.error('Error en obtenerCalendarioActual:', error);
     res.status(500).json({

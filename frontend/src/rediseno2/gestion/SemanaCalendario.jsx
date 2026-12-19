@@ -1,7 +1,7 @@
 // Rediseño 2 · Gestión · pieza compartida SemanaCalendario (DISENO-v2 §5.6; el Calendario público de `publicas` la usa tal
 // cual). Pinta días que la página YA cargó (ver calendario.js → armarDias / diasDeRango); no pide nada.
 //
-// <SemanaCalendario variante="oficina" dias={diasDeRango(mapa, lunesDe(hoy), 7)} hoy={new Date()}
+// <SemanaCalendario variante="oficina" dias={diasDeRango(mapa, inicioSemana(hoy), 7)} hoy={new Date()}
 //   alAbrir={(proyecto, dia) => setProyectoSeleccionado({ proyecto, dia: dia.numero, mes: dia.mesTab })}
 //   colorDeEquipo={(equipoHora) => 'rgb(…)'} filtro={(p) => true} />
 //

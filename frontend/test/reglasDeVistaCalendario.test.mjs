@@ -1,14 +1,14 @@
 // 18-dic-2026 · Las reglas de vista del dueño: de la semana de hoy en adelante, por tipo de trabajo y por hora.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { armarDias, diasDeRango, lunesDe, minutosDelDia, nombresDeMeses, sumarDias, SEMANAS_A_LA_VISTA, CABEN_POR_DIA } from '../src/rediseno2/gestion/calendario.js';
+import { armarDias, diasDeRango, inicioSemana, minutosDelDia, nombresDeMeses, sumarDias, SEMANAS_A_LA_VISTA, CABEN_POR_DIA } from '../src/rediseno2/gestion/calendario.js';
 import { tipoDeTrabajo } from '../src/rediseno2/gestion/tallerCalendario.js';
 
-test('4 semanas desde el lunes de hoy, con los dos meses que tocan', () => {
-  const inicio = lunesDe(new Date(2026, 11, 18));
+test('4 semanas desde el domingo de hoy, con los dos meses que tocan', () => {
+  const inicio = inicioSemana(new Date(2026, 11, 18));
   assert.equal(SEMANAS_A_LA_VISTA, 4);
   assert.equal(CABEN_POR_DIA, 2);
-  assert.equal(inicio.getDate(), 14);
+  assert.equal(inicio.getDate(), 13);
   assert.equal(nombresDeMeses(inicio, sumarDias(inicio, 27)), 'Diciembre 2026 · Enero 2027');
   assert.equal(nombresDeMeses(inicio, sumarDias(inicio, 6)), 'Diciembre 2026');
 });

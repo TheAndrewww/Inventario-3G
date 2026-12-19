@@ -21,7 +21,7 @@ import ProyectoVentasModal from '../../components/calendario/ProyectoVentasModal
 import SemanaCalendario from './SemanaCalendario';
 import VistaCalendarioTv from './VistaCalendarioTv';
 import {
-  MESES, SEMANAS_A_LA_VISTA, CABEN_POR_DIA, armarDias, diasDeRango, lunesDe, sumarDias, textoRango, nombreMes, nombresDeMeses, diaLargo, relativoDia,
+  MESES, SEMANAS_A_LA_VISTA, CABEN_POR_DIA, armarDias, diasDeRango, inicioSemana, sumarDias, textoRango, nombreMes, nombresDeMeses, diaLargo, relativoDia,
   minutosDelDia, mismoDia,
 } from './calendario';
 import { colorRgb, nombreEquipo, mismoTexto, leerPreferencia, guardarPreferencia, motivoError } from './comunes';
@@ -58,10 +58,13 @@ export default function VistaCalendario(p) {
   const hoy = useMemo(() => { const [y, m, d] = claveHoy.split('-').map(Number); return new Date(y, m, d); }, [claveHoy]);
   const [semanas, setSemanas] = useState(0); // semanas desde la de hoy (0 = la de hoy)
   const [vista, setVista] = useState(() => { const v = leerPreferencia(CLAVE_VISTA, null); return v === 'mes' || v === 'semana' ? v : celular ? 'semana' : 'mes'; });
-  const [equipo, setEquipo] = useState(() => {
+  // 18-dic-2026 · El servidor dice qué le toca a cada puesto: 'equipo' (encargado), 'calendario' (diseño) o 'nada'.
+  const alcance = calendario?.alcance || null;
+  const [equipoGuardado, setEquipo] = useState(() => {
     const v = leerPreferencia(CLAVE_EQUIPOS, []);
     return Array.isArray(v) && v[0] ? String(v[0]) : '';
   });
+  const equipo = alcance ? '' : equipoGuardado;
   // Campo (equipos I–V: instalaciones, mantenimientos y garantías) o Taller (manufactura, herrería y almacén)
   const [grupo, setGrupo] = useState(() => (['campo', 'taller'].includes(leerPreferencia(CLAVE_GRUPO, 'todo')) ? leerPreferencia(CLAVE_GRUPO, 'todo') : 'todo'));
   const elegirGrupo = (v) => { setGrupo(v); guardarPreferencia(CLAVE_GRUPO, v); };
@@ -76,7 +79,8 @@ export default function VistaCalendario(p) {
   const anioVisto = hoy.getFullYear() + (hoy.getMonth() >= 9 && iActual <= 2 ? 1 : hoy.getMonth() <= 2 && iActual >= 9 ? -1 : 0);
   const mapaHoja = useMemo(() => armarDias({ actual: calendario, anterior: calendarioMesAnterior, siguiente: calendarioSiguienteMes, mesActual: mesDatos, anio: anioVisto }),
     [calendario, calendarioMesAnterior, calendarioSiguienteMes, mesDatos, anioVisto]);
-  const taller = useTallerCalendario();
+  const todoElTaller = useTallerCalendario();
+  const taller = useMemo(() => (alcance ? [] : todoElTaller), [alcance, todoElTaller]);
   // Un pedido de almacén abre su orden de compra; quien no ve Órdenes de Compra no tiene a dónde ir
   const { user } = useAuth();
   const irA = useNavigate();
@@ -110,7 +114,7 @@ export default function VistaCalendario(p) {
     return [...nombres];
   }, [equiposHoja, mapa]);
   // En celular no hay selector de trabajo: se ve todo
-  const grupoVisto = celular ? 'todo' : grupo;
+  const grupoVisto = celular || alcance ? 'todo' : grupo;
   const deGrupo = (x) => {
     if (grupoVisto === 'todo') return true;
     const e = String(x.equipoHora || '').toUpperCase();
@@ -120,9 +124,9 @@ export default function VistaCalendario(p) {
   const filtro = equipo || grupoVisto !== 'todo' ? (x) => (!equipo || String(x.equipoHora || '').toUpperCase() === equipo) && deGrupo(x) : null;
   const elegirEquipo = (v) => { setEquipo(v); guardarPreferencia(CLAVE_EQUIPOS, v ? [v] : []); };
 
-  // Rango visible: escritorio = la semana (lunes a domingo); celular = de hoy a 6 días después (agenda de obra)
-  // «4 semanas» = 28 días desde el lunes, en los dos.
-  const baseDe = (v) => (celular && v !== 'mes' ? hoy : lunesDe(hoy));
+  // Rango visible: escritorio = la semana (domingo a sábado); celular = de hoy a 6 días después (agenda de obra)
+  // «4 semanas» = 28 días desde el domingo, en los dos.
+  const baseDe = (v) => (celular && v !== 'mes' ? hoy : inicioSemana(hoy));
   const cuantos = vista === 'mes' ? 7 * SEMANAS_A_LA_VISTA : 7;
   const inicio = sumarDias(baseDe(vista), semanas * 7);
   const fin = sumarDias(inicio, cuantos - 1);
@@ -164,8 +168,8 @@ export default function VistaCalendario(p) {
     setVista('semana');
     guardarPreferencia(CLAVE_VISTA, 'semana');
     setVerAnteriores(false);
-    setSemanas(Math.round((lunesDe(fecha) - lunesDe(hoy)) / (7 * 86400000)));
-    seguirMes(mesDeRango(lunesDe(fecha)));
+    setSemanas(Math.round((inicioSemana(fecha) - inicioSemana(hoy)) / (7 * 86400000)));
+    seguirMes(mesDeRango(inicioSemana(fecha)));
   };
 
   // Obra de la hoja o entrega de taller (manufactura, soldadura, pintura): ventas y producción del proyecto.
@@ -225,10 +229,10 @@ export default function VistaCalendario(p) {
       </div>
       {!celular && (
         <div className="r2g-cal-derecha">
-          <FiltroMenu etiqueta="Equipo" valor={equipo} alCambiar={elegirEquipo}
-            opciones={[{ valor: '', texto: 'Todos' }, ...opcionesEquipo.map((e) => ({ valor: e, texto: nombreEquipo(e) }))]} />
-          <Segmentado etiqueta="Trabajo" valor={grupo} alCambiar={elegirGrupo}
-            opciones={[{ valor: 'todo', texto: 'Todo' }, { valor: 'campo', texto: 'Instalaciones' }, { valor: 'taller', texto: 'Taller' }]} />
+          {!alcance && <FiltroMenu etiqueta="Equipo" valor={equipo} alCambiar={elegirEquipo}
+            opciones={[{ valor: '', texto: 'Todos' }, ...opcionesEquipo.map((e) => ({ valor: e, texto: nombreEquipo(e) }))]} />}
+          {!alcance && <Segmentado etiqueta="Trabajo" valor={grupo} alCambiar={elegirGrupo}
+            opciones={[{ valor: 'todo', texto: 'Todo' }, { valor: 'campo', texto: 'Instalaciones' }, { valor: 'taller', texto: 'Taller' }]} />}
           <Segmentado etiqueta="Ver por" valor={vista} alCambiar={cambiarVista}
             opciones={[{ valor: 'mes', texto: '4 semanas' }, { valor: 'semana', texto: 'Semana' }]} />
         </div>
@@ -236,7 +240,7 @@ export default function VistaCalendario(p) {
     </div>
   );
 
-  const chips = celular && opcionesEquipo.length > 0 && (
+  const chips = celular && !alcance && opcionesEquipo.length > 0 && (
     <div className="r2g-chips" role="radiogroup" aria-label="Ver las obras de un equipo">
       {[{ valor: '', texto: 'Todos' }, ...opcionesEquipo.map((e) => ({ valor: e, texto: nombreEquipo(e) }))].map((o) => (
         <button key={o.valor || 'todos'} type="button" role="radio" aria-checked={equipo === o.valor}
@@ -255,6 +259,8 @@ export default function VistaCalendario(p) {
     cuerpo = <ErrorCarga mensaje="No se pudo cargar el calendario." motivo={motivoError(errorCarga)} alReintentar={() => cargarCalendario(false)} />;
   } else if (!calendario) {
     cuerpo = <Vacio icono={CalendarDays} titulo="El calendario de este mes no tiene semanas" texto="Cuando se capturen las obras del mes en la hoja del CALENDARIO aparecerán aquí." />;
+  } else if (alcance === 'nada') {
+    cuerpo = <Vacio icono={CalendarDays} titulo="No hay obras para mostrar" texto={calendario.aviso} />;
   } else if (vista === 'mes' && !celular) {
     cuerpo = (
       <div className="r2g-semana-marco" style={escalaNormal !== 100 ? { zoom: escalaNormal / 100 } : undefined}>
@@ -309,7 +315,7 @@ export default function VistaCalendario(p) {
       <EncabezadoPagina titulo="Calendario" dato={datoEncabezado} masAcciones={masAcciones} {...soloVer} />
       {ultimaActualizacion && <span className="r2-solo-lectores">Datos de {fechaExacta(ultimaActualizacion)}</span>}
       <DistribucionEquipos equipos={equiposHoja} mes={nombreMes(distribucionEquipos?.mes || mesActual)}
-        equipoElegido={equipo} alElegir={(e) => elegirEquipo(equipo === e ? '' : e)} />
+        equipoElegido={equipo} alElegir={alcance ? null : (e) => elegirEquipo(equipo === e ? '' : e)} titulo={alcance === 'equipo' ? 'Tu equipo' : undefined} />
       {barra}
       {chips}
       {resumen}
@@ -341,8 +347,8 @@ function EsqueletoSemana() {
   );
 }
 
-// 4 semanas en escritorio: cuadrícula de lunes a domingo, cada obra con su hora, su nombre y su encargado
-const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+// 4 semanas en escritorio: cuadrícula de domingo a sábado, cada obra con su hora, su nombre y su encargado
+const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
 function MesCalendario({ dias, etiqueta, hoy, filtro, abrir, encargadoDe, alVerSemana }) {
   return (
@@ -357,7 +363,7 @@ function MesCalendario({ dias, etiqueta, hoy, filtro, abrir, encargadoDe, alVerS
           const vistas = obras.slice(0, CABEN_POR_DIA);
           const sobran = obras.length - vistas.length;
           return (
-            <div key={d.clave} role="gridcell" className={clases('r2g-mes-dia', esHoy && 'r2g-mes-dia--hoy', d.asueto && 'r2g-mes-dia--asueto', [0, 6].includes(d.fecha.getDay()) && 'r2g-mes-dia--finde')}
+            <div key={d.clave} role="gridcell" className={clases('r2g-mes-dia', esHoy && 'r2g-mes-dia--hoy', d.asueto && 'r2g-mes-dia--asueto', d.fecha.getDay() === 0 && 'r2g-mes-dia--finde')}
               aria-label={`${diaLargo(d.fecha)}${esHoy ? ', hoy' : ''}: ${plural(obras.length, 'obra', 'obras')}`}>
               <div className="r2g-mes-dia-cab">
                 <button type="button" className="r2g-mes-num" onClick={() => alVerSemana(d.fecha)} title="Ver esta semana">{d.fecha.getDate() === 1 ? diaLargo(d.fecha).split(' ').slice(1).join(' ') : d.fecha.getDate()}</button>
@@ -442,24 +448,25 @@ function AgendaMes({ dias, rango, hoy, filtro, abrir, encargadoDe, equipo, quita
 }
 
 // Distribución de equipos del mes, siempre visible arriba (a pedido del usuario, 19-oct-2026). Tocar un equipo filtra sus obras.
-function DistribucionEquipos({ equipos, mes, equipoElegido, alElegir }) {
+function DistribucionEquipos({ equipos, mes, equipoElegido, alElegir, titulo = 'Distribución de equipos' }) {
   if (!equipos.length) return null;
   return (
-    <section className="r2g-distribucion" aria-label={`Distribución de equipos de ${mes.toLowerCase()}`}>
-      <h2 className="r2g-distribucion-titulo"><Users size={16} aria-hidden="true" />Distribución de equipos · {mes}</h2>
+    <section className="r2g-distribucion" aria-label={`${titulo} de ${mes.toLowerCase()}`}>
+      <h2 className="r2g-distribucion-titulo"><Users size={16} aria-hidden="true" />{titulo} · {mes}</h2>
       <ul className="r2g-distribucion-lista">
         {equipos.map((e, i) => {
           const clave = String(e.tipoEquipo || e.nombre || '').toUpperCase();
           const [responsable, ...resto] = e.integrantes || [];
           const puesto = equipoElegido === clave;
+          const Como = alElegir ? 'button' : 'div'; // el encargado solo tiene el suyo: no hay qué filtrar
           return (
             <li key={`${clave}-${i}`}>
-              <button type="button" className={clases('r2g-distribucion-equipo', puesto && 'r2g-distribucion-equipo--puesto')}
-                onClick={() => alElegir(clave)} aria-pressed={puesto} title={puesto ? 'Ver todos los equipos' : 'Ver solo las obras de este equipo'}>
+              <Como type={alElegir ? 'button' : undefined} className={clases('r2g-distribucion-equipo', puesto && 'r2g-distribucion-equipo--puesto')}
+                onClick={alElegir ? () => alElegir(clave) : undefined} aria-pressed={alElegir ? puesto : undefined} title={!alElegir ? undefined : puesto ? 'Ver todos los equipos' : 'Ver solo las obras de este equipo'}>
                 <span className="r2g-distribucion-nombre">{nombreEquipo(e.nombre)}</span>
                 {responsable && <span className="r2g-distribucion-resp">{oracionNombre(responsable)}</span>}
                 {resto.length > 0 && <span className="r2g-distribucion-gente">{resto.map(oracionNombre).join(', ')}</span>}
-              </button>
+              </Como>
             </li>
           );
         })}
