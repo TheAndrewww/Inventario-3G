@@ -44,11 +44,12 @@ test('Solo una cuenta de Dirección ligada a su administrador puede responder', 
   const app = express();
   app.post('/', ...oficinaPlanta(env, {
     usuario: (id) => ({ id, rol: id === 1 ? 'administrador' : 'compras', nombre: 'N', email: 'a@example.invalid' }),
+    detallePendiente: async (id) => (id.endsWith('viejo') ? null : { partidas: [], notas: [], id }),
     responder: async (d) => { vistos.push(d); return { ok: true, mensaje: 'hecho' }; },
   }));
   const srv = app.listen(0, '127.0.0.1'); t.after(() => srv.close()); await once(srv, 'listening');
-  const post = (sub, datos) => {
-    const body = JSON.stringify({ accion: 'responder', datos, destino: 'PLANTA', sub, ts: Date.now(), nonce: randomBytes(16).toString('hex') });
+  const post = (sub, datos, accion = 'responder') => {
+    const body = JSON.stringify({ accion, datos, destino: 'PLANTA', sub, ts: Date.now(), nonce: randomBytes(16).toString('hex') });
     return fetch('http://127.0.0.1:' + srv.address().port, { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream', 'X-Oficina-Firma': createHmac('sha256', env.OFICINA_CLAVE).update(body).digest('hex') } });
   };
   const bien = { id: 'planta-oc-251218-01-ab', respuesta: 'no', visto: 'x', usuario: { id: 99 } };
@@ -56,6 +57,10 @@ test('Solo una cuenta de Dirección ligada a su administrador puede responder', 
   assert.equal((await post('dir', { ...bien, respuesta: 'quiza' })).status, 400);
   assert.equal((await post('dir', { ...bien, id: 'planta-almacen-2' })).status, 400);
   assert.deepEqual(await (await post('dir', bien)).json(), { ok: true, mensaje: 'hecho' });
+  assert.equal((await (await post('dir', { id: 'planta-oc-1' }, 'detallePendiente')).json()).id, 'planta-oc-1');
+  assert.equal((await post('dir', { id: 'planta-oc-viejo' }, 'detallePendiente')).status, 404);
+  assert.equal((await post('dir', { id: 'x' }, 'detallePendiente')).status, 400);
+  assert.equal((await post('susana', { id: 'planta-oc-1' }, 'detallePendiente')).status, 403);
   assert.equal(vistos.length, 1);
   assert.deepEqual([vistos[0].usuario.id, vistos[0].usuario.rol], [1, 'administrador']);
 });

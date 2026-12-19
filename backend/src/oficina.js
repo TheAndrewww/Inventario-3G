@@ -165,6 +165,7 @@ export function oficinaPlanta(
     recibir: recibirDesdeOficina,
     cancelarCompra: cancelarDesdeOficina,
     miniaturas: miniaturasArticulos,
+    detallePendiente: async (id) => (await import('./services/detalleDireccion.service.js')).detalleParaDireccion(id),
     responder: async (datos) => (await import('./services/responderDireccion.service.js')).responderDesdeDireccion(datos),
   }
 ) {
@@ -226,6 +227,13 @@ export function oficinaPlanta(
             const r = await servicios.cancelarCompra({ id: Number(b.id), usuario: req.usuario });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json(r);
+          }
+          // 19-dic-2026 · Lo que hay detrás de un pendiente: artículos, precios, quién lo pidió y para qué.
+          case 'detallePendiente': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede consultarlo.' });
+            if (!/^planta-(oc-[a-z0-9-]{1,50}|cambio-\d{1,9})$/.test(b.id)) break;
+            const d = await servicios.detallePendiente(b.id);
+            return d ? res.json(d) : res.status(404).json({ error: 'Ese pendiente ya se resolvió. Actualiza la lista.' });
           }
           // 18-dic-2026 · «Sí» / «No» en Por aprobar: solo una cuenta de Dirección, con su propio usuario de administrador.
           case 'responder': {
