@@ -166,6 +166,7 @@ export function oficinaPlanta(
     cancelarCompra: cancelarDesdeOficina,
     miniaturas: miniaturasArticulos,
     detallePendiente: async (id) => (await import('./services/detalleDireccion.service.js')).detalleParaDireccion(id),
+    completarEtapa: async (datos) => (await import('./services/completarEtapaDireccion.service.js')).completarDesdeDireccion(datos),
     responder: async (datos) => (await import('./services/responderDireccion.service.js')).responderDesdeDireccion(datos),
   }
 ) {
@@ -241,6 +242,15 @@ export function oficinaPlanta(
             if (!/^planta-(oc-[a-z0-9-]{1,50}|cambio-\d{1,9})$/.test(b.id) || !['si', 'no'].includes(b.respuesta) ||
                 typeof b.visto !== 'string' || b.visto.length > 300) break;
             const r = await servicios.responder({ id: b.id, respuesta: b.respuesta, visto: b.visto,
+              usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: 'administrador' } });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json({ ok: true, mensaje: r.mensaje });
+          }
+          // 19-dic-2026 · Completar una etapa desde el widget Producción: solo Dirección, con su usuario de administrador.
+          case 'completarEtapa': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede completar etapas aquí.' });
+            if (!entero(b.id) || typeof b.etapa !== 'string' || b.etapa.length > 30) break;
+            const r = await servicios.completarEtapa({ id: Number(b.id), etapa: b.etapa,
               usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: 'administrador' } });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json({ ok: true, mensaje: r.mensaje });
