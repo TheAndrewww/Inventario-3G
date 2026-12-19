@@ -26,6 +26,7 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
       solicitud: eco,
       orden: eco,
       recepciones: eco,
+      miniaturas: (ids) => ({ miniaturas: Object.fromEntries(ids.map((i) => [i, 'data:x'])) }),
       noPorAhora: ({ id, motivo, usuario }) => (id === 404 ? { status: 409, error: 'ya no' } : { ok: true, id, motivo, quien: usuario.rol }),
       verArchivoOrden: ({ id, folio, pagina }) =>
         id === 15 && folio === 'OC-15' && pagina <= 2 ? { datos: Buffer.from('orden'), paginas: 2 } : null,
@@ -62,6 +63,10 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
   assert.equal((await post('noPorAhora', { id: 3, motivo: 'no' })).status, 400);
   assert.equal((await post('noPorAhora', { id: 'x', motivo: 'ahorita no' })).status, 400);
   assert.equal((await post('noPorAhora', { id: 404, motivo: 'ahorita no' })).status, 409);
+  assert.deepEqual(await (await post('miniaturas', { ids: [4, '5'] })).json(), { miniaturas: { 4: 'data:x', 5: 'data:x' } });
+  assert.equal((await post('miniaturas', { ids: [] })).status, 400);
+  assert.equal((await post('miniaturas', { ids: Array.from({ length: 61 }, (_, i) => i + 1) })).status, 400);
+  assert.equal((await post('miniaturas', { ids: ['x'] })).status, 400);
   assert.deepEqual(r.datos.solicitudes_ids, [1]);
   assert.equal(r.datos.estado, undefined);
   assert.equal((await post('solicitud', { articulo_id: 5, cantidad_solicitada: 3 })).status, 200);

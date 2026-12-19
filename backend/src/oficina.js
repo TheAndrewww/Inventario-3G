@@ -15,6 +15,7 @@ import {
   obtenerHistorialRecepciones,
 } from './controllers/ordenesCompra.controller.js';
 import { posponerSolicitud } from './services/noPorAhora.service.js';
+import { miniaturasArticulos } from './services/miniaturas.service.js';
 
 const entero = (x) => Number.isSafeInteger(Number(x)) && Number(x) > 0;
 
@@ -159,6 +160,7 @@ export function oficinaPlanta(
     orden: crearOrdenDesdeSolicitudes,
     recepciones: obtenerHistorialRecepciones,
     noPorAhora: posponerSolicitud,
+    miniaturas: miniaturasArticulos,
   }
 ) {
   return [
@@ -222,6 +224,11 @@ export function oficinaPlanta(
               motivo: String(b.motivo || '').slice(0, 500),
             };
             return await servicios.solicitud(req, res);
+          case 'miniaturas': {
+            // 18-dic-2026 · Foto chica de cada artículo, incrustada (el panel no carga imágenes de fuera).
+            if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 60 || !b.ids.every(entero)) break;
+            return res.json(await servicios.miniaturas(b.ids.map(Number)));
+          }
           case 'noPorAhora': {
             // 18-dic-2026 · Hace falta pero no se compra ahora: se cierra y el barrido no la repite.
             const motivo = String(b.motivo || '').trim().slice(0, 300);
