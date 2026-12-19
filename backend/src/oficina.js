@@ -167,6 +167,8 @@ export function oficinaPlanta(
     miniaturas: miniaturasArticulos,
     detallePendiente: async (id) => (await import('./services/detalleDireccion.service.js')).detalleParaDireccion(id),
     completarEtapa: async (datos) => (await import('./services/completarEtapaDireccion.service.js')).completarDesdeDireccion(datos),
+    pausa: async (datos) => (await import('./services/pausarOficina.service.js')).pausaDeOficina(datos),
+    pausar: async (datos) => (await import('./services/pausarOficina.service.js')).pausarDesdeOficina(datos),
     responder: async (datos) => (await import('./services/responderDireccion.service.js')).responderDesdeDireccion(datos),
   }
 ) {
@@ -254,6 +256,18 @@ export function oficinaPlanta(
               usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: 'administrador' } });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json({ ok: true, mensaje: r.mensaje });
+          }
+          // 19-dic-2026 · La pausa del tablero de producción, desde la ventana del Índice (Oficina o Dirección).
+          case 'pausaProyecto':
+            if (typeof b.nombre !== 'string' || !b.nombre.trim() || b.nombre.length > 250) break;
+            return res.json(await servicios.pausa({ nombre: b.nombre }));
+          case 'pausarProyecto': {
+            const motivo = String(b.motivo || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+            if (!entero(b.id) || typeof b.nombre !== 'string' || b.nombre.length > 250 || typeof b.pausar !== 'boolean') break;
+            if (b.pausar && motivo.length < 3) return res.status(400).json({ error: 'Escribe el motivo de la pausa.' });
+            const r = await servicios.pausar({ id: Number(b.id), nombre: b.nombre, pausar: b.pausar, motivo, usuario: req.usuario });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
           }
           case 'solicitud':
             if (
