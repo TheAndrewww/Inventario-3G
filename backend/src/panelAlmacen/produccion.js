@@ -23,6 +23,17 @@ function areasDe(p) {
   };
 }
 
+// 19-dic-2026 · Etapas que Dirección puede completar desde su panel: la que está en curso y las áreas del taller sin
+// terminar. Producción solo se cierra entera si la obra no lleva áreas; si las lleva, avanza sola al terminar la última.
+export function completables(p) {
+  const etapa = p.etapa_actual;
+  if (p.pausado || p.activo === false || directa(p) || !['diseno', 'compras', 'produccion'].includes(etapa)) return [];
+  const areas = areasDe(p);
+  const taller = Object.keys(areas).filter((k) => !areas[k]);
+  if (etapa !== 'produccion') return [etapa, ...taller];
+  return Object.keys(areas).length ? taller : ['produccion'];
+}
+
 // Como en la tarjeta original, se reserva el hábil anterior a la cita para entregar.
 // Se conserva aparte la fecha máxima pactada en el Índice.
 function antes(fecha, n) {
@@ -69,6 +80,7 @@ export function tarjetaObra(p, agenda, incompleta = false) {
     diseno: !!p.diseno_completado_en,
     compras: !!p.compras_completado_en,
     areas,
+    completables: completables(p),
   };
 }
 
