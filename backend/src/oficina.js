@@ -15,6 +15,7 @@ import {
   obtenerHistorialRecepciones,
 } from './controllers/ordenesCompra.controller.js';
 import { posponerSolicitud } from './services/noPorAhora.service.js';
+import { cancelarDesdeOficina } from './services/cancelarOficina.service.js';
 import { recibirDesdeOficina } from './services/recibirOficina.service.js';
 import { miniaturasArticulos } from './services/miniaturas.service.js';
 
@@ -162,6 +163,7 @@ export function oficinaPlanta(
     recepciones: obtenerHistorialRecepciones,
     noPorAhora: posponerSolicitud,
     recibir: recibirDesdeOficina,
+    cancelarCompra: cancelarDesdeOficina,
     miniaturas: miniaturasArticulos,
   }
 ) {
@@ -217,6 +219,13 @@ export function oficinaPlanta(
             if (!entero(b.id)) break;
             req.body = { id: Number(b.id), fecha: b.fecha, articulos: b.articulos, nota: b.nota };
             return await servicios.recibir(req, res);
+          // 18-dic-2026 · Cancelar una compra autorizada que no ha llegado: sin avisos, solo el reporte diario de Sofía.
+          case 'cancelarCompra': {
+            if (!entero(b.id)) break;
+            const r = await servicios.cancelarCompra({ id: Number(b.id), usuario: req.usuario });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
+          }
           case 'solicitud':
             if (
               !entero(b.articulo_id) ||
