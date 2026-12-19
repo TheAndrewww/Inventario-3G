@@ -14,6 +14,7 @@ import {
   crearSolicitudCompraManual,
   obtenerHistorialRecepciones,
 } from './controllers/ordenesCompra.controller.js';
+import { posponerSolicitud } from './services/noPorAhora.service.js';
 
 const entero = (x) => Number.isSafeInteger(Number(x)) && Number(x) > 0;
 
@@ -157,6 +158,7 @@ export function oficinaPlanta(
     solicitud: crearSolicitudCompraManual,
     orden: crearOrdenDesdeSolicitudes,
     recepciones: obtenerHistorialRecepciones,
+    noPorAhora: posponerSolicitud,
   }
 ) {
   return [
@@ -220,6 +222,14 @@ export function oficinaPlanta(
               motivo: String(b.motivo || '').slice(0, 500),
             };
             return await servicios.solicitud(req, res);
+          case 'noPorAhora': {
+            // 18-dic-2026 · Hace falta pero no se compra ahora: se cierra y el barrido no la repite.
+            const motivo = String(b.motivo || '').trim().slice(0, 300);
+            if (!entero(b.id) || motivo.length < 5) break;
+            const r = await servicios.noPorAhora({ id: Number(b.id), motivo, usuario: req.usuario });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
+          }
           case 'orden':
             if (
               !entero(b.proveedor_id) ||
