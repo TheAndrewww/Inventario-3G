@@ -165,6 +165,7 @@ export function oficinaPlanta(
     recibir: recibirDesdeOficina,
     cancelarCompra: cancelarDesdeOficina,
     miniaturas: miniaturasArticulos,
+    responder: async (datos) => (await import('./services/responderDireccion.service.js')).responderDesdeDireccion(datos),
   }
 ) {
   return [
@@ -225,6 +226,16 @@ export function oficinaPlanta(
             const r = await servicios.cancelarCompra({ id: Number(b.id), usuario: req.usuario });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json(r);
+          }
+          // 18-dic-2026 · «Sí» / «No» en Por aprobar: solo una cuenta de Dirección, con su propio usuario de administrador.
+          case 'responder': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede responder.' });
+            if (!/^planta-(oc-[a-z0-9-]{1,50}|cambio-\d{1,9})$/.test(b.id) || !['si', 'no'].includes(b.respuesta) ||
+                typeof b.visto !== 'string' || b.visto.length > 300) break;
+            const r = await servicios.responder({ id: b.id, respuesta: b.respuesta, visto: b.visto,
+              usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: 'administrador' } });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json({ ok: true, mensaje: r.mensaje });
           }
           case 'solicitud':
             if (

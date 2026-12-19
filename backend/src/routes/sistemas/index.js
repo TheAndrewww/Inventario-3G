@@ -324,6 +324,7 @@ export const pendientesPlanta = async ({ puesto = null } = {}) => {
                 obra: null,
                 persona: null,
                 accion: 'Aprobar',
+                responder: { si: 'Sí', no: 'No' },
                 url: `${frontend()}/ordenes-compra?orden=${encodeURIComponent(o.ticket_id)}`,
                 puestos: ['dir', 'compras']
             });
@@ -363,6 +364,7 @@ export const pendientesPlanta = async ({ puesto = null } = {}) => {
                 obra: null,
                 persona: null,
                 accion: 'Autorizar',
+                responder: { si: 'Sí', no: 'No' },
                 url: `${frontend()}/solicitudes-cambio`,
                 puestos: ['dir']
             });
