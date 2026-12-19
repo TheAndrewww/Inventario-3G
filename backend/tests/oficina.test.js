@@ -27,6 +27,7 @@ test('Oficina solicita, prepara y marca lo que llegó', async (t) => {
       orden: eco,
       recepciones: eco,
       recibir: eco,
+      cancelarCompra: ({ id, usuario }) => (id === 404 ? { status: 409, error: 'ya llegó' } : { success: true, id, quien: usuario.nombre }),
       miniaturas: (ids) => ({ miniaturas: Object.fromEntries(ids.map((i) => [i, 'data:x'])) }),
       noPorAhora: ({ id, motivo, usuario }) => (id === 404 ? { status: 409, error: 'ya no' } : { ok: true, id, motivo, quien: usuario.rol }),
       verArchivoOrden: ({ id, folio, pagina }) =>
@@ -76,6 +77,9 @@ test('Oficina solicita, prepara y marca lo que llegó', async (t) => {
   const llego = await (await post('recibir', { id: 15, fecha: '2026-12-17', articulos: [], estado: 'recibida', usuario: 1 })).json();
   assert.deepEqual(llego.datos, { id: 15, fecha: '2026-12-17', articulos: [] });
   assert.equal(llego.actor.nombre, 'Oficina');
+  assert.deepEqual(await (await post('cancelarCompra', { id: 15 })).json(), { success: true, id: 15, quien: 'Oficina' });
+  assert.equal((await post('cancelarCompra', { id: 404 })).status, 409);
+  assert.equal((await post('cancelarCompra', { id: 'x' })).status, 400);
   for (const a of ['aprobar', 'recibir', 'pagar', 'cancelar', 'cambiarStock'])
     assert.notEqual((await post(a)).status, 200);
   assert.equal((await post('compras', {}, 'segunda')).status, 403);
