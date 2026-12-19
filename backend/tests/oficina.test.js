@@ -26,6 +26,7 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
       solicitud: eco,
       orden: eco,
       recepciones: eco,
+      noPorAhora: ({ id, motivo, usuario }) => (id === 404 ? { status: 409, error: 'ya no' } : { ok: true, id, motivo, quien: usuario.rol }),
       verArchivoOrden: ({ id, folio, pagina }) =>
         id === 15 && folio === 'OC-15' && pagina <= 2 ? { datos: Buffer.from('orden'), paginas: 2 } : null,
     })
@@ -56,6 +57,11 @@ test('Oficina solicita y prepara. Solo se consulta la recepción', async (t) => 
     await post('orden', { solicitudes_ids: [1, 1], proveedor_id: 2, rol: 'administrador', estado: 'enviada' })
   ).json();
   assert.equal(r.actor.rol, 'compras');
+  // 18-dic-2026 · «Ahorita no»: pide id y un porqué; el actor es siempre Compras.
+  assert.deepEqual(await (await post('noPorAhora', { id: 3, motivo: '  Virgilio dijo que no  ' })).json(), { ok: true, id: 3, motivo: 'Virgilio dijo que no', quien: 'compras' });
+  assert.equal((await post('noPorAhora', { id: 3, motivo: 'no' })).status, 400);
+  assert.equal((await post('noPorAhora', { id: 'x', motivo: 'ahorita no' })).status, 400);
+  assert.equal((await post('noPorAhora', { id: 404, motivo: 'ahorita no' })).status, 409);
   assert.deepEqual(r.datos.solicitudes_ids, [1]);
   assert.equal(r.datos.estado, undefined);
   assert.equal((await post('solicitud', { articulo_id: 5, cantidad_solicitada: 3 })).status, 200);

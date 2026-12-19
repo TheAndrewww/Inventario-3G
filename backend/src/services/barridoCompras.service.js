@@ -27,6 +27,8 @@ import { articuloCorto, unidadCorta, numeroCorto, nombrePropio, plural } from '.
 // 11-dic-2026 · Las cantidades decididas por una persona dejan reposición para revisar.
 import { conCorreccionTaller, dejarPropuesta, quitarPropuesta } from './correccionesTaller.service.js';
 import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
+// 18-dic-2026 · «Ahorita no»: lo que el jefe decidió no comprar no regresa mientras no empeore.
+import { noPorAhoraPorArticulo, sigueEnNoPorAhora } from './noPorAhora.service.js';
 
 export const DIAS_HISTORICO = 60;   // ventana para el consumo promedio
 export const DIAS_PROYECCION = 2;   // salidas que se anticipan
@@ -170,6 +172,7 @@ export const ejecutarBarridoCompras = async ({ usuarioId = null } = {}) => {
     const enOrden = await articulosEnOrdenActiva();
     const pendientes = await SolicitudCompra.findAll({ where: { estado: 'pendiente' } });
     const pendientePorArticulo = new Map(pendientes.map(s => [s.articulo_id, s]));
+    const noPorAhora = await noPorAhoraPorArticulo();
 
     // 11-dic-2026 · Recordar cuáles siguen haciendo falta para retirar las propuestas resueltas.
     const propuestas = respetarEdicionesManuales() ? [] : null;
@@ -185,6 +188,8 @@ export const ejecutarBarridoCompras = async ({ usuarioId = null } = {}) => {
         const diario = consumo.get(art.id) || 0;
         const proyectado = stockProyectado(stockActual, diario);
         if (proyectado >= minimo) continue;
+        // Sin pendiente abierta y con «ahorita no» vigente: se queda en stock bajo, no en Por comprar.
+        if (!pendientePorArticulo.has(art.id) && sigueEnNoPorAhora(stockActual, noPorAhora.get(art.id))) continue;
 
         // Reponer hasta el máximo (o el doble del mínimo si no tiene máximo),
         // contando lo que se va a consumir en los próximos días.
