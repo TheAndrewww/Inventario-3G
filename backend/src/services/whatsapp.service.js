@@ -247,6 +247,8 @@ export const avisarResultadoConteo = async ({ proveedor, ticketOrden, faltantes,
  * Va sin importes ni proveedor de más: es para que sepan qué va a llegar y lo esperen.
  */
 export const avisarRequisicionesOrdenAprobada = async (orden) => {
+    // 20-dic-2026 · Aquí pasan todas las autorizaciones: si el proveedor está marcado, su orden queda por mandar.
+    await import('./envioOrden.service.js').then((m) => m.encolarAutomatico(orden)).catch((e) => console.error('Envío al proveedor:', e.message));
     if (!isWhatsAppEnabled() || !orden) return false;
 
     const articulos = (orden.detalles || []).map(d => {

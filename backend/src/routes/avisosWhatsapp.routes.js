@@ -274,6 +274,34 @@ router.post('/reintentar', async (req, res) => {
     }
 });
 
+/**
+ * 20-dic-2026 · Órdenes por mandar al proveedor desde el WhatsApp de Oficina (services/envioOrden.service.js).
+ * POST /ordenes-proveedor/tomar { lista } → las que salen ya, con su PDF; sin la línea lista solo cierra las vencidas.
+ * POST /ordenes-proveedor/:id/resultado { ok, incierto, error }
+ */
+router.post('/ordenes-proveedor/tomar', async (req, res) => {
+    try {
+        const { tomarEnvios } = await import('../services/envioOrden.service.js');
+        const { archivoOrden } = await import('../archivoOrdenOficina.js');
+        const ordenes = await tomarEnvios({ lista: req.body?.lista === true, pdf: (o) => archivoOrden({ ...o, modo: 'descarga', pagina: 1 }, {}) });
+        res.json({ success: true, data: { ordenes } });
+    } catch (error) {
+        console.error('Error al tomar órdenes por mandar:', error);
+        res.status(500).json({ success: false, message: 'Error al tomar las órdenes por mandar' });
+    }
+});
+router.post('/ordenes-proveedor/:id/resultado', async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ success: false, message: 'Falta la orden' });
+        const { resultadoEnvio } = await import('../services/envioOrden.service.js');
+        res.json({ success: await resultadoEnvio({ ...req.body, id }) });
+    } catch (error) {
+        console.error('Error al anotar el envío de la orden:', error);
+        res.status(500).json({ success: false, message: 'Error al anotar el envío' });
+    }
+});
+
 router.post('/:id/resultado', async (req, res) => {
     try {
         const aviso = await AvisoWhatsApp.findByPk(req.params.id);
