@@ -16,6 +16,7 @@ import {
 } from './controllers/ordenesCompra.controller.js';
 import { posponerSolicitud } from './services/noPorAhora.service.js';
 import { cancelarDesdeOficina } from './services/cancelarOficina.service.js';
+import { cerrarDesdeOficina } from './services/cerrarOrdenOficina.service.js';
 import { editarOrdenDesdeOficina } from './services/editarOrdenOficina.service.js';
 import { recibirDesdeOficina } from './services/recibirOficina.service.js';
 import { miniaturasArticulos } from './services/miniaturas.service.js';
@@ -100,6 +101,7 @@ export async function comprasOficina() {
         'fecha_recepcion',
         'fecha_llegada_estimada',
         'motivo_rechazo',
+        'cierre_incompleto',
         'created_at',
       ],
       order: [['id', 'DESC']],
@@ -167,6 +169,7 @@ export function oficinaPlanta(
     recibir: recibirDesdeOficina,
     cancelarCompra: cancelarDesdeOficina,
     editarOrden: editarOrdenDesdeOficina,
+    cerrarOrden: cerrarDesdeOficina,
     miniaturas: miniaturasArticulos,
     detallePendiente: async (id) => (await import('./services/detalleDireccion.service.js')).detalleParaDireccion(id),
     completarEtapa: async (datos) => (await import('./services/completarEtapaDireccion.service.js')).completarDesdeDireccion(datos),
@@ -227,12 +230,19 @@ export function oficinaPlanta(
           // 18-dic-2026 · «Ya llegó»: Oficina marca la llegada con su fecha. Entra por la misma recepción de Almacén.
           case 'recibir':
             if (!entero(b.id)) break;
-            req.body = { id: Number(b.id), fecha: b.fecha, articulos: b.articulos, nota: b.nota };
+            req.body = { id: Number(b.id), fecha: b.fecha, articulos: b.articulos, nota: b.nota, ...(b.errorAlmacen === true ? { errorAlmacen: true } : {}) };
             return await servicios.recibir(req, res);
           // 18-dic-2026 · Cancelar una compra autorizada que no ha llegado: sin avisos, solo el reporte diario de Sofía.
           case 'cancelarCompra': {
             if (!entero(b.id)) break;
             const r = await servicios.cancelarCompra({ id: Number(b.id), usuario: req.usuario });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
+          }
+          // 20-dic-2026 · Cerrar una orden recibida en parte: lo que falta se anula.
+          case 'cerrarOrden': {
+            if (!entero(b.id)) break;
+            const r = await servicios.cerrarOrden({ id: Number(b.id), recibidas: b.recibidas, nota: b.nota, usuario: req.usuario });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json(r);
           }

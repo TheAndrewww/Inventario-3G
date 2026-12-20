@@ -1,9 +1,10 @@
 /**
- * Corregir una orden rechazada desde Oficina. La regla pura corre siempre; lo demás, contra un Postgres LOCAL con
+ * Corregir una orden rechazada y cerrar una recibida en parte desde Oficina. La regla pura corre siempre; lo demás, contra un Postgres LOCAL con
  * PRUEBA_PG_URL (ver calidad-pg.test.js). Crea sus propios datos y los borra.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { Op } from 'sequelize';
 
 for (const m of ['log', 'info', 'debug', 'warn']) console[m] = () => {};
 const URL_PG = process.env.PRUEBA_PG_URL || '';
@@ -14,6 +15,9 @@ process.env.WHATSAPP_PUENTE_TOKEN = '';
 delete process.env.RESEND_API_KEY;
 
 const { renglones, editarOrdenDesdeOficina } = await import('../src/services/editarOrdenOficina.service.js');
+const { cerrarDesdeOficina, impedimentoCierre, textoCierre } = await import('../src/services/cerrarOrdenOficina.service.js');
+const { recibirDesdeOficina } = await import('../src/services/recibirOficina.service.js');
+const { celdaDeCampana } = await import('../src/routes/sistemas/juntaCierres.js');
 const { actualizarOrdenCompra, rechazarOrden } = await import('../src/controllers/ordenesCompra.controller.js');
 const { sequelize } = await import('../src/config/database.js');
 const M = await import('../src/models/index.js');
@@ -44,6 +48,10 @@ before(async () => {
 after(async () => {
   if (esLocal) {
     await M.SolicitudCompra.destroy({ where: { usuario_solicitante_id: u.id } });
+    await M.AvisoWhatsApp.destroy({ where: { referencia_id: ordenes, tipo: 'compra_cancelada' } });
+    const movs = (await M.Movimiento.findAll({ where: { orden_compra_id: ordenes }, attributes: ['id'] })).map((x) => x.id);
+    await M.DetalleMovimiento.destroy({ where: { movimiento_id: movs } });
+    await M.Movimiento.destroy({ where: { id: movs } });
     await M.DetalleOrdenCompra.destroy({ where: { orden_compra_id: ordenes } });
     await M.OrdenCompra.destroy({ where: { id: ordenes } });
     for (const a of arts) await sequelize.query('DELETE FROM articulos WHERE id = ' + a.id);
@@ -121,4 +129,63 @@ test('corregirla en Planta tampoco deja sus solicitudes sueltas', { skip }, asyn
   await actualizarOrdenCompra({ params: { id: o.id }, usuario: { id: u.id, nombre: X, rol: 'compras' }, body: { articulos: [{ articulo_id: arts[0].id, cantidad: 4 }] } }, res);
   assert.equal(res.c, 200);
   assert.deepEqual(await estados(s), [['en_orden', o.id], ['pendiente', null], ['pendiente', null]]);
+});
+
+// Una orden autorizada de 2 artículos (5 y 2) de la que llegaron 3 del primero.
+async function parcial() {
+  const o = await M.OrdenCompra.create({ ticket_id: X + '-' + ++n, proveedor_id: prov.id, usuario_creador_id: u.id, estado: 'parcial', total_estimado: 130, created_at: new Date(Date.now() - 9 * 864e5) });
+  ordenes.push(o.id);
+  const d = await M.DetalleOrdenCompra.bulkCreate([
+    { orden_compra_id: o.id, articulo_id: arts[0].id, cantidad_solicitada: 5, cantidad_recibida: 3 },
+    { orden_compra_id: o.id, articulo_id: arts[1].id, cantidad_solicitada: 2 },
+  ], { returning: true });
+  const s = await M.SolicitudCompra.create({ ticket_id: `${X}-${n}-S`, articulo_id: arts[1].id, cantidad_solicitada: 2, usuario_solicitante_id: u.id, estado: 'en_orden', orden_compra_id: o.id });
+  return { o, d, s };
+}
+
+test('cerrar: solo una recibida en parte que no ha cambiado', () => {
+  const orden = { estado: 'parcial', detalles: [{ id: 1, cantidad_recibida: '3.00' }] };
+  assert.equal(impedimentoCierre(orden, { 1: 3 }), null);
+  assert.equal(impedimentoCierre(null).status, 404);
+  for (const r of [undefined, {}, { 1: 4 }]) assert.match(impedimentoCierre(orden, r).error, /otra llegada/);
+  for (const estado of ['recibida', 'enviada', 'cancelada']) assert.equal(impedimentoCierre({ ...orden, estado }, { 1: 3 }).status, 409);
+  assert.equal(textoCierre({ ticket_id: 'OC-1', proveedor: { nombre: 'UNO' } }, [{ faltante: 2, unidad: 'piezas', nombre: 'TAPA' }], 'Susana', ''),
+    'Susana cerró desde Oficina la orden de UNO y anuló lo que faltaba: 2 piezas TAPA. Orden OC-1.');
+});
+
+test('cerrar: anula lo que falta, no toca existencias ni vuelve a pedirlo, y avisa a Sofía', { skip }, async () => {
+  const { o, d, s } = await parcial();
+  const antes = (await arts[0].reload()).stock_actual;
+  const recibidas = { [d[0].id]: 3, [d[1].id]: 0 };
+  const r = await Promise.all([1, 2].map(() => cerrarDesdeOficina({ id: o.id, recibidas, nota: 'ya no lo fabrican', usuario: { id: u.id, nombre: X } })));
+  assert.deepEqual(r.map((x) => x.status || 200).sort(), [200, 409]);
+  await o.reload(); await s.reload();
+  assert.equal(o.estado, 'recibida');
+  assert.deepEqual(o.cierre_incompleto.faltantes.map((f) => f.faltante), [2, 2]);
+  assert.equal(s.estado, 'completada');
+  assert.equal((await arts[0].reload()).stock_actual, antes);
+  assert.equal(await M.SolicitudCompra.count({ where: { usuario_solicitante_id: u.id, estado: 'pendiente', articulo_id: arts[1].id, motivo: { [Op.like]: '%Faltante%' } } }), 0);
+  const avisos = await M.AvisoWhatsApp.findAll({ where: { referencia_id: o.id, tipo: 'compra_cancelada' } });
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0].mensaje, /cerró desde Oficina.*ya no lo fabrican/);
+});
+
+test('«sí había llegado»: completa la orden, suma la existencia y deja el tache de Almacén', { skip }, async () => {
+  const { o, d } = await parcial();
+  const antes = Number((await arts[0].reload()).stock_actual);
+  const fecha = new Date(Date.now() - 2 * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const donde = { area: 'almacen', ...celdaDeCampana(fecha) };
+  const previa = (await M.CampanaControl.findOne({ where: donde }))?.get({ plain: true });
+  const r = { c: 200 };
+  const res = { status(c) { r.c = c; return res; }, json(x) { r.x = x; return res; } };
+  await recibirDesdeOficina({ usuario: { id: u.id, nombre: X, rol: 'compras' }, body: { id: o.id, fecha, errorAlmacen: true,
+    articulos: [{ detalle_id: d[0].id, cantidad: 2, recibidas: 3 }, { detalle_id: d[1].id, cantidad: 2, recibidas: 0 }] } }, res);
+  assert.deepEqual([r.c, r.x.success, r.x.tache], [200, true, true]);
+  await o.reload();
+  assert.equal(o.estado, 'recibida');
+  assert.equal(Number((await arts[0].reload()).stock_actual), antes + 2);
+  const celda = await M.CampanaControl.findOne({ where: donde });
+  assert.equal(celda.status, 'bad');
+  assert.ok(celda.note.includes(o.ticket_id) && celda.note.includes('NO REGISTRÓ'));
+  if (previa) await celda.update({ status: previa.status, note: previa.note }); else await celda.destroy();
 });
