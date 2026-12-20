@@ -29,7 +29,7 @@ import { isoMexico } from '../utils/revisarConfig.js';
  * que llega) y solo si no hay se usa el del catálogo general. Antes se usaba siempre el del
  * catálogo, que está vacío: de ahí que las órdenes salgan en $0.
  */
-const costoDePartida = async (articulo, proveedorId, transaction = undefined) => {
+export const costoDePartida = async (articulo, proveedorId, transaction = undefined) => {
   if (proveedorId && articulo?.id) {
     const rel = await ArticuloProveedor.findOne({
       where: { articulo_id: articulo.id, proveedor_id: proveedorId },
@@ -46,6 +46,7 @@ import { enviarEmailAprobacion, enviarEmailEstadoOrden, enviarEmailOrdenCancelad
 import { pedirAutorizacionOrden } from '../services/whatsapp.service.js';
 import { programarBarridoCompras, consumoDiarioPorArticulo, stockProyectado, siguienteTicket } from '../services/barridoCompras.service.js';
 import { migrarArticuloIndividual } from '../utils/autoMigrate.js';
+import { religarSolicitudes } from '../services/solicitudesDeOrden.service.js';
 
 // ── B6 · PLA-21: importes de las órdenes según el rol ────────────────────────────────────────────────────────────
 // Bandera OC_OCULTA_IMPORTES: apagada (por omisión) todos reciben los importes, como hoy. Encendida (decisión D-7):
@@ -1404,6 +1405,9 @@ export const actualizarOrdenCompra = async (req, res) => {
       orden.motivo_rechazo = null;
       orden.aprobado_por_id = null;
       orden.fecha_aprobacion = null;
+      // 19-dic-2026 · El rechazo soltó sus solicitudes: vuelven a su orden para que no se pidan dos veces.
+      const enOrden = await DetalleOrdenCompra.findAll({ where: { orden_compra_id: orden.id }, attributes: ['articulo_id'], transaction });
+      await religarSolicitudes({ orden, articulos: enOrden.map((d) => d.articulo_id), transaction });
     }
 
     await orden.save({ transaction });
