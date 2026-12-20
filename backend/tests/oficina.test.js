@@ -199,3 +199,15 @@ test('Stock bajo completo: separa la herramienta, trae la clase y todos sus prov
   assert.deepEqual(r.articulos.map((a) => [a.clase, a.proveedores]), [['HERRAMIENTA', [9]], ['TORNILLERIA', [7, 8]], ['SIN CATEGORÍA', []]]);
   assert(!('categoria_id' in r.articulos[0]));
 });
+
+test('Inventario completo: mismos datos que Stock bajo, sin quitar lo que sí alcanza', async () => {
+  const r = await stockBajoOficina({
+    todos: true,
+    articulos: { findAll: async ({ where }) => { assert.deepEqual(where, { activo: true }); return [{ id: 2, nombre: 'PIJA', proveedor_id: null, categoria_id: 6 }]; } },
+    categorias: { findAll: async () => [{ id: 6, nombre: 'TORNILLERIA' }] },
+    enlaces: { findAll: async () => [{ articulo_id: 2, proveedor_id: 7 }] },
+  });
+  assert.equal(r.articulos[0].clase, 'TORNILLERIA');
+  assert.deepEqual(r.articulos[0].proveedores, [7]);
+  assert.equal(r.total, 1);
+});
