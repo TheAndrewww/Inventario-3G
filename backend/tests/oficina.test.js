@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import express from 'express';
 import { randomBytes, createHmac } from 'node:crypto';
 import { Op } from 'sequelize';
-import { inventarioOficina, oficinaPlanta } from '../src/oficina.js';
+import { inventarioOficina, oficinaPlanta, stockBajoOficina } from '../src/oficina.js';
 
 test('Oficina solicita, prepara y marca lo que llegó', async (t) => {
   const env = {
@@ -171,4 +171,31 @@ test('El inventario se consulta en páginas, con búsqueda literal y filtros de 
     }
   );
   assert.deepEqual(r, { pagina: 2, paginas: 2, articulos: [{ id: 10 }], total: 61 });
+});
+
+test('Stock bajo completo: separa la herramienta, trae la clase y todos sus proveedores', async () => {
+  const r = await stockBajoOficina({
+    articulos: {
+      async findAll({ where, limit }) {
+        assert.equal(where.activo, true);
+        assert(where.stock_actual[Op.lte]);
+        assert.equal(limit, undefined);
+        return [
+          { id: 1, nombre: 'TALADRO', proveedor_id: null, categoria_id: 5, es_herramienta: true },
+          { id: 2, nombre: 'PIJA', proveedor_id: 7, categoria_id: 6, es_herramienta: false },
+          { id: 3, nombre: 'OTRO', proveedor_id: null, categoria_id: 99, es_herramienta: null },
+        ];
+      },
+    },
+    categorias: { findAll: async () => [{ id: 5, nombre: 'Sin Categoría' }, { id: 6, nombre: 'TORNILLERIA' }] },
+    enlaces: {
+      async findAll({ where }) {
+        assert.deepEqual(where.articulo_id[Op.in], [1, 2, 3]);
+        return [{ articulo_id: 2, proveedor_id: 7 }, { articulo_id: 2, proveedor_id: 8 }, { articulo_id: 1, proveedor_id: 9 }];
+      },
+    },
+  });
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.articulos.map((a) => [a.clase, a.proveedores]), [['HERRAMIENTA', [9]], ['TORNILLERIA', [7, 8]], ['SIN CATEGORÍA', []]]);
+  assert(!('categoria_id' in r.articulos[0]));
 });

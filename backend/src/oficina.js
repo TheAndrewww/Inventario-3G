@@ -4,6 +4,7 @@ import {
   Usuario,
   SolicitudCompra,
   Articulo,
+  ArticuloProveedor,
   Categoria,
   OrdenCompra,
   DetalleOrdenCompra,
@@ -24,7 +25,50 @@ import { miniaturasArticulos } from './services/miniaturas.service.js';
 const entero = (x) => Number.isSafeInteger(Number(x)) && Number(x) > 0;
 
 const camposArticulo = ['id', 'nombre', 'sku', 'stock_actual', 'stock_minimo', 'unidad', 'proveedor_id'];
+
+// 20-dic-2026 (el dueño) · Stock bajo completo, para quitar clases (herramienta, tornillos…), filtrar por proveedor
+// e imprimir. Muchos artículos no tienen proveedor principal y sí en su lista de proveedores: cuentan los dos.
+export async function stockBajoOficina({ articulos = Articulo, categorias = Categoria, enlaces = ArticuloProveedor } = {}) {
+  const filas = await articulos.findAll({
+    where: { activo: true, stock_actual: { [Op.lte]: col('stock_minimo') } },
+    attributes: [...camposArticulo, 'categoria_id', 'es_herramienta'],
+    order: [
+      ['nombre', 'ASC'],
+      ['id', 'ASC'],
+    ],
+    raw: true,
+  });
+  const [cats, ligas] = filas.length
+    ? await Promise.all([
+        categorias.findAll({ attributes: ['id', 'nombre'], raw: true }),
+        enlaces.findAll({
+          where: { articulo_id: { [Op.in]: filas.map((a) => a.id) } },
+          attributes: ['articulo_id', 'proveedor_id'],
+          order: [
+            ['es_preferido', 'DESC'],
+            ['id', 'ASC'],
+          ],
+          raw: true,
+        }),
+      ])
+    : [[], []];
+  const nombre = new Map(cats.map((c) => [c.id, c.nombre]));
+  const deArticulo = new Map();
+  for (const l of ligas) deArticulo.set(l.articulo_id, [...(deArticulo.get(l.articulo_id) || []), l.proveedor_id]);
+  return {
+    articulos: filas.map(({ categoria_id, es_herramienta, ...a }) => ({
+      ...a,
+      clase: es_herramienta ? 'HERRAMIENTA' : nombre.get(categoria_id) || 'SIN CATEGORÍA',
+      proveedores: [...new Set([a.proveedor_id, ...(deArticulo.get(a.id) || [])].filter(Boolean))],
+    })),
+    pagina: 1,
+    paginas: filas.length ? 1 : 0,
+    total: filas.length,
+  };
+}
+
 export async function inventarioOficina(b = {}, modelo = Articulo) {
+  if (b.bajo === true && b.completo === true) return stockBajoOficina();
   const where = { activo: true };
   if (b.bajo === true) where.stock_actual = { [Op.lte]: col('stock_minimo') };
   if (entero(b.proveedor)) where.proveedor_id = Number(b.proveedor);
