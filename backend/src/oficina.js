@@ -16,6 +16,7 @@ import {
 } from './controllers/ordenesCompra.controller.js';
 import { posponerSolicitud } from './services/noPorAhora.service.js';
 import { cancelarDesdeOficina } from './services/cancelarOficina.service.js';
+import { editarOrdenDesdeOficina } from './services/editarOrdenOficina.service.js';
 import { recibirDesdeOficina } from './services/recibirOficina.service.js';
 import { miniaturasArticulos } from './services/miniaturas.service.js';
 
@@ -98,6 +99,7 @@ export async function comprasOficina() {
         'fecha_envio',
         'fecha_recepcion',
         'fecha_llegada_estimada',
+        'motivo_rechazo',
         'created_at',
       ],
       order: [['id', 'DESC']],
@@ -164,6 +166,7 @@ export function oficinaPlanta(
     noPorAhora: posponerSolicitud,
     recibir: recibirDesdeOficina,
     cancelarCompra: cancelarDesdeOficina,
+    editarOrden: editarOrdenDesdeOficina,
     miniaturas: miniaturasArticulos,
     detallePendiente: async (id) => (await import('./services/detalleDireccion.service.js')).detalleParaDireccion(id),
     completarEtapa: async (datos) => (await import('./services/completarEtapaDireccion.service.js')).completarDesdeDireccion(datos),
@@ -230,6 +233,14 @@ export function oficinaPlanta(
           case 'cancelarCompra': {
             if (!entero(b.id)) break;
             const r = await servicios.cancelarCompra({ id: Number(b.id), usuario: req.usuario });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
+          }
+          // 19-dic-2026 · Corregir una orden rechazada (cantidades, agregar o quitar) y mandarla otra vez a Dirección.
+          case 'editarOrden': {
+            if (!entero(b.id) || !Array.isArray(b.articulos)) break;
+            const r = await servicios.editarOrden({ id: Number(b.id), articulos: b.articulos, fecha: b.fecha,
+              observaciones: b.observaciones, usuario: req.usuario });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json(r);
           }
