@@ -56,7 +56,9 @@ const AREAS = [
 
 const ControlCampanaPage = () => {
     const { user } = useAuth();
-    const esSoloLectura = ['compras', 'encargado', 'almacen'].includes(user?.rol);
+    // 20-dic-2026 · Planta avisa cuando la campaña ya se mudó al panel de Dirección: aquí queda solo para consultar.
+    const [mudada, setMudada] = useState(false);
+    const esSoloLectura = mudada || ['compras', 'encargado', 'almacen'].includes(user?.rol);
 
     const [data, setData] = useState({});
     const [totals, setTotals] = useState({ byQuarter: {}, byArea: {} });
@@ -96,6 +98,7 @@ const ControlCampanaPage = () => {
 
             if (campaignData.success) {
                 setData(campaignData.data);
+                setMudada(campaignData.soloConsulta === true);
             }
 
             if (totalsData.success) {
@@ -165,7 +168,7 @@ const ControlCampanaPage = () => {
             }
         } catch (error) {
             console.error('Error al guardar:', error);
-            toast.error('Error al guardar cambios');
+            toast.error(error?.response?.data?.message || 'Error al guardar cambios');
         } finally {
             setSaving(false);
         }
@@ -195,7 +198,7 @@ const ControlCampanaPage = () => {
                 setModalOpen(false);
             }
         } catch (error) {
-            toast.error('Error al eliminar');
+            toast.error(error?.response?.data?.message || 'Error al eliminar');
         } finally {
             setSaving(false);
         }
@@ -258,7 +261,7 @@ const ControlCampanaPage = () => {
 
     return (
         <VistaCampana
-            esSoloLectura={esSoloLectura} data={data} loading={loading} errorCarga={errorCargaR2} recargar={loadData} modalOpen={modalOpen}
+            esSoloLectura={esSoloLectura} mudada={mudada} data={data} loading={loading} errorCarga={errorCargaR2} recargar={loadData} modalOpen={modalOpen}
             setModalOpen={setModalOpen} selectedCell={selectedCell} modalData={modalData} setModalData={setModalData} saving={saving}
             ocultos={ocultos} toggleTrimestre={toggleTrimestre} soloActual={soloActual} guardarOcultos={guardarOcultos}
             handleCellClick={handleCellClick} handleSave={handleSave} handleDelete={handleDelete} exportarComentarios={exportarComentarios}

@@ -1,4 +1,5 @@
 // 11-dic-2026 · La puerta conserva lo que corrigió una persona y deja el origen de su petición.
+import { campanaSoloConsulta, MENSAJE_CAMPANA } from '../../config/campanaConsulta.js';
 import { conCorreccionDeEtapa, conCorreccionTaller, correccionParaCierre, dejarPropuesta, huellaCorreccion, claveCampana } from '../../services/correccionesTaller.service.js';
 import { ProduccionProyecto, CampanaControl } from '../../models/index.js';
 
@@ -155,6 +156,7 @@ export const leerMarcaCampana = (b) => {
 
 /** Marca ✗. `m` permite cambiar el modelo en las pruebas. Devuelve { codigo, cuerpo }. */
 export async function marcarCampana(cuerpo, m = { CampanaControl }, origen = 'puerta') {
+    if (campanaSoloConsulta()) return { codigo: 409, cuerpo: { error: MENSAJE_CAMPANA } };
     const d = leerMarcaCampana(cuerpo);
     if (d.error) return { codigo: 400, cuerpo: { error: d.error } };
     const c = celdaDeCampana(d.fecha);
@@ -199,6 +201,7 @@ export function notaCorregida(nota, quitar, nueva = null) {
 
 /** Corrige un renglón de la celda porque el jefe lo dijo. Devuelve { codigo, cuerpo }. */
 export async function corregirCampana(cuerpo, m = { CampanaControl }) {
+    if (campanaSoloConsulta()) return { codigo: 409, cuerpo: { error: MENSAJE_CAMPANA } };
     const d = leerMarcaCampana(cuerpo);
     if (d.error) return { codigo: 400, cuerpo: { error: d.error } };
     if (!d.autorizado) return { codigo: 403, cuerpo: { error: 'Corregir el control de campaña necesita la autorización del jefe («autorizado»).' } };
