@@ -29,9 +29,10 @@ const camposArticulo = ['id', 'nombre', 'sku', 'stock_actual', 'stock_minimo', '
 
 // 20-dic-2026 (el dueño) · Stock bajo completo, para quitar clases (herramienta, tornillos…), filtrar por proveedor
 // e imprimir. Muchos artículos no tienen proveedor principal y sí en su lista de proveedores: cuentan los dos.
-export async function stockBajoOficina({ articulos = Articulo, categorias = Categoria, enlaces = ArticuloProveedor } = {}) {
+// `todos`: el inventario entero (son unos cientos), para buscar y filtrar sin páginas.
+export async function stockBajoOficina({ articulos = Articulo, categorias = Categoria, enlaces = ArticuloProveedor, todos = false } = {}) {
   const filas = await articulos.findAll({
-    where: { activo: true, stock_actual: { [Op.lte]: col('stock_minimo') } },
+    where: { activo: true, ...(todos ? {} : { stock_actual: { [Op.lte]: col('stock_minimo') } }) },
     attributes: [...camposArticulo, 'categoria_id', 'es_herramienta'],
     order: [
       ['nombre', 'ASC'],
@@ -69,7 +70,7 @@ export async function stockBajoOficina({ articulos = Articulo, categorias = Cate
 }
 
 export async function inventarioOficina(b = {}, modelo = Articulo) {
-  if (b.bajo === true && b.completo === true) return stockBajoOficina();
+  if (b.completo === true) return stockBajoOficina({ todos: b.bajo !== true });
   const where = { activo: true };
   if (b.bajo === true) where.stock_actual = { [Op.lte]: col('stock_minimo') };
   if (entero(b.proveedor)) where.proveedor_id = Number(b.proveedor);
