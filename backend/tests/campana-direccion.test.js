@@ -104,3 +104,18 @@ test('Mudada al panel de Dirección, Planta ya no la escribe por ningún lado y 
     process.env.CAMPANA_SOLO_CONSULTA = '1';
   }
 });
+
+test('El error de registro de Almacén se anota en Operación cuando la campaña ya se mudó', async () => {
+  const { tacheEnOperacion } = await import('../src/services/campanaOperacion.service.js');
+  const env = { OPERACION_URL: 'https://ops.invalid/', LLAVE_HACIA_OPERACION: 'k' }, d = { area: 'almacen', nota: 'No registró', fecha: '2026-12-18' };
+  const con = (...r) => { const v = []; return [v, { env, pedir: async (u, o) => { v.push([u, JSON.parse(o.body), o.headers['X-3G-Origen']]); const x = r.shift(); if (x instanceof Error) throw x; return x; } }]; };
+  const bien = () => Response.json({ ok: true }), ida = ['https://ops.invalid/api/sistemas/v1/campana/error-almacen', { nota: d.nota, fecha: d.fecha }, 'planta'];
+  let [v, o] = con(bien());
+  assert.equal((await tacheEnOperacion(d, undefined, 'oficina', o)).codigo, 200); assert.deepEqual(v, [ida]);
+  [v, o] = con(new Error('sin red'), bien());
+  assert.equal((await tacheEnOperacion(d, undefined, 'oficina', o)).codigo, 200); assert.deepEqual(v, [ida, ida]);
+  // Si no se pudo, se sabe: Oficina ve «pídeselo a Dirección».
+  [v, o] = con(Response.json({ error: 'no' }, { status: 403 }));
+  await assert.rejects(tacheEnOperacion(d, undefined, 'oficina', o), /403: no/); assert.equal(v.length, 1);
+  await assert.rejects(tacheEnOperacion(d, undefined, 'oficina', { env: {}, pedir: () => assert.fail() }), /falta/);
+});
