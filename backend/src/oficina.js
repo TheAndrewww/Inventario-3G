@@ -167,6 +167,8 @@ export function oficinaPlanta(
     miniaturas: miniaturasArticulos,
     detallePendiente: async (id) => (await import('./services/detalleDireccion.service.js')).detalleParaDireccion(id),
     completarEtapa: async (datos) => (await import('./services/completarEtapaDireccion.service.js')).completarDesdeDireccion(datos),
+    campana: async (datos) => (await import('./services/campanaDireccion.service.js')).leerCampana(datos),
+    calificarCampana: async (datos) => (await import('./services/campanaDireccion.service.js')).calificarCampana(datos),
     pausa: async (datos) => (await import('./services/pausarOficina.service.js')).pausaDeOficina(datos),
     pausar: async (datos) => (await import('./services/pausarOficina.service.js')).pausarDesdeOficina(datos),
     responder: async (datos) => (await import('./services/responderDireccion.service.js')).responderDesdeDireccion(datos),
@@ -256,6 +258,24 @@ export function oficinaPlanta(
               usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: 'administrador' } });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json({ ok: true, mensaje: r.mensaje });
+          }
+          // 19-dic-2026 · Campaña de control en el panel de Dirección: ver el año y calificar un área de una semana.
+          case 'campanaControl':
+          case 'calificarCampana': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede abrir la campaña aquí.' });
+            const anio = (x) => Number.isSafeInteger(x) && x >= 2026 && x <= 2100;
+            if (res.locals.oficina.accion === 'campanaControl') {
+              if (b.anio !== undefined && !anio(b.anio)) break;
+              return res.json(await servicios.campana({ anio: b.anio }));
+            }
+            const { semana, area, estado, nota, antes } = b;
+            const textoCorto = (x) => typeof x === 'string' && x.length <= 8000;
+            if (!anio(b.anio) || !Number.isSafeInteger(semana) || typeof area !== 'string' || !textoCorto(nota) ||
+                !antes || typeof antes !== 'object' || !textoCorto(antes.nota)) break;
+            const r = await servicios.calificarCampana({ anio: b.anio, semana, area, estado: estado ?? null, nota,
+              antes: { estado: antes.estado ?? null, nota: antes.nota }, usuario: { id: u.id, nombre: u.nombre } });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
           }
           // 19-dic-2026 · La pausa del tablero de producción, desde la ventana del Índice (Oficina o Dirección).
           case 'pausaProyecto':
