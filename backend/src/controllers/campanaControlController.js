@@ -1,5 +1,6 @@
 // 11-dic-2026 · La pantalla y la puerta guardan la celda bajo la misma clave.
 import { conCorreccionTaller, claveCampana } from '../services/correccionesTaller.service.js';
+import { campanaSoloConsulta } from '../config/campanaConsulta.js';
 import CampanaControl from '../models/CampanaControl.js';
 import { Op } from 'sequelize';
 
@@ -33,6 +34,7 @@ export const getAllData = async (req, res) => {
         res.json({
             success: true,
             data: dataMap,
+            ...(campanaSoloConsulta() ? { soloConsulta: true } : {}),
             year: parseInt(year)
         });
     } catch (error) {

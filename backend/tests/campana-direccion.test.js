@@ -81,3 +81,41 @@ test('Solo Dirección, con su propio usuario de Planta', async (t) => {
   assert.deepEqual(vistos[1], { ...bien, usuario: { id: 1, nombre: 'N' } });
   assert.equal(await post('dir', 'calificarCampana', { ...bien, area: 'choca' }), 409);
 });
+
+test('Mudada al panel de Dirección, Planta ya no la escribe por ningún lado y se sigue leyendo', async (t) => {
+  const { marcarCampana, corregirCampana } = await import('../src/routes/sistemas/juntaCierres.js');
+  const { default: rutas } = await import('../src/routes/campanaControlRoutes.js');
+  process.env.CAMPANA_SOLO_CONSULTA = '1';
+  t.after(() => { delete process.env.CAMPANA_SOLO_CONSULTA; });
+  const a = armar([fila({ note: 'COMO ESTABA' })]);
+  const nadie = { CampanaControl: new Proxy({}, { get: () => assert.fail('no debe tocar la base') }) };
+  const carla = { area: 'diseno', nota: 'llegó tarde', fecha: '2026-12-18', quien: 'Carla', autorizado: true };
+  const r = [await calificarCampana(pedir({ antes: { estado: 'good', nota: 'COMO ESTABA' } }), a.s), await marcarCampana(carla, nadie), await corregirCampana(carla, nadie)];
+  assert.deepEqual(r.map((x) => [x.status ?? x.codigo, /se mudó al panel de Dirección/.test(x.error ?? x.cuerpo.error)]), [[409, true], [409, true], [409, true]]);
+  assert.equal((await leerCampana({}, a.s)).celdas[0].nota, 'COMO ESTABA');
+  // Las dos rutas que escribe la pantalla llevan el mismo alto antes de guardar.
+  for (const metodo of ['put', 'delete']) {
+    const pasos = rutas.stack.find((x) => x.route?.methods[metodo]).route.stack;
+    let estado; pasos.at(-2).handle({}, { status: (e) => ((estado = e), { json: () => {} }) }, () => assert.fail('no debe seguir'));
+    assert.equal(estado, 409);
+    delete process.env.CAMPANA_SOLO_CONSULTA;
+    let sigue = false; pasos.at(-2).handle({}, {}, () => { sigue = true; });
+    assert.equal(sigue, true, 'apagado, todo igual');
+    process.env.CAMPANA_SOLO_CONSULTA = '1';
+  }
+});
+
+test('El error de registro de Almacén se anota en Operación cuando la campaña ya se mudó', async () => {
+  const { tacheEnOperacion } = await import('../src/services/campanaOperacion.service.js');
+  const env = { OPERACION_URL: 'https://ops.invalid/', LLAVE_HACIA_OPERACION: 'k' }, d = { area: 'almacen', nota: 'No registró', fecha: '2026-12-18' };
+  const con = (...r) => { const v = []; return [v, { env, pedir: async (u, o) => { v.push([u, JSON.parse(o.body), o.headers['X-3G-Origen']]); const x = r.shift(); if (x instanceof Error) throw x; return x; } }]; };
+  const bien = () => Response.json({ ok: true }), ida = ['https://ops.invalid/api/sistemas/v1/campana/error-almacen', { nota: d.nota, fecha: d.fecha }, 'planta'];
+  let [v, o] = con(bien());
+  assert.equal((await tacheEnOperacion(d, undefined, 'oficina', o)).codigo, 200); assert.deepEqual(v, [ida]);
+  [v, o] = con(new Error('sin red'), bien());
+  assert.equal((await tacheEnOperacion(d, undefined, 'oficina', o)).codigo, 200); assert.deepEqual(v, [ida, ida]);
+  // Si no se pudo, se sabe: Oficina ve «pídeselo a Dirección».
+  [v, o] = con(Response.json({ error: 'no' }, { status: 403 }));
+  await assert.rejects(tacheEnOperacion(d, undefined, 'oficina', o), /403: no/); assert.equal(v.length, 1);
+  await assert.rejects(tacheEnOperacion(d, undefined, 'oficina', { env: {}, pedir: () => assert.fail() }), /falta/);
+});

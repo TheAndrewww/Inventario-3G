@@ -6,6 +6,9 @@
  * Cada artículo trae `recibidas`: lo que la pantalla creía ya recibido. Si no coincide con la orden (Almacén, Carla o un
  * envío repetido ya registraron algo), no se suma otra vez al stock: se pide actualizar.
  */
+import { campanaSoloConsulta } from '../config/campanaConsulta.js';
+import { tacheEnOperacion } from './campanaOperacion.service.js';
+
 const num = (x) => Math.round((parseFloat(x) || 0) * 100) / 100;
 /** AAAA-MM-DD en México de un instante. */
 const diaMx = (f) => new Date(f).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
@@ -93,7 +96,8 @@ export async function recibirDesdeOficina(req, res, piezas = {}) {
   if (status >= 400 || !cuerpo?.success) return res.status(status >= 400 ? status : 502).json(cuerpo);
   let tache = false;
   try {
-    const marcar = piezas.marcar || (await import('../routes/sistemas/juntaCierres.js')).marcarCampana;
+    // 20-dic-2026 · Mudada la campaña al panel de Dirección, el tache se anota allá (Operación), no en Planta.
+    const marcar = piezas.marcar || (campanaSoloConsulta() ? tacheEnOperacion : (await import('../routes/sistemas/juntaCierres.js')).marcarCampana);
     const m = await marcar({ area: 'almacen', fecha: datos.fecha, quien, autorizado: true, nota: notaErrorRegistro(orden, r.body.articulos, quien) }, undefined, 'oficina');
     tache = m.codigo === 200;
   } catch (e) {

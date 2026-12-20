@@ -25,7 +25,7 @@ const estadoCelda = (c) => (c?.status === 'good' ? ['Bien', 'ok'] : c?.status ==
 
 export default function VistaCampana(p) {
   const {
-    esSoloLectura, data, loading, errorCarga, recargar, modalOpen, setModalOpen, selectedCell, modalData, setModalData, saving, ocultos,
+    esSoloLectura, mudada, data, loading, errorCarga, recargar, modalOpen, setModalOpen, selectedCell, modalData, setModalData, saving, ocultos,
     toggleTrimestre, soloActual, guardarOcultos, handleCellClick, handleSave, handleDelete, exportarComentarios, getCellKey,
     getQuarterTotal, getAreaSubtotal, getPct, formatCalif, QUARTERS, AREAS, semanaHoy, trimestreHoy,
   } = p;
@@ -210,6 +210,7 @@ export default function VistaCampana(p) {
         ayuda={esSoloLectura ? 'Cada semana se califica a cada área como bien o mal, con una nota opcional. Solo lectura: toca un cuadro para ver su calificación y su nota.' : 'Cada semana se califica a cada área como bien o mal, con una nota opcional.'}
         secundarias={[{ texto: 'Exportar comentarios', icono: Download, alHacer: exportarComentarios }]}
         principal={esSoloLectura ? undefined : { texto: `Calificar semana ${semanaHoy}`, corto: `Semana ${semanaHoy}`, icono: ClipboardCheck, alHacer: () => setVerSemana(true) }} />
+      {mudada && <Nota>La campaña se mudó al panel de Dirección. Aquí se queda lo que había hasta ese día, solo para consultar.</Nota>}
       <div className="r2g-campana-barra">
         <Segmentado etiqueta="Trimestres que se ven" valor={modo} alCambiar={(v) => (v === 'actual' ? soloActual() : guardarOcultos([]))}
           opciones={[{ valor: 'actual', texto: 'Trimestre actual' }, { valor: 'todos', texto: 'Todos' }]} />

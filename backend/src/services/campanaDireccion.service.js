@@ -5,6 +5,7 @@
  */
 import { CampanaControl } from '../models/index.js';
 import { conCorreccionTaller, claveCampana } from './correccionesTaller.service.js';
+import { campanaSoloConsulta, MENSAJE_CAMPANA } from '../config/campanaConsulta.js';
 import { anotarCeldaManual } from '../controllers/campanaControlController.js';
 import { AREAS_CAMPANA, celdaDeCampana } from '../routes/sistemas/juntaCierres.js';
 
@@ -27,6 +28,7 @@ export async function leerCampana({ anio } = {}, servicios = {}) {
 
 /** Pone, cambia o quita una calificación. `antes` es lo que la persona tenía a la vista. */
 export async function calificarCampana({ anio, semana, area, estado, nota, antes, usuario }, servicios = {}) {
+    if (campanaSoloConsulta()) return { status: 409, error: MENSAJE_CAMPANA };
     const s = { ...base, ...servicios };
     if (!AREAS_CAMPANA.includes(area) || !Number.isInteger(semana) || semana < 1 || semana > 52 ||
         ![null, 'good', 'bad'].includes(estado)) return { status: 400, error: 'Revisa el área, la semana y la calificación.' };
