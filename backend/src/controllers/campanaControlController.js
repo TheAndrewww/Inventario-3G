@@ -4,7 +4,7 @@ import CampanaControl from '../models/CampanaControl.js';
 import { Op } from 'sequelize';
 
 // 11-dic-2026 · Guardar o borrar la calificación resuelve las propuestas anteriores de la celda.
-const anotarCeldaManual = (registro, quien, status) => {
+export const anotarCeldaManual = (registro, quien, status) => {
     if (!registro) return;
     registro.manual = { quien: quien ?? null, fecha: new Date().toISOString(), status: status || null };
     delete registro.propuestas;
