@@ -51,19 +51,53 @@ export function revisarLlegada(orden, { fecha, articulos, nota } = {}, quien = '
 }
 
 async function buscarOrden(id) {
-  const { OrdenCompra, DetalleOrdenCompra, Articulo } = await import('../models/index.js');
+  const { OrdenCompra, DetalleOrdenCompra, Articulo, Proveedor } = await import('../models/index.js');
   return OrdenCompra.findByPk(id, {
-    include: [{ model: DetalleOrdenCompra, as: 'detalles', include: [{ model: Articulo, as: 'articulo', attributes: ['id', 'nombre'] }] }],
+    include: [{ model: Proveedor, as: 'proveedor', attributes: ['id', 'nombre'], required: false }, { model: DetalleOrdenCompra, as: 'detalles', include: [{ model: Articulo, as: 'articulo', attributes: ['id', 'nombre'] }] }],
   });
 }
 
+/**
+ * 20-dic-2026 (el dueño): «marcar que sí llegó, marcando un error a Almacén por registro; se marca en campaña con tache».
+ * El renglón del control, en la semana en que llegó el material. Pura.
+ */
+export function notaErrorRegistro(orden, llegaron, quien) {
+  const cosas = llegaron.map((a) => {
+    const d = orden.detalles.find((x) => x.id === a.detalle_id);
+    return `${a.cantidad_recibida} de ${d?.articulo?.nombre || 'un artículo'}`;
+  });
+  const lista = cosas.slice(0, 3).join(', ').slice(0, 280) + (cosas.length > 3 ? ` y ${cosas.length - 3} más` : '');
+  return `No registró material que sí llegó de ${orden.proveedor?.nombre || 'un proveedor'}: ${lista}. Orden ${orden.ticket_id}. Lo marcó ${quien}.`.slice(0, 500);
+}
+
+const contesta = (fn, req) => new Promise((listo, falla) => {
+  let status = 200;
+  const res = { status(c) { status = c; return res; }, json(cuerpo) { listo({ status, cuerpo }); return res; } };
+  Promise.resolve(fn(req, res)).catch(falla);
+});
+
 export async function recibirDesdeOficina(req, res, piezas = {}) {
-  const { id, ...datos } = req.body;
+  const { id, errorAlmacen, ...datos } = req.body;
+  const quien = req.usuario.nombre || 'Oficina';
   const orden = await (piezas.orden || buscarOrden)(id);
-  const r = revisarLlegada(orden, datos, req.usuario.nombre || 'Oficina');
+  if (errorAlmacen) datos.nota = ['Ya había llegado y Almacén no lo registró', String(datos.nota || '').trim()].filter(Boolean).join(' · ');
+  const r = revisarLlegada(orden, datos, quien);
   if (r.error) return res.status(r.status).json({ error: r.error });
+  if (errorAlmacen && orden.estado !== 'parcial') return res.status(409).json({ error: 'El error de registro solo se marca en órdenes recibidas en parte. Actualiza Compras.' });
   const recibir = piezas.recibir || (await import('../controllers/ordenesCompra.controller.js')).recibirMercancia;
   req.params = { id: String(id) };
   req.body = r.body;
-  return recibir(req, res);
+  if (!errorAlmacen) return recibir(req, res);
+  // El tache solo si la entrada sí quedó. Si el tache falla, la entrada es real: se contesta bien y se dice que falta.
+  const { status, cuerpo } = await contesta(recibir, req);
+  if (status >= 400 || !cuerpo?.success) return res.status(status >= 400 ? status : 502).json(cuerpo);
+  let tache = false;
+  try {
+    const marcar = piezas.marcar || (await import('../routes/sistemas/juntaCierres.js')).marcarCampana;
+    const m = await marcar({ area: 'almacen', fecha: datos.fecha, quien, autorizado: true, nota: notaErrorRegistro(orden, r.body.articulos, quien) }, undefined, 'oficina');
+    tache = m.codigo === 200;
+  } catch (e) {
+    console.error('No se pudo marcar el error de registro de Almacén en campaña:', e.message);
+  }
+  return res.status(status).json({ ...cuerpo, tache });
 }
