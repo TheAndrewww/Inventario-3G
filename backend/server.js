@@ -1384,6 +1384,16 @@ const startServer = async () => {
             console.error('⚠️ Error verificando las tablas de la ficha de proveedores:', fichaErr.message);
         }
 
+        // 20-dic-2026: órdenes al proveedor por el WhatsApp de Oficina (su propio sync: crea si no existe; nunca alter)
+        try {
+            const { ProveedorEnvio, OrdenEnvio } = await import('./src/models/EnvioProveedor.js');
+            await ProveedorEnvio.sync();
+            await OrdenEnvio.sync();
+            console.log('✅ Tablas proveedores_envio y ordenes_envio verificadas');
+        } catch (envioErr) {
+            console.error('⚠️ Error verificando las tablas de envío a proveedores:', envioErr.message);
+        }
+
         // D1 · PLA-15: último latido de la línea del contable (su propio sync: crea si no existe; nunca alter)
         try {
             const { default: LatidoSistema } = await import('./src/models/LatidoSistema.js');

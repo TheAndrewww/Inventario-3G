@@ -20,6 +20,7 @@ import { cancelarDesdeOficina } from './services/cancelarOficina.service.js';
 import { cerrarDesdeOficina } from './services/cerrarOrdenOficina.service.js';
 import { editarOrdenDesdeOficina } from './services/editarOrdenOficina.service.js';
 import { recibirDesdeOficina } from './services/recibirOficina.service.js';
+import { articulosDeProveedor, enviosDeCompras, guardarContacto, pedirEnvio } from './services/envioOrden.service.js';
 import { miniaturasArticulos } from './services/miniaturas.service.js';
 
 const entero = (x) => Number.isSafeInteger(Number(x)) && Number(x) > 0;
@@ -166,17 +167,19 @@ export async function comprasOficina() {
         order: [['id', 'ASC']],
       })
     : [];
+  // 20-dic-2026 · A quién se le mandan solas y en qué quedó cada orden.
+  const { automaticos, envios } = await enviosDeCompras(ordenes.map((o) => o.id));
   return {
     articulos: articulos.map((a) => {
       const { categoria, ...resto } = a.get({ plain: true });
       return { ...resto, categoria: categoria?.nombre || null };
     }),
-    proveedores,
+    proveedores: proveedores.map((p) => ({ ...p.get({ plain: true }), envio_automatico: automaticos.has(p.id) })),
     solicitudes: solicitudes.map((x) => {
       const { solicitante, ...resto } = x.get({ plain: true });
       return { ...resto, solicitante: solicitante?.nombre || null, solicitante_rol: solicitante?.rol || null };
     }),
-    ordenes,
+    ordenes: ordenes.map((o) => ({ ...o.get({ plain: true }), envio: envios.get(o.id) || null })),
     detalles,
   };
 }
@@ -215,6 +218,9 @@ export function oficinaPlanta(
     editarOrden: editarOrdenDesdeOficina,
     cerrarOrden: cerrarDesdeOficina,
     miniaturas: miniaturasArticulos,
+    articulosProveedor: articulosDeProveedor,
+    guardarContacto,
+    enviarOrden: pedirEnvio,
     detallePendiente: async (id) => (await import('./services/detalleDireccion.service.js')).detalleParaDireccion(id),
     completarEtapa: async (datos) => (await import('./services/completarEtapaDireccion.service.js')).completarDesdeDireccion(datos),
     campana: async (datos) => (await import('./services/campanaDireccion.service.js')).leerCampana(datos),
@@ -287,6 +293,19 @@ export function oficinaPlanta(
           case 'cerrarOrden': {
             if (!entero(b.id)) break;
             const r = await servicios.cerrarOrden({ id: Number(b.id), recibidas: b.recibidas, nota: b.nota, usuario: req.usuario });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
+          }
+          // 20-dic-2026 · Ficha del proveedor: sus artículos, su contacto y mandar una orden por WhatsApp.
+          case 'proveedorArticulos':
+            if (!entero(b.id)) break;
+            return res.json({ articulos: await servicios.articulosProveedor(Number(b.id)) });
+          case 'guardarContacto':
+          case 'enviarOrden': {
+            if (!entero(b.id)) break;
+            const r = res.locals.oficina.accion === 'enviarOrden'
+              ? await servicios.enviarOrden({ id: Number(b.id), otraVez: b.otraVez === true, usuario: req.usuario })
+              : await servicios.guardarContacto({ id: Number(b.id), contacto: b.contacto, telefono: b.telefono, automatico: b.automatico === true, usuario: req.usuario });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json(r);
           }
