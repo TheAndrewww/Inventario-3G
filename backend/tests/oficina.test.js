@@ -28,6 +28,7 @@ test('Oficina solicita, prepara y marca lo que llegó', async (t) => {
       recepciones: eco,
       recibir: eco,
       cancelarCompra: ({ id, usuario }) => (id === 404 ? { status: 409, error: 'ya llegó' } : { success: true, id, quien: usuario.nombre }),
+      cerrarOrden: ({ id, usuario }) => (id === 404 ? { status: 409, error: 'ya no' } : { success: true, id, quien: usuario.nombre }),
       editarOrden: ({ id, articulos, usuario }) => (id === 404 ? { status: 409, error: 'ya no' } : { success: true, id, n: articulos.length, quien: usuario.nombre }),
       miniaturas: (ids) => ({ miniaturas: Object.fromEntries(ids.map((i) => [i, 'data:x'])) }),
       noPorAhora: ({ id, motivo, usuario }) => (id === 404 ? { status: 409, error: 'ya no' } : { ok: true, id, motivo, quien: usuario.rol }),
@@ -81,6 +82,11 @@ test('Oficina solicita, prepara y marca lo que llegó', async (t) => {
   assert.deepEqual(await (await post('cancelarCompra', { id: 15 })).json(), { success: true, id: 15, quien: 'Oficina' });
   assert.equal((await post('cancelarCompra', { id: 404 })).status, 409);
   assert.equal((await post('cancelarCompra', { id: 'x' })).status, 400);
+  assert.deepEqual(await (await post('cerrarOrden', { id: 15 })).json(), { success: true, id: 15, quien: 'Oficina' });
+  assert.equal((await post('cerrarOrden', { id: 404 })).status, 409);
+  assert.equal((await post('cerrarOrden', { id: 'x' })).status, 400);
+  assert.equal((await (await post('recibir', { id: 15, errorAlmacen: 'si' })).json()).datos.errorAlmacen, undefined);
+  assert.equal((await (await post('recibir', { id: 15, errorAlmacen: true })).json()).datos.errorAlmacen, true);
   const renglon = [{ articulo_id: 1, cantidad: 2 }];
   assert.deepEqual(await (await post('editarOrden', { id: 15, articulos: renglon })).json(), { success: true, id: 15, n: 1, quien: 'Oficina' });
   assert.equal((await post('editarOrden', { id: 404, articulos: renglon })).status, 409);

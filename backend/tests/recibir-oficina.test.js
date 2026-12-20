@@ -53,3 +53,29 @@ test('Pasa a la recepción de siempre con la orden y el usuario', async () => {
   assert.equal(visto.usuario.id, 7);
   assert.equal(visto.body.articulos.length, 2);
 });
+
+test('«Sí había llegado»: registra la entrada y pone el tache a Almacén en la semana en que llegó', async () => {
+  const fecha = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+  const correr = async (piezas, estado = 'parcial') => {
+    const r = { codigo: 200 };
+    const res = { status(c) { r.codigo = c; return res; }, json(x) { r.cuerpo = x; return res; } };
+    await recibirDesdeOficina({ body: { id: 5, errorAlmacen: true, ...datos({ fecha }) }, usuario: { id: 7, nombre: 'Susana' } }, res, {
+      orden: async () => orden({ estado, created_at: '2020-01-01T00:00:00Z', proveedor: { nombre: 'PROVEEDOR UNO' } }), ...piezas });
+    return r;
+  };
+  let entrada = null, marca = null;
+  const recibir = async (req, res) => { entrada = req.body; res.status(200).json({ success: true }); };
+  const marcar = async (m) => { marca = m; return { codigo: 200 }; };
+  assert.deepEqual(await correr({ recibir, marcar }), { codigo: 200, cuerpo: { success: true, tache: true } });
+  assert.match(entrada.observaciones_generales, /Ya había llegado y Almacén no lo registró/);
+  assert.deepEqual([marca.area, marca.fecha, marca.autorizado], ['almacen', fecha, true]);
+  assert.equal(marca.nota, 'No registró material que sí llegó de PROVEEDOR UNO: 50 de TAPA, 6 de BARRA. Orden OC-5. Lo marcó Susana.');
+  // Sin entrada no hay tache; y si el tache falla, la entrada queda y se dice.
+  marca = null;
+  assert.equal((await correr({ marcar, recibir: async (_q, res) => res.status(400).json({ success: false, message: 'no' }) })).codigo, 400);
+  assert.equal((await correr({ recibir, marcar }, 'enviada')).codigo, 409);
+  assert.equal(marca, null);
+  const error = console.error; console.error = () => {};
+  assert.equal((await correr({ recibir, marcar: async () => { throw Error('x'); } })).cuerpo.tache, false);
+  console.error = error;
+});
