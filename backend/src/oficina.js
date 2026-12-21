@@ -338,8 +338,8 @@ export function oficinaPlanta(
           // 19-dic-2026 · Completar una etapa desde el widget Producción: solo Dirección, con su usuario de administrador.
           case 'completarEtapa': {
             if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede completar etapas aquí.' });
-            if (!entero(b.id) || typeof b.etapa !== 'string' || b.etapa.length > 30) break;
-            const r = await servicios.completarEtapa({ id: Number(b.id), etapa: b.etapa,
+            if (!entero(b.id) || typeof b.etapa !== 'string' || b.etapa.length > 30 || ![undefined, false].includes(b.hecha)) break;
+            const r = await servicios.completarEtapa({ id: Number(b.id), etapa: b.etapa, hecha: b.hecha !== false,
               usuario: { id: u.id, nombre: u.nombre, email: u.email, rol: 'administrador' } });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json({ ok: true, mensaje: r.mensaje });

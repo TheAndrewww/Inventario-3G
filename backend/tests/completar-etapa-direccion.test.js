@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import express from 'express';
 import { randomBytes, createHmac } from 'node:crypto';
 import { completarDesdeDireccion } from '../src/services/completarEtapaDireccion.service.js';
-import { completables } from '../src/panelAlmacen/produccion.js';
+import { completables, reabribles } from '../src/panelAlmacen/produccion.js';
 import { oficinaPlanta } from '../src/oficina.js';
 
 const usuario = { id: 1, nombre: 'Dirección', rol: 'administrador' };
@@ -15,13 +15,14 @@ const armar = (p, respuesta = {}) => {
     hechos.push([nombre, req.params.id, req.body.subEtapa, req.usuario.id]);
     res.status(respuesta.status || 200).json({ success: !respuesta.status, message: 'no se pudo', data: { proyecto: { etapa_actual: respuesta.etapa || p?.etapa_actual }, ...respuesta.data } });
   };
-  return { hechos, s: { buscar: async () => p, completarEtapa: fn('etapa'), completarSubEtapa: fn('sub') } };
+  return { hechos, s: { buscar: async () => p, completarEtapa: fn('etapa'), completarSubEtapa: fn('sub'), regresarEtapa: fn('regresar'), toggleEtapa: async (req, res) => { hechos.push(['marca', req.params.id, req.body.etapa, req.body.completado]); res.json({ success: true, data: { proyecto: { etapa_actual: 'produccion' } } }); } } };
 };
 
 test('Solo se ofrecen las etapas que siguen abiertas', () => {
   assert.deepEqual(completables(obra({ herreria_armado_completado: true })), ['manufactura', 'herreria_pintado']);
   assert.deepEqual(completables(obra({ herreria_completado: true })), ['manufactura']);
-  assert.deepEqual(completables(obra({ etapa_actual: 'diseno', tiene_herreria: false })), ['diseno', 'manufactura']);
+  assert.deepEqual(completables(obra({ etapa_actual: 'diseno', tiene_herreria: false })), ['diseno', 'compras', 'manufactura']);
+  assert.deepEqual(completables(obra({ compras_completado_en: 1, tiene_herreria: false })), ['diseno', 'manufactura']);
   assert.deepEqual(completables(obra({ etapa_actual: 'compras', tiene_manufactura: false, tiene_herreria: false })), ['compras']);
   assert.deepEqual(completables(obra({ tiene_manufactura: false, tiene_herreria: false })), ['produccion']);
   for (const o of [{ pausado: true }, { activo: false }, { tipo_proyecto: 'MTO' }, { tipo_proyecto: 'GTIA', etapa_actual: 'compras' },
@@ -53,6 +54,32 @@ test('No toca la obra si la etapa ya cambió, está en pausa o hay otro toque en
   assert.equal(hechos.length, 1);
 });
 
+test('Adelanta Compras y vuelve a abrir lo terminado con los mismos botones del tablero', async () => {
+  const sellada = (o) => obra({ diseno_completado_en: 1, compras_completado_en: 1, ...o });
+  assert.deepEqual(reabribles(sellada({ manufactura_completado: true, herreria_armado_completado: true })), ['diseno', 'compras', 'manufactura', 'herreria_armado']);
+  assert.deepEqual(reabribles(obra({ manufactura_completado: true })), ['compras'], 'sin el sello de Compras no se abren áreas');
+  assert.deepEqual(reabribles(obra({ etapa_actual: 'diseno' })), []);
+  for (const o of [{ pausado: true }, { activo: false }, { tipo_proyecto: 'MTO' }, { etapa_actual: 'completado' }]) assert.deepEqual(reabribles(sellada(o)), []);
+  for (const [p, etapa, hecha, esperado] of [
+    [obra({ etapa_actual: 'diseno' }), 'compras', true, ['marca', '5', 'compras', true]],
+    [obra({ etapa_actual: 'compras' }), 'diseno', false, ['regresar', '5', undefined, 1]],
+    [sellada(), 'diseno', false, ['marca', '5', 'diseno', false]],
+    [sellada(), 'compras', false, ['regresar', '5', undefined, 1]],
+    [sellada({ manufactura_completado: true }), 'manufactura', false, ['marca', '5', 'manufactura', false]],
+    [sellada({ herreria_armado_completado: true }), 'herreria_armado', false, ['marca', '5', 'herreria', false]],
+    [sellada({ etapa_actual: 'instalacion' }), 'instalacion', false, ['marca', '5', 'instalacion', false]],
+    [obra({ etapa_actual: 'instalacion' }), 'instalacion', false, ['regresar', '5', undefined, 1]],
+  ]) {
+    const { hechos, s } = armar(p);
+    assert.equal((await completarDesdeDireccion({ id: 5, etapa, hecha, usuario }, s)).ok, true, etapa);
+    assert.deepEqual(hechos, [esperado]);
+  }
+  const { hechos, s } = armar(sellada());
+  assert.equal((await completarDesdeDireccion({ id: 5, etapa: 'manufactura', hecha: false, usuario }, s)).status, 409);
+  assert.equal((await completarDesdeDireccion({ id: 5, etapa: 'instalacion', usuario }, s)).status, 400);
+  assert.deepEqual(hechos, []);
+});
+
 test('Solo Dirección, con su propio usuario de Planta', async (t) => {
   const env = { PANEL_OFICINA: '1', OFICINA_SUB: 'susana', OFICINA_DIRECCION_SUB: 'dir', OFICINA_CLAVE: randomBytes(32).toString('hex'),
     OFICINA_USUARIO_ID: '7', OFICINA_CORREO: 'a@example.invalid', OFICINA_DIRECCION_USUARIOS: JSON.stringify({ dir: { id: 1, correo: 'a@example.invalid' } }) };
@@ -70,6 +97,7 @@ test('Solo Dirección, con su propio usuario de Planta', async (t) => {
   assert.equal(await post('susana', { id: 5, etapa: 'diseno' }), 403);
   assert.equal(await post('dir', { id: 'x', etapa: 'diseno' }), 400);
   assert.equal(await post('dir', { id: 5 }), 400);
+  assert.equal(await post('dir', { id: 5, etapa: 'diseno', hecha: 'no' }), 400);
   assert.equal(await post('dir', { id: 5, etapa: 'diseno', usuario: { id: 99 } }), 200);
   assert.deepEqual([vistos.length, vistos[0].usuario.id], [1, 1]);
 });
