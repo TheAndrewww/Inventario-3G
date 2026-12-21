@@ -103,7 +103,8 @@ before(async () => {
   ({ pintarTablero } = await empaquetar(`import { renderToStaticMarkup } from 'react-dom/server';
     import { createElement } from 'react';
     import VistaTablero from './src/rediseno2/produccion/VistaTablero.jsx';
-    export const pintarTablero = (p) => renderToStaticMarkup(createElement(VistaTablero, p));`,
+    import { MemoryRouter } from 'react-router-dom';
+    export const pintarTablero = (p) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(VistaTablero, p)));`,
   (ruta, importador) => {
     if (!/VistaTablero\.jsx$/.test(importador || '')) return null;
     if (ruta === '../fundacion') return 'fundacion';
