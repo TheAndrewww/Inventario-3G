@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tarjetaObra } from '../src/panelAlmacen/produccion.js';
+import { tarjetaObra, ticketsPorObra } from '../src/panelAlmacen/produccion.js';
 
 const proyecto = (extra) => ({
   id: 7,
@@ -47,4 +47,15 @@ test('Preparados y garantías directas no arrastran atrasos de taller', () => {
   assert.equal(tarjetaObra(proyecto({ etapa_actual: 'instalacion' })).atraso, 0);
   assert.equal(tarjetaObra(proyecto({ tipo_proyecto: 'GTIA' })).directa, true);
   assert.equal(tarjetaObra(proyecto({ tipo_proyecto: 'MTO', es_extensivo: true })).directa, false);
+});
+test('Dirección ve cuántas órdenes y tickets lleva la obra; con duda el ticket no se le cuenta a nadie', () => {
+  const p = proyecto({ archivos_manufactura: [{ id: 'a' }], archivos_herreria: null });
+  assert.deepEqual(tarjetaObra(p, null, false, 2).ordenes, { manufactura: 1, herreria: 0 });
+  assert.equal(tarjetaObra(p, null, false, 2).tickets, 2);
+  assert.equal(tarjetaObra(p).tickets, null);
+  assert.equal(tarjetaObra(proyecto({ tipo_proyecto: 'MTO', es_extensivo: true, es_premium: true })).pasaDirecto, true);
+  const obras = [{ id: 1, nombre: 'ANA P' }, { id: 2, nombre: 'ANA P / MTO' }, { id: 3, nombre: 'KÍNDER SOL' }];
+  const t = ticketsPorObra(obras, ['Ana P', 'ANA P / MTO', 'ANA P / MTO', 'kinder sol / toldo', 'OTRA', null].map((x) => ({ proyecto: x })));
+  assert.deepEqual([...t], [[1, 1], [2, 2], [3, 1]]);
+  assert.deepEqual([...ticketsPorObra([{ id: 1, nombre: 'ANA P / A' }, { id: 2, nombre: 'ANA P / B' }], [{ proyecto: 'ANA P' }])], []);
 });

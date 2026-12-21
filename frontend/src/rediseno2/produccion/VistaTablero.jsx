@@ -3,7 +3,8 @@
 // 19-oct-2026 (a pedido del usuario: «mantén la estructura anterior con el diseño nuevo»), la tarjeta de siempre por obra
 // (botones de etapa ahí mismo, fecha máxima, cita del calendario) agrupada por lo que se decide y con color por urgencia.
 // Todo lo que pinta sale de la página: mismos datos, mismos filtros, mismos manejadores.
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { marco } from '../../marco/enMarco';
 import { FilaDireccion, TarjetaDireccion } from './FilaDireccion';
 import { Segmentado } from '../fundacion/piezas/Pestanas';
@@ -21,6 +22,7 @@ import { CajonNuevoProyecto } from './CajonNuevoProyecto';
 // N.º 38 (junta del 5-dic) · «Subir producción» arriba, con la lista de obras (TALLER_SUBIR_PRODUCCION_ARRIBA, apagada)
 import { useSubirProduccion } from './useSubirProduccion';
 import { CajonSubirProduccion } from './CajonSubirProduccion';
+import { pedidoDeLaLiga } from './ligaTablero';
 // 11-dic-2026 · El Tablero consulta el permiso de Almacén para crear proyectos.
 import { usePermisosAlmacen } from '../gestion/usePermisosAlmacen';
 import './produccion.css';
@@ -98,8 +100,23 @@ export default function VistaTablero({
   // «Subir producción» de arriba: solo si el servidor lo enciende para quien sube (administración y diseño). Apagado, el
   // encabezado queda como hoy (sin botones secundarios) y el cajón no existe.
   const subida = useSubirProduccion();
-  const conSubirArriba = !esAlmacen && subida.activo && subida.puedeSubir && subida.arriba;
+  const puedeSubir = !esAlmacen && subida.activo && subida.puedeSubir;
+  const conSubirArriba = puedeSubir && subida.arriba;
   const [subiendoArriba, setSubiendoArriba] = useState(false);
+  const [obraASubir, setObraASubir] = useState(null);
+  // 21-dic-2026 · El panel de Dirección abre aquí mismo la subida (?subir=lista o ?subir=<obra>) o la carpeta (?carpeta=<obra>).
+  // La marca se quita de la dirección al atenderla: así se puede volver a pedir.
+  const { pathname, search } = useLocation();
+  const navegar = useNavigate();
+  useEffect(() => {
+    if (loading || subida.cargando) return;
+    const pedido = pedidoDeLaLiga(search, proyectosVisibles);
+    if (!pedido) return;
+    if (pedido.accion === 'carpeta' && pedido.obra) setProyectoCarpeta(pedido.obra);
+    if (pedido.accion === 'subir' && puedeSubir) { setProyectoCarpeta(null); setObraASubir(pedido.obra); setSubiendoArriba(true); }
+    navegar(pathname + pedido.resto, { replace: true });
+  }, [loading, subida.cargando, puedeSubir, search, pathname, proyectosVisibles, navegar, setProyectoCarpeta]);
+  const cerrarSubida = () => { setSubiendoArriba(false); setObraASubir(null); };
 
   // Orden de los filtros por persona: la MISMA clave y la MISMA regla que las píldoras de hoy (FiltrosProyectos)
   const [orden, setOrden] = useState(() => {
@@ -232,8 +249,9 @@ export default function VistaTablero({
       <CajonNuevoProyecto abierto={modalOpen} alCerrar={() => setModalOpen(false)} onCrear={crearProyecto} />
 
       {/* TAL-07 (11-dic-2026) · El cajón de arriba recibe las mismas opciones de dibujo que la obra. */}
-      {conSubirArriba && (
-        <CajonSubirProduccion abierto={subiendoArriba} alCerrar={() => setSubiendoArriba(false)} obras={proyectosVisibles}
+      {(conSubirArriba || (puedeSubir && subiendoArriba)) && (
+        <CajonSubirProduccion key={obraASubir?.id ?? 'lista'} elegidaInicial={obraASubir}
+          abierto={subiendoArriba} alCerrar={cerrarSubida} obras={proyectosVisibles}
           imagenes={subida.imagenes} dibujoApp={subida.dibujoApp}
           maxMB={subida.maxMB} maxArchivos={subida.maxArchivos} alSubir={cargarDatos} />
       )}
