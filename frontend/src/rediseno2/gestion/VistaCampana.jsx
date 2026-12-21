@@ -18,8 +18,8 @@ const NOMBRE_TRIMESTRE = { 1: '1.er trimestre', 2: '2.º trimestre', 3: '3.er tr
 // Color de identidad de cada área (el mismo tono de hoy, con los tokens del sistema) + su nombre en oración
 const COLOR_AREA = {
   ventas_dlba: 'var(--g3-ok)', ventas_vrj: 'var(--g3-info)', diseno: 'var(--g3-tinta-3)', manufactura: 'var(--g3-tinta-3)', herreria: 'var(--g3-tinta-3)',
-  equipo1: 'var(--g3-info)', equipo2: 'var(--g3-ok)', equipo3: 'var(--g3-tinta-2)', equipo4: 'var(--g3-aviso)', operacion: 'var(--g3-garantia)',
-  logistica: 'var(--g3-mantenimiento)', almacen: 'var(--g3-aviso)', calidad: 'var(--g3-instalacion)',
+  equipo1: 'var(--g3-info)', equipo2: 'var(--g3-ok)', equipo3: 'var(--g3-tinta-2)', equipo4: 'var(--g3-aviso)', operacion: 'var(--g3-lila, #6b3fbf)' /* 21-dic: su lila de siempre; garantía ahora es roja */,
+  logistica: 'var(--g3-turquesa, #086b74)' /* 21-dic: su turquesa de siempre; mantenimiento ahora es amarillo */, almacen: 'var(--g3-aviso)', calidad: 'var(--g3-instalacion)',
 };
 const estadoCelda = (c) => (c?.status === 'good' ? ['Bien', 'ok'] : c?.status === 'bad' ? ['Mal', 'mal'] : ['Sin calificar', null]);
 

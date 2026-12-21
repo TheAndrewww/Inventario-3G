@@ -144,8 +144,8 @@ export function tipoTrabajo(tipo) {
 /** Nombre de cada área de producción, con su color (punto de la terminal y de la TV). */
 export const AREAS = {
   diseno: { nombre: 'Diseño', color: 'var(--g3-info)' },
-  compras: { nombre: 'Compras', color: 'var(--g3-garantia)' },
+  compras: { nombre: 'Compras', color: 'var(--g3-lila, #6b3fbf)' }, // 21-dic: su lila de siempre (garantía ahora es roja)
   manufactura: { nombre: 'Manufactura', color: 'var(--g3-aviso)' },
-  herreria: { nombre: 'Herrería', color: 'var(--g3-mantenimiento)' },
+  herreria: { nombre: 'Herrería', color: 'var(--g3-turquesa, #086b74)' }, // 21-dic: su turquesa de siempre (mantenimiento ahora es amarillo)
   instalacion: { nombre: 'Instalación', color: 'var(--g3-ok)' },
 };

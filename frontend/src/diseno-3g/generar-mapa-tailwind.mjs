@@ -73,7 +73,9 @@ function familia(nombre) {
   if (/^(teal|cyan)$/.test(nombre)) return 'turquesa';
   return 'ambar'; // yellow, amber, orange
 }
-const ESTADO = { rojo: 'mal', azul: 'info', lila: 'garantia', verde: 'ok', turquesa: 'mantenimiento', ambar: 'aviso' };
+// 21-dic-2026 (el dueño): garantía y mantenimiento son AHORA rojo y amarillo en todos los paneles; los morados y turquesas de
+// Tailwind (áreas de Campaña, Equipo V, terminal) no son tipos de trabajo y guardan su color con sus propios tokens.
+const ESTADO = { rojo: 'mal', azul: 'info', lila: 'lila', verde: 'ok', turquesa: 'turquesa', ambar: 'aviso' };
 const mezcla = (tok, pct) => `color-mix(in srgb, var(--g3-${tok}) ${pct}%, transparent)`;
 
 function fondo(color) {
@@ -207,6 +209,10 @@ const cabecera = TV ? `/* Diseño 3G para TV — planta-tv-mapa.css (GENERADO po
 :root[data-diseno="3g"] { --g3p-sobre-fuerte: #ffffff; }
 :root[data-diseno="3g"][data-g3-tema="oscuro"] { --g3p-sobre-fuerte: #111111; }
 @media (prefers-color-scheme: dark) { :root[data-diseno="3g"][data-g3-tema="auto"] { --g3p-sobre-fuerte: #111111; } }
+/* Lila y turquesa de Planta (no son tipos de trabajo): los tonos de siempre */
+:root[data-diseno="3g"] { --g3-lila: #6b3fbf; --g3-lila-suave: #e9e1f8; --g3-turquesa: #086b74; --g3-turquesa-suave: #d2efee; }
+:root[data-diseno="3g"][data-g3-tema="oscuro"] { --g3-lila: #cdb6ff; --g3-lila-suave: #2f2447; --g3-turquesa: #73d6dc; --g3-turquesa-suave: #123a3c; }
+@media (prefers-color-scheme: dark) { :root[data-diseno="3g"][data-g3-tema="auto"] { --g3-lila: #cdb6ff; --g3-lila-suave: #2f2447; --g3-turquesa: #73d6dc; --g3-turquesa-suave: #123a3c; } }
 `;
 const pie = TV ? '' : `
 /* Texto blanco sobre velos y fotos (negro translúcido): se queda blanco en los dos temas */
