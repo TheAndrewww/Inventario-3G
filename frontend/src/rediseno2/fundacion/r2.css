@@ -265,6 +265,9 @@
   :root[data-diseno="3g"] .r2-contenido--heredado { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 }
 
+/* 21-dic-2026 · Dentro de un panel del Inicio, la página toma todo el ancho de la pantalla. */
+:root[data-diseno="3g"][data-g3-marco] { --r2-ancho-max: 100vw; }
+
 /* =========================================================================================
    4. Página, encabezado, tira de cifras, filtros
    ========================================================================================= */

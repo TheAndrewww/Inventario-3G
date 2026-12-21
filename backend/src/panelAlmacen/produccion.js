@@ -27,13 +27,28 @@ function areasDe(p) {
 
 // 19-dic-2026 · Etapas que Dirección puede completar desde su panel: la que está en curso y las áreas del taller sin
 // terminar. Producción solo se cierra entera si la obra no lleva áreas; si las lleva, avanza sola al terminar la última.
+// 21-dic-2026 (el dueño) · Como en el tablero, también Compras antes de cerrar Diseño, y Diseño si se quedó pendiente.
 export function completables(p) {
   const etapa = p.etapa_actual;
   if (p.pausado || p.activo === false || directa(p) || !['diseno', 'compras', 'produccion'].includes(etapa)) return [];
   const areas = areasDe(p);
   const taller = Object.keys(areas).filter((k) => !areas[k]);
-  if (etapa !== 'produccion') return [etapa, ...taller];
-  return Object.keys(areas).length ? taller : ['produccion'];
+  if (etapa === 'diseno') return ['diseno', ...(p.compras_completado_en ? [] : ['compras']), ...taller];
+  if (etapa === 'compras') return ['compras', ...taller];
+  const diseno = p.compras_completado_en && !p.diseno_completado_en ? ['diseno'] : [];
+  return [...diseno, ...(Object.keys(areas).length ? taller : ['produccion'])];
+}
+// Lo ya terminado que se puede volver a abrir. Las áreas solo con Compras sellada: sin ese sello, al recalcular la etapa el
+// tablero mandaría la obra hasta Diseño. «instalacion» es regresar a producción una obra lista.
+export function reabribles(p) {
+  const etapa = p.etapa_actual;
+  if (p.pausado || p.activo === false || directa(p)) return [];
+  if (etapa === 'instalacion') return ['instalacion'];
+  if (etapa === 'compras') return ['diseno'];
+  if (etapa !== 'produccion') return [];
+  if (!p.compras_completado_en) return ['compras'];
+  const areas = areasDe(p);
+  return [...(p.diseno_completado_en ? ['diseno'] : []), 'compras', ...Object.keys(areas).filter((k) => areas[k])];
 }
 
 // Como en la tarjeta original, se reserva el hábil anterior a la cita para entregar.
@@ -102,6 +117,7 @@ export function tarjetaObra(p, agenda, incompleta = false, tickets = null) {
     compras: !!p.compras_completado_en,
     areas,
     completables: completables(p),
+    reabribles: reabribles(p),
     // 21-dic-2026 · Lo que Dirección necesita ver mientras la obra está en producción.
     ordenes: {
       manufactura: (p.archivos_manufactura || []).length,
