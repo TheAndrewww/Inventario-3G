@@ -66,10 +66,11 @@
   --g3-mal-hover: #8f2c0a;    --g3-sobre-mal: #ffffff;
   --g3-neutro: #5c5d5d;       --g3-neutro-suave: #e4e7e7;
   --g3-info: #0e4e92;         --g3-info-suave: #dce7f4;
-  /* Tipos de trabajo */
-  --g3-instalacion: #0e4e92;    --g3-instalacion-suave: #dce7f4;
-  --g3-mantenimiento: #086b74;  --g3-mantenimiento-suave: #d2efee;
-  --g3-garantia: #6b3fbf;       --g3-garantia-suave: #e9e1f8;
+  /* Tipos de trabajo · 21-dic-2026 (el dueño): UN solo color por tipo en todos los paneles, el de la hoja ÍNDICE:
+     instalación azul, mantenimiento amarillo, garantía roja. Texto (oscuro, legible) · marca (barras y puntos) · suave (fondo). */
+  --g3-instalacion: #0e4e92;    --g3-instalacion-marca: #7f9fc4;    --g3-instalacion-suave: #dce7f4;
+  --g3-mantenimiento: #7a5c00;  --g3-mantenimiento-marca: #e3c658;  --g3-mantenimiento-suave: #fff2cc;
+  --g3-garantia: #9c2f0b;       --g3-garantia-marca: #b4380e;       --g3-garantia-suave: #f4cccc;
   /* Vidrio, velo y aviso flotante */
   --g3-vidrio: rgba(250, 252, 252, 0.78);
   --g3-vidrio-fuerte: rgba(250, 252, 252, 0.92);
@@ -147,9 +148,9 @@
   --g3-ok: #7fd19b; --g3-ok-suave: #173527; --g3-aviso: #f0c066; --g3-aviso-suave: #3b2f12;
   --g3-mal: #ff9c7a; --g3-mal-suave: #45200f; --g3-mal-hover: #ffb59a; --g3-sobre-mal: #3a1105;
   --g3-neutro: #b9c1c1; --g3-neutro-suave: #262e2e; --g3-info: #9dc0ee; --g3-info-suave: #18293f;
-  --g3-instalacion: #9dc0ee; --g3-instalacion-suave: #18293f;
-  --g3-mantenimiento: #73d6dc; --g3-mantenimiento-suave: #123a3c;
-  --g3-garantia: #cdb6ff; --g3-garantia-suave: #2f2447;
+  --g3-instalacion: #9dc0ee; --g3-instalacion-marca: #5d84b5; --g3-instalacion-suave: #18293f;
+  --g3-mantenimiento: #f0cf6a; --g3-mantenimiento-marca: #c9a93a; --g3-mantenimiento-suave: #3b3112;
+  --g3-garantia: #f29a7a; --g3-garantia-marca: #d0613a; --g3-garantia-suave: #43201a;
   --g3-vidrio: rgba(21, 28, 28, 0.74); --g3-vidrio-fuerte: rgba(21, 28, 28, 0.92); --g3-vidrio-borde: rgba(255, 255, 255, 0.08);
   --g3-velo: rgba(0, 0, 0, 0.5);
   --g3-flotante-fondo: #eef1f1; --g3-flotante-tinta: #0e1414; --g3-flotante-accion: #be202e;
@@ -175,9 +176,9 @@
     --g3-ok: #7fd19b; --g3-ok-suave: #173527; --g3-aviso: #f0c066; --g3-aviso-suave: #3b2f12;
     --g3-mal: #ff9c7a; --g3-mal-suave: #45200f; --g3-mal-hover: #ffb59a; --g3-sobre-mal: #3a1105;
     --g3-neutro: #b9c1c1; --g3-neutro-suave: #262e2e; --g3-info: #9dc0ee; --g3-info-suave: #18293f;
-    --g3-instalacion: #9dc0ee; --g3-instalacion-suave: #18293f;
-    --g3-mantenimiento: #73d6dc; --g3-mantenimiento-suave: #123a3c;
-    --g3-garantia: #cdb6ff; --g3-garantia-suave: #2f2447;
+    --g3-instalacion: #9dc0ee; --g3-instalacion-marca: #5d84b5; --g3-instalacion-suave: #18293f;
+    --g3-mantenimiento: #f0cf6a; --g3-mantenimiento-marca: #c9a93a; --g3-mantenimiento-suave: #3b3112;
+    --g3-garantia: #f29a7a; --g3-garantia-marca: #d0613a; --g3-garantia-suave: #43201a;
     --g3-vidrio: rgba(21, 28, 28, 0.74); --g3-vidrio-fuerte: rgba(21, 28, 28, 0.92); --g3-vidrio-borde: rgba(255, 255, 255, 0.08);
     --g3-velo: rgba(0, 0, 0, 0.5);
     --g3-flotante-fondo: #eef1f1; --g3-flotante-tinta: #0e1414; --g3-flotante-accion: #be202e;
