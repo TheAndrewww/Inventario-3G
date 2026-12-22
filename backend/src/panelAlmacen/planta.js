@@ -1,7 +1,8 @@
 import { leerTablero } from './produccion.js';
 import { mesCivil } from './calendario.js';
 import { Op, col, fn } from 'sequelize';
-import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, Proveedor, DetalleOrdenCompra } from '../models/index.js';
+import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, Proveedor, DetalleOrdenCompra, Camioneta } from '../models/index.js';
+import { crearMovimientoRapido } from '../controllers/movimientos.controller.js';
 import { completarOrdenManualmente } from '../controllers/ordenesCompra.controller.js';
 import { stockBajoOficina } from '../oficina.js';
 import { miniaturasArticulos } from '../services/miniaturas.service.js';
@@ -135,6 +136,23 @@ export const serviciosPlanta = {
   // al hacerlo reporta a requisiciones que llegó incompleto y que es necesario volver a pedir»). Primero entra lo que sí
   // llegó (si algo llegó) y luego el cierre de Planta («Completar orden»): lo que faltó vuelve a Solicitudes con prioridad
   // alta y Compras y Dirección reciben el aviso «cerrada incompleta».
+  // 21-dic-2026 (el dueño: «un contador como la caja chica: buscas el SKU, pones cantidad y Entrada o Salida») · La misma
+  // entrada/salida rápida de Planta (Entradas y salidas): a un área o camioneta, descuenta o suma al momento.
+  camionetas: () => Camioneta.findAll({ where: { activo: true }, attributes: ['id', 'nombre'], order: [['nombre', 'ASC']] })
+    .then((xs) => xs.map((c) => ({ id: c.id, nombre: c.nombre }))),
+  async registrarMovimiento(b, usuario) {
+    const r = await usar(crearMovimientoRapido, {
+      body: {
+        operacion: b.operacion,
+        destino_tipo: b.destino_tipo,
+        ...(b.destino_tipo === 'camioneta' ? { camioneta_id: b.camioneta_id } : { destino_area: b.destino_area }),
+        articulos: [{ articulo_id: b.articulo_id, cantidad: b.cantidad }],
+        observaciones: `${b.operacion === 'salida' ? 'Salida' : 'Entrada'} desde Almacén y Taller`,
+      },
+      usuario,
+    });
+    return { movimiento: r?.movimiento?.id ?? null };
+  },
   async cerrarIncompleta(b, usuario) {
     const quien = { ...usuario, nombre: usuario.nombre + ' (Almacén y Taller)' };
     const orden = await OrdenCompra.findByPk(b.id, { attributes: ['id', 'estado'], include: [{ model: DetalleOrdenCompra, as: 'detalles', attributes: ['id', 'cantidad_recibida'] }] });

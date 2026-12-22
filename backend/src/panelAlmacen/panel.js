@@ -51,6 +51,18 @@ export async function consultar(accion, b, s, usuario) {
       exigir(positivo(b.id) && ['surtida', 'parcial', 'rechazada'].includes(b.estado) && typeof b.nota === 'string' && b.nota.length <= 500);
       exigir(b.estado === 'surtida' || b.nota.trim().length >= 3, 'Escribe qué faltó o por qué no se puede.');
       return s.responderPedido(b.id, b.estado, b.nota.trim(), usuario);
+    case 'camionetas':
+      campos(b, '');
+      return s.camionetas();
+    case 'registrarMovimiento': {
+      campos(b, 'operacion articulo_id cantidad destino_tipo destino_area camioneta_id');
+      const cantidad = Number(b.cantidad);
+      exigir(['entrada', 'salida'].includes(b.operacion) && positivo(b.articulo_id) && Number.isFinite(cantidad) && cantidad > 0 &&
+        cantidad <= 1e6 && Math.round(cantidad * 100) === cantidad * 100);
+      exigir(b.destino_tipo === 'camioneta' ? positivo(b.camioneta_id) && b.destino_area == null
+        : b.destino_tipo === 'area' && ['manufactura', 'herreria', 'pintura'].includes(b.destino_area) && b.camioneta_id == null, 'Elige el área o la camioneta.');
+      return s.registrarMovimiento({ ...b, cantidad }, usuario);
+    }
     case 'cerrarIncompleta':
     case 'recibirOrden':
       campos(b, 'id fecha articulos nota');

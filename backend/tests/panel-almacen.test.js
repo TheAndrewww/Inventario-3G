@@ -28,6 +28,8 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       responderPedido: async (id, estado, nota, u) => ({ id, estado, nota, quien: u.id }),
       recibirOrden: async (b, u) => ({ ...b, quien: u.id }),
       cerrarIncompleta: async (b, u) => ({ ...b, cerrada: true, quien: u.id }),
+      camionetas: async () => [{ id: 2, nombre: 'NP300' }],
+      registrarMovimiento: async (b, u) => ({ ...b, quien: u.id }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -76,6 +78,16 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   const corta = { ...llegada, articulos: [{ detalle_id: 8, cantidad: 0, recibidas: 0 }] };
   assert.deepEqual(await dato('cerrarIncompleta', corta), [200, { ...corta, cerrada: true, quien: 7 }]);
   assert.equal((await enviar({ accion: 'cerrarIncompleta', datos: { ...corta, articulos: [] } })).status, 400);
+  // 21-dic-2026 · Contador de entradas y salidas: a un área o camioneta, con cantidad positiva.
+  assert.deepEqual(await dato('camionetas', {}), [200, [{ id: 2, nombre: 'NP300' }]]);
+  const sale = { operacion: 'salida', articulo_id: 11, cantidad: 2.5, destino_tipo: 'area', destino_area: 'herreria' };
+  assert.deepEqual(await dato('registrarMovimiento', sale), [200, { ...sale, quien: 7 }]);
+  const entra = { operacion: 'entrada', articulo_id: 11, cantidad: '3', destino_tipo: 'camioneta', camioneta_id: 2 };
+  assert.deepEqual(await dato('registrarMovimiento', entra), [200, { ...entra, cantidad: 3, quien: 7 }]);
+  for (const malo of [{ ...sale, cantidad: 0 }, { ...sale, cantidad: -1 }, { ...sale, cantidad: 1.234 }, { ...sale, operacion: 'ajuste' },
+    { ...sale, destino_area: 'oficina' }, { ...sale, destino_tipo: 'camioneta' }, { ...entra, destino_area: 'pintura' }, { ...sale, extra: 1 }])
+    assert.equal((await enviar({ accion: 'registrarMovimiento', datos: malo })).status, 400, JSON.stringify(malo));
+  assert.equal((await enviar({ accion: 'camionetas', datos: { x: 1 } })).status, 400);
   for (const [accion, datos] of [
     ['cerrarTicket', {}], ['cerrarTicket', { id: 0 }], ['cerrarTicket', { id: 9, estado: 'x' }],
     ['responderPedido', { id: 4, estado: 'parcial', nota: '' }], ['responderPedido', { id: 4, estado: 'pendiente', nota: '' }],
