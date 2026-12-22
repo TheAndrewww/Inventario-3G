@@ -567,6 +567,18 @@ describe('sesión del marco confirmada por Taller', () => {
     assert.deepEqual(tituloRepetido, titulo);
   });
 
+  // 22-dic-2026 (el dueño: «en mi panel veo Avance por área y Proyectos activos») · En Dirección no se repiten las
+  // pestañas de Planta (Tablero · Avance por área): las pantallas de producción son las del panel.
+  it('en Dirección no salen las pestañas de Planta; en los otros paneles sí', () => {
+    const prueba = montarPrueba(PLANTA + destinoPanel, { token, usuario: { rol: 'administrador' }, responderApi: () => new Promise(() => {}) });
+    const normal = prueba.pintar(prueba.ArmazonMarco);
+    assert.match(normal, /aria-label="Pantallas de producción"/);
+    assert.match(normal, /Avance por área/);
+    prueba.recibir('visible', { presentacion: 'direccion' });
+    const direccion = prueba.pintar(prueba.ArmazonMarco);
+    assert.doesNotMatch(direccion, /Pantallas de producción|Avance por área/);
+  });
+
   it('un JWT ya vencido se borra y pide entrar sin consultar al servidor ni mandar listo', () => {
     const vencido = tokenDePrueba({ c3g_sub: sub, exp: 1 });
     const prueba = montarPrueba(PLANTA + destinoPanel, { token: vencido, usuario });

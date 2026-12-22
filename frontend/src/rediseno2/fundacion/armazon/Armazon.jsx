@@ -7,7 +7,7 @@
 // - Las pantallas que ya son vista nueva empiezan con <Pagina> y avisan aquí: su zona de contenido va limpia. Las que todavía
 //   no se rediseñan se ven como hoy encendido (zona heredada g3-zona) y, si son de Tickets o Compras, el armazón les pinta
 //   sus pestañas de sección para que no se pierda la navegación.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 // 14-dic-2026 · La barra recibe también las pestañas de las vistas heredadas.
 import { createPortal } from 'react-dom';
 import { observarPestanaActiva } from '../acomodarActiva';
@@ -219,7 +219,10 @@ export function ArmazonMarco() {
   const calidad = !!panelCalidad.activo && ROLES_CALIDAD.includes(user?.rol);
   const menu = useMenuArmazon(menuTaller, calidad, estadoAlmacen, salidaSinTicket);
   const contexto = useMemo(() => ({ usuario: user, registrarPagina, menu, enMarco: true }), [user, registrarPagina, menu]);
-  const pestanas = pestanasDeSeccion('tablero', user?.rol, user?.id, { activo: true });
+  // 22-dic-2026 (el dueño: «en mi panel veo Avance por área y Proyectos activos») · En Dirección las pantallas de
+  // producción son las pestañas del panel (Tablero, Proyectos activos…): aquí no se repiten las de Planta.
+  const direccion = useSyncExternalStore(marco.suscribir, marco.enDireccion, marco.enDireccion);
+  const pestanas = direccion ? [] : pestanasDeSeccion('tablero', user?.rol, user?.id, { activo: true });
   const titulo = paginas.at(-1)?.titulo || tituloDeRutaR2(pathname);
   // 14-dic-2026 · Las píldoras del marco pueden desplazarse sin mover el documento.
   const refPestanas = useRef(null);
