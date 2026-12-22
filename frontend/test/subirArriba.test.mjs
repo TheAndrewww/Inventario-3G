@@ -208,7 +208,7 @@ describe('el cajón «Subir producción»', () => {
   });
 });
 
-it('Dirección conserva carpeta, avance, plazo y controles. El tablero independiente sigue usando tarjetas', () => {
+it('Dirección abre en Lista y en Tarjetas conserva carpeta, avance, plazo y controles. El tablero independiente sigue usando tarjetas', () => {
   const obra = { ...OBRAS[1], fecha_limite: '2026-12-15', diasRestantes: -1, tiene_manufactura: true,
     porcentaje: 70, manufactura_completado: true, tiene_herreria: true, herreria_armado_completado: true,
     _fechaCalendario: true, _fechaIndice: '2026-12-18', _fechaInstalacion: '2026-12-16' };
@@ -217,7 +217,14 @@ it('Dirección conserva carpeta, avance, plazo y controles. El tablero independi
   assert.match(pintar(), /Tarjeta de Planta/);
   try {
     globalThis.__direccion = true;
-    const html = pintar();
+    // 21-dic-2026 (el dueño: «la vista de Producción debe ser la de lista»): abre en Lista, con su plazo y sus acciones.
+    const lista = pintar();
+    assert.doesNotMatch(lista, /Soldadura · Terminada/, 'en Lista no va el detalle de la tarjeta');
+    assert.match(lista, /Obra Álamo/);
+    assert.match(lista, /70%/);
+    assert.match(lista, /Fecha máxima/);
+    assert.match(lista, /Etapas y acciones/);
+    const html = tablero({ activo: false }, { ...datos, vistaInicial: 'tarjetas' });
     assert.match(html, /Abrir carpeta de Obra Álamo/);
     assert.match(html, /<progress .*value="70"/);
     assert.match(html, /Soldadura · Terminada/);
