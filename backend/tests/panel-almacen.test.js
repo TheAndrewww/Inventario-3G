@@ -24,6 +24,9 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       inventario: async (q, pagina, bajo) => ({ q, pagina, bajo }),
       inventarioCompleto: async () => ({ completo: true }),
       miniaturas: async (ids) => ({ miniaturas: { [ids[0]]: 'data:image/jpeg;base64,AA==' } }),
+      cerrarTicket: async (id, u) => ({ ticket: id, quien: u.id }),
+      responderPedido: async (id, estado, nota, u) => ({ id, estado, nota, quien: u.id }),
+      recibirOrden: async (b, u) => ({ ...b, quien: u.id }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -62,6 +65,21 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   for (const ids of [[], [0], ['5'], Array.from({ length: 61 }, (_, i) => i + 1)])
     assert.equal((await enviar({ accion: 'miniaturas', datos: { ids } })).status, 400);
   assert.equal((await enviar({ accion: 'miniaturas', datos: { ids: [5], extra: 1 } })).status, 400);
+  // 21-dic-2026 · Cerrar pendientes: solo estas tres, con sus datos revisados y el usuario real de Planta.
+  const dato = async (accion, datos) => { const x = await enviar({ accion, datos }); return [x.status, (await x.json()).data]; };
+  assert.deepEqual(await dato('cerrarTicket', { id: 9 }), [200, { ticket: 9, quien: 7 }]);
+  assert.deepEqual(await dato('responderPedido', { id: 4, estado: 'surtida', nota: '' }), [200, { id: 4, estado: 'surtida', nota: '', quien: 7 }]);
+  assert.deepEqual(await dato('responderPedido', { id: 4, estado: 'parcial', nota: '  faltó lona ' }), [200, { id: 4, estado: 'parcial', nota: 'faltó lona', quien: 7 }]);
+  const llegada = { id: 3, fecha: '2026-12-21', nota: '', articulos: [{ detalle_id: 8, cantidad: '2', recibidas: 0 }] };
+  assert.deepEqual(await dato('recibirOrden', llegada), [200, { ...llegada, articulos: [{ detalle_id: 8, cantidad: 2, recibidas: 0 }], quien: 7 }]);
+  for (const [accion, datos] of [
+    ['cerrarTicket', {}], ['cerrarTicket', { id: 0 }], ['cerrarTicket', { id: 9, estado: 'x' }],
+    ['responderPedido', { id: 4, estado: 'parcial', nota: '' }], ['responderPedido', { id: 4, estado: 'pendiente', nota: '' }],
+    ['responderPedido', { id: 4, estado: 'cancelada', nota: 'xxx' }], ['responderPedido', { id: 4, estado: 'surtida' }],
+    ['recibirOrden', { ...llegada, articulos: [] }], ['recibirOrden', { ...llegada, articulos: [{ detalle_id: 'a', cantidad: 1, recibidas: 0 }] }],
+    ['recibirOrden', { ...llegada, extra: 1 }],
+  ])
+    assert.equal((await enviar({ accion, datos })).status, 400, accion + ' ' + JSON.stringify(datos));
   for (const datos of [{ nonce }, { sub: 'titular' }, { sub: 'otra' }, { destino: 'PLANTA' }, { ts: 1 }])
     assert.equal((await enviar(datos)).status, 403);
   for (const accion of [

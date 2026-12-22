@@ -9,7 +9,7 @@ const exigir = (ok, mensaje = 'Revisa los datos del registro.') => {
 };
 const positivo = (x) => Number.isSafeInteger(x) && x > 0;
 const campos = (b, nombres) => exigir(Object.keys(b).every((k) => nombres.split(' ').includes(k)));
-export async function consultar(accion, b, s) {
+export async function consultar(accion, b, s, usuario) {
   switch (accion) {
     case 'inventario':
       // 21-dic-2026 (el dueño: «lo mismo que en el de Susana») · Completo, para buscar y filtrar como en Oficina.
@@ -41,6 +41,22 @@ export async function consultar(accion, b, s) {
       campos(b, 'anio');
       exigir(positivo(b.anio) && b.anio >= 2020 && b.anio <= 2100);
       return s.campana(b.anio);
+    // 21-dic-2026 · Cerrar pendientes desde la ventana de Almacén y Taller (Almacén y Dirección). Nada más se escribe aquí.
+    case 'cerrarTicket':
+      campos(b, 'id');
+      exigir(positivo(b.id));
+      return s.cerrarTicket(b.id, usuario);
+    case 'responderPedido':
+      campos(b, 'id estado nota');
+      exigir(positivo(b.id) && ['surtida', 'parcial', 'rechazada'].includes(b.estado) && typeof b.nota === 'string' && b.nota.length <= 500);
+      exigir(b.estado === 'surtida' || b.nota.trim().length >= 3, 'Escribe qué faltó o por qué no se puede.');
+      return s.responderPedido(b.id, b.estado, b.nota.trim(), usuario);
+    case 'recibirOrden':
+      campos(b, 'id fecha articulos nota');
+      exigir(positivo(b.id) && typeof b.fecha === 'string' && typeof b.nota === 'string' && b.nota.length <= 300);
+      exigir(Array.isArray(b.articulos) && b.articulos.length > 0 && b.articulos.length <= 200 &&
+        b.articulos.every((a) => a && typeof a === 'object' && positivo(a.detalle_id) && Number.isFinite(Number(a.cantidad)) && Number.isFinite(Number(a.recibidas))));
+      return s.recibirOrden({ ...b, articulos: b.articulos.map((a) => ({ detalle_id: a.detalle_id, cantidad: Number(a.cantidad), recibidas: Number(a.recibidas) })) }, usuario);
     default:
       throw new Rechazo('Solo se permiten consultas de Almacén.');
   }
@@ -75,13 +91,13 @@ export function panelAlmacen(env = process.env, s = serviciosPlanta) {
         u.email?.trim().toLowerCase() !== correo
       )
         return negar();
-      req.usuario = { id: u.id, rol: u.rol };
+      req.usuario = { id: u.id, rol: u.rol, nombre: u.nombre };
       next();
     },
     accesoInventario,
     async (req, res) => {
       try {
-        const data = await consultar(res.locals.oficina.accion, req.body, s);
+        const data = await consultar(res.locals.oficina.accion, req.body, s, req.usuario);
         res.json({ data });
       } catch (e) {
         if (e instanceof Rechazo) return res.status(e.status).json({ error: e.message });
