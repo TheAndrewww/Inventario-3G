@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { usePedido } from '../context/PedidoContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import pedidosService from '../services/pedidos.service';
 import ordenesCompraService from '../services/ordenesCompra.service';
@@ -33,8 +33,15 @@ const PedidoPage = () => {
     getCostoTotal,
   } = usePedido();
 
-  const [proyecto, setProyecto] = useState('');
+  // 22-dic-2026 · La Orden de salida del panel de Dirección llega con la obra elegida (?proyecto=NOMBRE).
+  const [proyecto, setProyecto] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('proyecto') || '').slice(0, 200));
   const [observaciones, setObservaciones] = useState('');
+  // Si la pantalla ya estaba abierta y Dirección pide otra obra, se cambia la elegida.
+  const { search: busquedaUrl } = useLocation();
+  useEffect(() => {
+    const pedida = new URLSearchParams(busquedaUrl).get('proyecto');
+    if (pedida) setProyecto(pedida.slice(0, 200));
+  }, [busquedaUrl]);
   const [equipos, setEquipos] = useState([]);
   const [equipoSeleccionado, setEquipoSeleccionado] = useState('');
   const [cargandoEquipos, setCargandoEquipos] = useState(false);
