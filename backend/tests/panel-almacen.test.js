@@ -30,6 +30,11 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       cerrarIncompleta: async (b, u) => ({ ...b, cerrada: true, quien: u.id }),
       camionetas: async () => [{ id: 2, nombre: 'NP300' }],
       registrarMovimiento: async (b, u) => ({ ...b, quien: u.id }),
+      inventarioPlanta: async (u) => ({ rol: u.rol }),
+      articuloPlanta: async (id) => ({ id }),
+      ajustarStock: async (b, u) => ({ ...b, quien: u.id }),
+      guardarArticulo: async (b, u) => ({ ...b, quien: u.id }),
+      etiquetas: async (ids) => ({ ids }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -88,6 +93,23 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
     { ...sale, destino_area: 'oficina' }, { ...sale, destino_tipo: 'camioneta' }, { ...entra, destino_area: 'pintura' }, { ...sale, extra: 1 }])
     assert.equal((await enviar({ accion: 'registrarMovimiento', datos: malo })).status, 400, JSON.stringify(malo));
   assert.equal((await enviar({ accion: 'camionetas', datos: { x: 1 } })).status, 400);
+  // 22-dic-2026 · Inventario como el de Planta: lectura, detalle, entrada/salida, alta/cambio de SKU y etiquetas.
+  assert.deepEqual(await dato('inventarioPlanta', {}), [200, { rol: 'administrador' }]);
+  assert.deepEqual(await dato('articuloPlanta', { id: 5 }), [200, { id: 5 }]);
+  assert.deepEqual(await dato('ajustarStock', { operacion: 'entrada', articulo_id: 5, cantidad: '2', observaciones: ' llegó ' }),
+    [200, { operacion: 'entrada', articulo_id: 5, cantidad: 2, observaciones: 'llegó', quien: 7 }]);
+  assert.deepEqual(await dato('guardarArticulo', { nombre: '  LONA AZUL ', stock_minimo: 3 }), [200, { nombre: 'LONA AZUL', stock_minimo: 3, quien: 7 }]);
+  assert.deepEqual(await dato('guardarArticulo', { id: 5, ubicacion_id: 2 }), [200, { id: 5, ubicacion_id: 2, quien: 7 }]);
+  assert.deepEqual(await dato('etiquetas', { ids: [5, 5, 6] }), [200, { ids: [5, 6] }]);
+  for (const [accion, datos] of [
+    ['inventarioPlanta', { x: 1 }], ['articuloPlanta', { id: 0 }],
+    ['ajustarStock', { operacion: 'ajuste', articulo_id: 5, cantidad: 1 }], ['ajustarStock', { operacion: 'salida', articulo_id: 5, cantidad: 0 }],
+    ['ajustarStock', { operacion: 'salida', articulo_id: 5, cantidad: 1.234 }], ['ajustarStock', { operacion: 'salida', articulo_id: 5, cantidad: 1, x: 1 }],
+    ['guardarArticulo', { nombre: 'x' }], ['guardarArticulo', {}], ['guardarArticulo', { nombre: 'LONA', costo_unitario: 5 }],
+    ['guardarArticulo', { nombre: 'LONA', activo: false }], ['guardarArticulo', { nombre: 'LONA', stock_actual: -1 }],
+    ['guardarArticulo', { nombre: 'LONA', categoria_id: 'a' }], ['guardarArticulo', { id: 5, pendiente_revision: false }],
+    ['etiquetas', { ids: [] }], ['etiquetas', { ids: Array.from({ length: 61 }, (_, i) => i + 1) }],
+  ]) assert.equal((await enviar({ accion, datos })).status, 400, accion + ' ' + JSON.stringify(datos));
   for (const [accion, datos] of [
     ['cerrarTicket', {}], ['cerrarTicket', { id: 0 }], ['cerrarTicket', { id: 9, estado: 'x' }],
     ['responderPedido', { id: 4, estado: 'parcial', nota: '' }], ['responderPedido', { id: 4, estado: 'pendiente', nota: '' }],
