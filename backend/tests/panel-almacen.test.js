@@ -22,6 +22,8 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
     ...panelAlmacen(env, {
       usuario: () => perfil,
       inventario: async (q, pagina, bajo) => ({ q, pagina, bajo }),
+      inventarioCompleto: async () => ({ completo: true }),
+      miniaturas: async (ids) => ({ miniaturas: { [ids[0]]: 'data:image/jpeg;base64,AA==' } }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -51,6 +53,15 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   const r = await enviar({ nonce });
   assert.equal(r.status, 200);
   assert.deepEqual((await r.json()).data, { q: 'test', pagina: 1, bajo: true });
+  // 21-dic-2026 · Inventario completo y miniaturas, como en Oficina; nada más se cuela con ellos.
+  assert.deepEqual((await (await enviar({ datos: { completo: true } })).json()).data, { completo: true });
+  assert.equal((await enviar({ datos: { completo: true, q: 'x' } })).status, 400);
+  const mini = await enviar({ accion: 'miniaturas', datos: { ids: [5] } });
+  assert.equal(mini.status, 200);
+  assert.deepEqual((await mini.json()).data, { miniaturas: { 5: 'data:image/jpeg;base64,AA==' } });
+  for (const ids of [[], [0], ['5'], Array.from({ length: 61 }, (_, i) => i + 1)])
+    assert.equal((await enviar({ accion: 'miniaturas', datos: { ids } })).status, 400);
+  assert.equal((await enviar({ accion: 'miniaturas', datos: { ids: [5], extra: 1 } })).status, 400);
   for (const datos of [{ nonce }, { sub: 'titular' }, { sub: 'otra' }, { destino: 'PLANTA' }, { ts: 1 }])
     assert.equal((await enviar(datos)).status, 403);
   for (const accion of [

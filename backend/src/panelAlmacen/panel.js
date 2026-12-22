@@ -12,6 +12,11 @@ const campos = (b, nombres) => exigir(Object.keys(b).every((k) => nombres.split(
 export async function consultar(accion, b, s) {
   switch (accion) {
     case 'inventario':
+      // 21-dic-2026 (el dueño: «lo mismo que en el de Susana») · Completo, para buscar y filtrar como en Oficina.
+      if (b.completo === true) {
+        campos(b, 'completo');
+        return s.inventarioCompleto();
+      }
       campos(b, 'q pagina bajo');
       exigir(positivo(b.pagina) && b.pagina <= 100000 && typeof b.q === 'string' && b.q.length <= 100);
       return s.inventario(b.q.trim(), b.pagina, b.bajo === true);
@@ -23,6 +28,11 @@ export async function consultar(accion, b, s) {
     case 'movimientos':
       campos(b, '');
       return s[accion]();
+    case 'miniaturas':
+      // 21-dic-2026 · La foto chica de cada artículo, igual que en Oficina (incrustada, en lotes de 60).
+      campos(b, 'ids');
+      exigir(Array.isArray(b.ids) && b.ids.length > 0 && b.ids.length <= 60 && b.ids.every(positivo));
+      return s.miniaturas(b.ids);
     case 'calendario':
       campos(b, 'mes anio');
       exigir(positivo(b.mes) && b.mes <= 12 && positivo(b.anio) && b.anio >= 2020 && b.anio <= 2100);
