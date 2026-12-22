@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+    areaSugerida,
   nombreEnCarpeta, limpiarNombre, revisarArchivos, puedeSubir, opcionesReemplazo, marcarAnteriores, resumenSubida,
   GRUPO_ANTERIORES, ROLES_SUBEN, ROLES_VEN_CARPETA, cuentaComo, noPasaPorProduccion,
 } from '../src/rediseno2/produccion/reglasSubida.js';
@@ -253,4 +254,16 @@ describe('la ventana de la obra con la bandera ENCENDIDA', () => {
     assert.match(html, /Se avisó al grupo de Producción/);
     assert.match(html, /r2-tono--ok/);
   });
+});
+
+// 22-dic-2026 · Lo que llega de la Orden de diseño de Dirección trae el área elegida si todos los nombres son de una.
+describe('área sugerida de los archivos que llegan del panel', () => {
+    it('elige por el nombre, y nada si se mezclan o no hay', () => {
+        const f = (name) => ({ name });
+        assert.equal(areaSugerida([f('Herrería-RGPV.pdf'), f('HERRERIA 2.pdf')]), 'herreria');
+        assert.equal(areaSugerida([f('Membrana Tensilada.pdf'), f('Toldos.pdf')]), 'manufactura');
+        assert.equal(areaSugerida([f('Herrería.pdf'), f('Toldos.pdf')]), null);
+        assert.equal(areaSugerida([f('Ticket-PED-1.pdf')]), null);
+        assert.equal(areaSugerida([]), null);
+    });
 });

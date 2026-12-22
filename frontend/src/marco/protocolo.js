@@ -1,3 +1,10 @@
+// 22-dic-2026 · La Orden de diseño del panel de Dirección manda, junto con la ruta de la subida, los PDF o fotos que soltó
+// el dueño: hasta 10 archivos de verdad (Blob con nombre) de hasta 25 MB. Lo demás se ignora.
+export function archivosValidos(xs) {
+  if (!Array.isArray(xs) || xs.length > 10 || typeof Blob === 'undefined') return [];
+  return xs.filter((x) => x instanceof Blob && typeof x.name === 'string' && x.size > 0 && x.size <= 25 * 1024 * 1024);
+}
+
 // 12-dic-2026 · Las rutas del panel son internas y no cambian el origen del marco.
 import { ORIGEN_INICIO, rutaDeEntradaPlanta } from '../../../marco-planta.mjs';
 
@@ -40,6 +47,7 @@ export function crearMarco(ventana, bandera) {
   let vencida = false;
   let cerrada = false;
   let rutaPedida = null;
+  let archivosPedidos = [];
   const cambios = new Set();
   const eventos = new Set();
 
@@ -78,7 +86,7 @@ export function crearMarco(ventana, bandera) {
       // Solo presentación. Se conserva al cambiar de pestaña dentro del mismo marco.
       direccion = datos.presentacion === 'direccion';
     }
-    if (evento === 'ir' && !vencida) rutaPedida = destino;
+    if (evento === 'ir' && !vencida) { rutaPedida = destino; archivosPedidos = archivosValidos(datos.archivos); }
     if (evento === 'salir') {
       listo = false;
       // 12-dic-2026 · Una sesión cerrada deja de tener persona y error de carga.
@@ -88,6 +96,7 @@ export function crearMarco(ventana, bandera) {
       cerrada = true;
       direccion = false;
       rutaPedida = null;
+      archivosPedidos = [];
     }
     cambios.forEach((cambio) => cambio());
     if (evento === 'salir' || (evento === 'visible' && estabaOculto)) {
@@ -99,6 +108,8 @@ export function crearMarco(ventana, bandera) {
     estado: () => estado,
     enDireccion: () => direccion,
     rutaPedida: () => rutaPedida,
+    // Los archivos de la última ruta pedida se entregan una sola vez (a la subida que se abre).
+    tomarArchivos: () => { const xs = archivosPedidos; archivosPedidos = []; return xs; },
     consumirRuta: () => {
       rutaPedida = null;
       cambios.forEach((cambio) => cambio());
@@ -142,6 +153,7 @@ export function crearMarco(ventana, bandera) {
       const yaVencida = vencida;
       vencida = true;
       rutaPedida = null;
+      archivosPedidos = [];
       if (listo && !yaVencida) {
         avisar('necesita-entrar', { motivo: 'sesion-vencida' });
       }

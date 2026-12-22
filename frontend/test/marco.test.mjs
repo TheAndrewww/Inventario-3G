@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import middleware, { config } from '../../middleware.js';
 import { ORIGEN_INICIO, cabeceraMarco, origenPermitido } from '../../marco-planta.mjs';
-import { comprobarMarco, crearMarco, personaDeSesion, rutaValida } from '../src/marco/protocolo.js';
+import { archivosValidos, comprobarMarco, crearMarco, personaDeSesion, rutaValida } from '../src/marco/protocolo.js';
 
 const PLANTA = 'https://planta.3gvelarias.com';
 const otroOrigen = 'https://otro.3gvelarias.com';
@@ -183,6 +183,25 @@ describe('modo marco y mensajes', () => {
     assert.equal(marco.rutaPedida(), null);
     recibir('ir', { ruta });
     assert.equal(marco.rutaPedida(), '/produccion?vista=calidad&marco=inicio#obra');
+  });
+
+  // 22-dic-2026 · La Orden de diseño del panel de Dirección manda los PDF que soltó el dueño junto con la subida.
+  it('los archivos que llegan con ir se entregan una sola vez y solo si son archivos de verdad', () => {
+    const { ventana, recibir } = ventanaDePrueba();
+    const marco = crearMarco(ventana, '1');
+    const pdf = new File(['%PDF-1.4'], 'Membrana Tensilada.pdf', { type: 'application/pdf' });
+    recibir('ir', { ruta: '/produccion?subir=2', archivos: [pdf, 'no', { name: 'x', size: 3 }] });
+    assert.equal(marco.rutaPedida(), '/produccion?subir=2&marco=inicio');
+    assert.deepEqual(marco.tomarArchivos().map((f) => f.name), ['Membrana Tensilada.pdf']);
+    assert.deepEqual(marco.tomarArchivos(), [], 'una sola vez');
+    recibir('ir', { ruta: '/produccion?subir=2', archivos: [pdf] }, { origin: otroOrigen });
+    assert.deepEqual(marco.tomarArchivos(), [], 'de otro origen no');
+    recibir('ir', { ruta: '/produccion?subir=2', archivos: [pdf] });
+    recibir('ir', { ruta: '/produccion' });
+    assert.deepEqual(marco.tomarArchivos(), [], 'otra ruta sin archivos los descarta');
+    assert.deepEqual(archivosValidos(Array(11).fill(pdf)), [], 'más de 10 no');
+    assert.deepEqual(archivosValidos([new File([], 'vacio.pdf')]), []);
+    assert.deepEqual(archivosValidos('x'), []);
   });
 
   it('oculto evita sondeos y visible solo reanuda una vez por cambio real', () => {

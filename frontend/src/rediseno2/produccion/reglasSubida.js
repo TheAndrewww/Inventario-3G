@@ -104,6 +104,12 @@ export function cuentaComo(nombre = '') {
   return 'manufactura';
 }
 
+/** 22-dic-2026 · Los archivos que llegan del panel de Dirección: si todos son de la misma área por su nombre, ya va elegida. */
+export function areaSugerida(archivos = []) {
+  const areas = new Set(archivos.map((a) => cuentaComo(a?.name || '')));
+  return areas.size === 1 && AREAS_SUBIDA.some((x) => areas.has(x.valor)) ? [...areas][0] : null;
+}
+
 /**
  * Los PDF de la carpeta que el nuevo puede reemplazar: los sueltos de la carpeta (no los de una subcarpeta) que el taller
  * cuenta como producción del área elegida. archivos: lo que da GET /api/produccion/:id/carpeta (con su categoria).

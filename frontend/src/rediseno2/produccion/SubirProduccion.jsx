@@ -15,8 +15,10 @@ import { Estado } from '../fundacion/piezas/Estado';
 import { clases, plural } from '../fundacion/formato';
 import { subirProduccion } from '../../services/subirProduccion.service';
 import {
-  AREAS_SUBIDA, revisarArchivos, puedeSubir, opcionesReemplazo, resumenSubida,
+  AREAS_SUBIDA, revisarArchivos, puedeSubir, opcionesReemplazo, resumenSubida, areaSugerida,
 } from './reglasSubida';
+// 22-dic-2026 · Lo que soltó el dueño en la Orden de diseño del panel de Dirección llega ya puesto (una sola vez).
+import { marco } from '../../marco/enMarco.js';
 import './produccion.css';
 
 // TAL-07 (11-dic-2026) · Las dos entradas a la subida pueden ofrecer fotos y el acceso a dibujo.
@@ -26,8 +28,9 @@ export function SubirProduccion({
 }) {
   const idArea = useId();
   const entrada = useRef(null);
-  const [area, setArea] = useState(null);
-  const [archivos, setArchivos] = useState([]);
+  const [traidos] = useState(() => marco.tomarArchivos?.() || []);
+  const [area, setArea] = useState(() => areaSugerida(traidos));
+  const [archivos, setArchivos] = useState(traidos);
   const [reemplaza, setReemplaza] = useState(() => new Set());
   const [subiendo, setSubiendo] = useState(false);
   const [progreso, setProgreso] = useState(0);
