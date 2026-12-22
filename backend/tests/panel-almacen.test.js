@@ -27,6 +27,7 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       cerrarTicket: async (id, u) => ({ ticket: id, quien: u.id }),
       responderPedido: async (id, estado, nota, u) => ({ id, estado, nota, quien: u.id }),
       recibirOrden: async (b, u) => ({ ...b, quien: u.id }),
+      cerrarIncompleta: async (b, u) => ({ ...b, cerrada: true, quien: u.id }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -72,6 +73,9 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   assert.deepEqual(await dato('responderPedido', { id: 4, estado: 'parcial', nota: '  faltó lona ' }), [200, { id: 4, estado: 'parcial', nota: 'faltó lona', quien: 7 }]);
   const llegada = { id: 3, fecha: '2026-12-21', nota: '', articulos: [{ detalle_id: 8, cantidad: '2', recibidas: 0 }] };
   assert.deepEqual(await dato('recibirOrden', llegada), [200, { ...llegada, articulos: [{ detalle_id: 8, cantidad: 2, recibidas: 0 }], quien: 7 }]);
+  const corta = { ...llegada, articulos: [{ detalle_id: 8, cantidad: 0, recibidas: 0 }] };
+  assert.deepEqual(await dato('cerrarIncompleta', corta), [200, { ...corta, cerrada: true, quien: 7 }]);
+  assert.equal((await enviar({ accion: 'cerrarIncompleta', datos: { ...corta, articulos: [] } })).status, 400);
   for (const [accion, datos] of [
     ['cerrarTicket', {}], ['cerrarTicket', { id: 0 }], ['cerrarTicket', { id: 9, estado: 'x' }],
     ['responderPedido', { id: 4, estado: 'parcial', nota: '' }], ['responderPedido', { id: 4, estado: 'pendiente', nota: '' }],
