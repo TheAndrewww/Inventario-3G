@@ -1,0 +1,22 @@
+/* 21-dic-2026 (el dueño: «el ajuste del zoom en todos los paneles») · Zoom del contenido, igual que en Oficina y Dirección
+   (css/oficina.css del Inicio). Crece la zona de la pantalla y las ventanas que se abren sobre ella; el control no. */
+#r2-contenido,
+.g3-zoom-panel,
+body > .r2-capa { zoom: var(--zoom-panel, 1); }
+
+#zoom-panel {
+  /* En celular sube sobre la barra inferior (--g3-espacio-inferior, diseno-3g.css). */
+  position: fixed; right: 14px; bottom: calc(14px + var(--g3-espacio-inferior, 0px)); z-index: 40;
+  display: flex; align-items: center; gap: 2px;
+  padding: 3px 4px 3px 10px; border: 1px solid var(--g3-linea, #ddd); border-radius: 999px;
+  background: rgb(255 255 255 / 0.94); box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+  font-size: 13px; line-height: 1; color: #5e5e5e;
+}
+#zoom-panel > span { margin-right: 4px; font-weight: 650; }
+#zoom-panel button {
+  min-width: 34px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent;
+  color: #2b3434; font: inherit; font-weight: 600; cursor: pointer;
+}
+#zoom-panel button:hover:not(:disabled) { background: #f2f2f2; }
+#zoom-panel button:disabled { opacity: 0.35; cursor: default; }
+@media print { #zoom-panel { display: none; } }
