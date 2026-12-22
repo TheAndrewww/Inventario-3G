@@ -1,7 +1,9 @@
 import { leerTablero } from './produccion.js';
 import { mesCivil } from './calendario.js';
 import { Op, col, fn } from 'sequelize';
-import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico } from '../models/index.js';
+import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, Proveedor } from '../models/index.js';
+import { stockBajoOficina } from '../oficina.js';
+import { miniaturasArticulos } from '../services/miniaturas.service.js';
 import { MESES } from '../utils/aniosTaller.js';
 import { listarPedidosPendientes } from '../controllers/pedidos.controller.js';
 import { listarPedidosEncargados } from '../controllers/pedidosEncargados.controller.js';
@@ -70,6 +72,7 @@ const ficha = (a) => ({
 const detalle = { association: 'articulo', attributes: ['nombre', 'unidad'] };
 const linea = (d) => ({
   id: d.id,
+  articulo: d.articulo_id,
   nombre: d.articulo?.nombre || 'Artículo ' + d.articulo_id,
   unidad: d.articulo?.unidad || '',
   cantidad: Number(d.cantidad),
@@ -98,6 +101,19 @@ export const serviciosPlanta = {
     });
     return { items: rows.map(ficha), total: count, pagina };
   },
+  // 21-dic-2026 · El inventario entero con el formato de Oficina (clase y proveedores), más la ubicación y los nombres
+  // de los proveedores para filtrar. Sin precios ni datos de contacto del proveedor.
+  async inventarioCompleto() {
+    const r = await stockBajoOficina({ todos: true });
+    const ids = r.articulos.map((a) => a.id);
+    const [lugares, proveedores] = await Promise.all([
+      ids.length ? Articulo.findAll({ where: { id: ids }, attributes: ['id'], include: [ubicacion] }) : [],
+      Proveedor.findAll({ where: { activo: true }, attributes: ['id', 'nombre'], order: [['nombre', 'ASC'], ['id', 'ASC']], raw: true }),
+    ]);
+    const donde = new Map(lugares.map((a) => [a.id, [a.ubicacion?.almacen, a.ubicacion?.codigo].filter(Boolean).join(' · ')]));
+    return { ...r, articulos: r.articulos.map((a) => ({ ...a, ubicacion: donde.get(a.id) || '' })), proveedores };
+  },
+  miniaturas: (ids) => miniaturasArticulos(ids),
   async tickets() {
     const { pedidos } = await usar(listarPedidosPendientes);
     return pedidos.map((t) => ({
@@ -149,6 +165,7 @@ export const serviciosPlanta = {
         lineas: o.detalles
           .map((d) => ({
             id: d.id,
+            articulo: d.articulo_id,
             nombre: d.articulo?.nombre || 'Artículo ' + d.articulo_id,
             unidad: d.articulo?.unidad || '',
             total: Number(d.cantidad_solicitada),
