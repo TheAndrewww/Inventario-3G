@@ -70,6 +70,41 @@ export async function consultar(accion, b, s, usuario) {
       exigir(Array.isArray(b.articulos) && b.articulos.length > 0 && b.articulos.length <= 200 &&
         b.articulos.every((a) => a && typeof a === 'object' && positivo(a.detalle_id) && Number.isFinite(Number(a.cantidad)) && Number.isFinite(Number(a.recibidas))));
       return s[accion]({ ...b, articulos: b.articulos.map((a) => ({ detalle_id: a.detalle_id, cantidad: Number(a.cantidad), recibidas: Number(a.recibidas) })) }, usuario);
+    // 22-dic-2026 · Inventario como el de Planta (almacén → sección → consumibles / herramientas) en Almacén y Taller.
+    case 'inventarioPlanta':
+      campos(b, '');
+      return s.inventarioPlanta(usuario);
+    case 'articuloPlanta':
+      campos(b, 'id');
+      exigir(positivo(b.id));
+      return s.articuloPlanta(b.id);
+    case 'ajustarStock': {
+      campos(b, 'operacion articulo_id cantidad observaciones');
+      const cantidad = Number(b.cantidad);
+      exigir(['entrada', 'salida'].includes(b.operacion) && positivo(b.articulo_id) && Number.isFinite(cantidad) && cantidad > 0 &&
+        cantidad <= 1e6 && Math.round(cantidad * 100) === cantidad * 100);
+      exigir(b.observaciones == null || (typeof b.observaciones === 'string' && b.observaciones.length <= 300));
+      return s.ajustarStock({ operacion: b.operacion, articulo_id: b.articulo_id, cantidad, observaciones: b.observaciones?.trim() || null }, usuario);
+    }
+    case 'guardarArticulo': {
+      const permitidos = 'id nombre descripcion codigo_ean13 codigo_tipo categoria_id ubicacion_id seccion_id proveedor_id stock_actual stock_minimo stock_maximo unidad es_herramienta';
+      campos(b, permitidos);
+      exigir(b.id == null || positivo(b.id));
+      exigir(b.nombre === undefined ? !!b.id : typeof b.nombre === 'string' && b.nombre.trim().length >= 2 && b.nombre.length <= 200, 'Escribe el nombre del artículo.');
+      exigir(b.descripcion == null || (typeof b.descripcion === 'string' && b.descripcion.length <= 1000));
+      exigir(b.codigo_ean13 == null || (typeof b.codigo_ean13 === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(b.codigo_ean13)));
+      exigir(b.codigo_tipo == null || ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'CODE128', 'CODE39', 'QRCODE', 'DATAMATRIX'].includes(b.codigo_tipo));
+      exigir(['categoria_id', 'ubicacion_id', 'seccion_id', 'proveedor_id'].every((k) => b[k] == null || positivo(b[k])));
+      exigir(['stock_actual', 'stock_minimo', 'stock_maximo'].every((k) => b[k] == null || (Number.isFinite(b[k]) && b[k] >= 0 && b[k] <= 1e7)));
+      exigir(b.unidad == null || (typeof b.unidad === 'string' && b.unidad.length <= 30));
+      exigir(b.es_herramienta == null || typeof b.es_herramienta === 'boolean');
+      const limpio = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
+      return s.guardarArticulo(limpio, usuario);
+    }
+    case 'etiquetas':
+      campos(b, 'ids');
+      exigir(Array.isArray(b.ids) && b.ids.length > 0 && b.ids.length <= 60 && b.ids.every(positivo), 'Elige de 1 a 60 artículos.');
+      return s.etiquetas([...new Set(b.ids)], usuario);
     default:
       throw new Rechazo('Solo se permiten consultas de Almacén.');
   }

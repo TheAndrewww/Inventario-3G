@@ -15,6 +15,7 @@ import { getArticulosPendientes } from '../controllers/conteosCiclicos.controlle
 import { obtenerCalendarioMes } from '../controllers/calendario.controller.js';
 import { getAllData } from '../controllers/campanaControlController.js';
 import { Rechazo } from './rechazo.js';
+import { serviciosInventarioPlanta } from './inventarioPlanta.js';
 
 // Adaptar las lecturas de Planta y compartir solo los campos usados en pantalla.
 async function usar(controlador, { params = {}, body = {}, query = {}, usuario } = {}) {
@@ -86,6 +87,7 @@ const fechaMx = (f) =>
 const porId = (a, b) => a.id - b.id;
 
 export const serviciosPlanta = {
+  ...serviciosInventarioPlanta,
   usuario: (id) =>
     Usuario.findOne({ where: { id, activo: true }, attributes: ['id', 'nombre', 'rol', 'activo', 'email'] }),
   async inventario(q, pagina, bajo) {
