@@ -6,7 +6,9 @@ import { stockBajoOficina } from '../oficina.js';
 import { miniaturasArticulos } from '../services/miniaturas.service.js';
 import { MESES } from '../utils/aniosTaller.js';
 import { listarPedidosPendientes } from '../controllers/pedidos.controller.js';
-import { listarPedidosEncargados } from '../controllers/pedidosEncargados.controller.js';
+import { listarPedidosEncargados, responderPedidoEncargado } from '../controllers/pedidosEncargados.controller.js';
+import { marcarPedidoEntregadoDirecto } from '../controllers/pedidos.controller.js';
+import { recibirDesdeOficina } from '../services/recibirOficina.service.js';
 import { getArticulosPendientes } from '../controllers/conteosCiclicos.controller.js';
 import { obtenerCalendarioMes } from '../controllers/calendario.controller.js';
 import { getAllData } from '../controllers/campanaControlController.js';
@@ -29,9 +31,9 @@ async function usar(controlador, { params = {}, body = {}, query = {}, usuario }
   };
   await controlador({ params, body, query, usuario }, res);
   if (res.statusCode >= 500 || !resultado) throw new Error('Sin respuesta de Planta');
-  if (res.statusCode >= 400 || resultado.success === false)
+  if (res.statusCode >= 400 || resultado.success === false || (resultado.error && resultado.success !== true))
     throw new Rechazo(
-      resultado.message || 'No se pudo completar la solicitud.',
+      resultado.message || resultado.error || 'No se pudo completar la solicitud.',
       res.statusCode >= 400 ? res.statusCode : 400,
     );
   return resultado.data;
@@ -114,6 +116,20 @@ export const serviciosPlanta = {
     return { ...r, articulos: r.articulos.map((a) => ({ ...a, ubicacion: donde.get(a.id) || '' })), proveedores };
   },
   miniaturas: (ids) => miniaturasArticulos(ids),
+  // 21-dic-2026 (el dueño: «que los pendientes de almacén salgan en una ventana donde podamos irlos cerrando») · Las
+  // mismas acciones de los botones de Planta: «Completar ticket», la respuesta al encargado y la recepción de Oficina.
+  async cerrarTicket(id, usuario) {
+    await usar(marcarPedidoEntregadoDirecto, { params: { pedido_id: String(id) }, usuario });
+    return { mensaje: 'Ticket entregado.' };
+  },
+  async responderPedido(id, estado, nota, usuario) {
+    await usar(responderPedidoEncargado, { params: { id: String(id) }, body: { estado, nota }, usuario });
+    return { mensaje: { surtida: 'Pedido surtido.', parcial: 'Pedido surtido en parte.', rechazada: 'Pedido marcado: no se puede.' }[estado] + ' El encargado recibe la respuesta.' };
+  },
+  async recibirOrden(b, usuario) {
+    await usar(recibirDesdeOficina, { body: { id: b.id, fecha: b.fecha, articulos: b.articulos, nota: b.nota }, usuario: { ...usuario, nombre: usuario.nombre + ' (Almacén y Taller)' } });
+    return { mensaje: 'Llegada registrada: ya se sumó al inventario.' };
+  },
   async tickets() {
     const { pedidos } = await usar(listarPedidosPendientes);
     return pedidos.map((t) => ({
@@ -169,6 +185,8 @@ export const serviciosPlanta = {
             nombre: d.articulo?.nombre || 'Artículo ' + d.articulo_id,
             unidad: d.articulo?.unidad || '',
             total: Number(d.cantidad_solicitada),
+            // Lo ya recibido: la llegada se rechaza si alguien registró algo mientras tanto (igual que «Ya llegó» de Oficina).
+            recibidas: Number(d.cantidad_recibida || 0),
             faltan: Number((Number(d.cantidad_solicitada) - Number(d.cantidad_recibida || 0)).toFixed(2)),
           }))
           .filter((l) => l.faltan > 0)
