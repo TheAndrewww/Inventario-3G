@@ -51,12 +51,13 @@ export async function consultar(accion, b, s, usuario) {
       exigir(positivo(b.id) && ['surtida', 'parcial', 'rechazada'].includes(b.estado) && typeof b.nota === 'string' && b.nota.length <= 500);
       exigir(b.estado === 'surtida' || b.nota.trim().length >= 3, 'Escribe qué faltó o por qué no se puede.');
       return s.responderPedido(b.id, b.estado, b.nota.trim(), usuario);
+    case 'cerrarIncompleta':
     case 'recibirOrden':
       campos(b, 'id fecha articulos nota');
       exigir(positivo(b.id) && typeof b.fecha === 'string' && typeof b.nota === 'string' && b.nota.length <= 300);
       exigir(Array.isArray(b.articulos) && b.articulos.length > 0 && b.articulos.length <= 200 &&
         b.articulos.every((a) => a && typeof a === 'object' && positivo(a.detalle_id) && Number.isFinite(Number(a.cantidad)) && Number.isFinite(Number(a.recibidas))));
-      return s.recibirOrden({ ...b, articulos: b.articulos.map((a) => ({ detalle_id: a.detalle_id, cantidad: Number(a.cantidad), recibidas: Number(a.recibidas) })) }, usuario);
+      return s[accion]({ ...b, articulos: b.articulos.map((a) => ({ detalle_id: a.detalle_id, cantidad: Number(a.cantidad), recibidas: Number(a.recibidas) })) }, usuario);
     default:
       throw new Rechazo('Solo se permiten consultas de Almacén.');
   }

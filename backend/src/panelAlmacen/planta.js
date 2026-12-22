@@ -1,7 +1,8 @@
 import { leerTablero } from './produccion.js';
 import { mesCivil } from './calendario.js';
 import { Op, col, fn } from 'sequelize';
-import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, Proveedor } from '../models/index.js';
+import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, Proveedor, DetalleOrdenCompra } from '../models/index.js';
+import { completarOrdenManualmente } from '../controllers/ordenesCompra.controller.js';
 import { stockBajoOficina } from '../oficina.js';
 import { miniaturasArticulos } from '../services/miniaturas.service.js';
 import { MESES } from '../utils/aniosTaller.js';
@@ -129,6 +130,31 @@ export const serviciosPlanta = {
   async recibirOrden(b, usuario) {
     await usar(recibirDesdeOficina, { body: { id: b.id, fecha: b.fecha, articulos: b.articulos, nota: b.nota }, usuario: { ...usuario, nombre: usuario.nombre + ' (Almacén y Taller)' } });
     return { mensaje: 'Llegada registrada: ya se sumó al inventario.' };
+  },
+  // 21-dic-2026 (el dueño: «el proveedor envía órdenes incompletas: cerrar la orden como llegó y volver a pedir lo que no;
+  // al hacerlo reporta a requisiciones que llegó incompleto y que es necesario volver a pedir»). Primero entra lo que sí
+  // llegó (si algo llegó) y luego el cierre de Planta («Completar orden»): lo que faltó vuelve a Solicitudes con prioridad
+  // alta y Compras y Dirección reciben el aviso «cerrada incompleta».
+  async cerrarIncompleta(b, usuario) {
+    const quien = { ...usuario, nombre: usuario.nombre + ' (Almacén y Taller)' };
+    const orden = await OrdenCompra.findByPk(b.id, { attributes: ['id', 'estado'], include: [{ model: DetalleOrdenCompra, as: 'detalles', attributes: ['id', 'cantidad_recibida'] }] });
+    if (!orden || !['enviada', 'parcial'].includes(orden.estado)) throw new Rechazo('Esa orden ya no está esperando entrega. Actualiza.', 409);
+    const vistas = new Map(b.articulos.map((a) => [a.detalle_id, a]));
+    // Lo que la ventana enseñaba debe seguir igual: si alguien registró algo mientras tanto, no se cierra a ciegas.
+    if (orden.detalles.some((d) => vistas.has(d.id) && Math.abs(Number(vistas.get(d.id).recibidas) - Number(d.cantidad_recibida || 0)) > 0.001))
+      throw new Rechazo('Alguien ya registró una llegada de esta orden. Actualiza para ver qué falta.', 409);
+    const llego = b.articulos.some((a) => a.cantidad > 0);
+    if (llego) await usar(recibirDesdeOficina, { body: { id: b.id, fecha: b.fecha, articulos: b.articulos, nota: b.nota }, usuario: quien });
+    const faltantes = Object.fromEntries(orden.detalles.map((d) => [d.id, 'incompleto']));
+    try {
+      const r = await usar(completarOrdenManualmente, { params: { id: String(b.id) }, body: { faltantes, comentario: b.nota }, usuario: quien });
+      const n = r?.solicitudes_creadas?.length || 0;
+      return { mensaje: (llego ? 'Entró lo que llegó y la orden quedó cerrada. ' : 'Orden cerrada sin llegada. ') +
+        (n ? `Lo que faltó volvió a Solicitudes (${n}) para pedirlo otra vez.` : 'Lo que faltó ya estaba en Solicitudes.') };
+    } catch (e) {
+      if (llego && e instanceof Rechazo) throw new Rechazo('Lo que llegó sí entró al inventario, pero la orden no se cerró: ' + e.message, e.status);
+      throw e;
+    }
   },
   async tickets() {
     const { pedidos } = await usar(listarPedidosPendientes);
