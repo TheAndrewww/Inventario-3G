@@ -1,8 +1,9 @@
 /* 21-dic-2026 (el dueño: «el ajuste del zoom en todos los paneles») · Zoom del contenido, igual que en Oficina y Dirección
-   (css/oficina.css del Inicio). Crece la zona de la pantalla y las ventanas que se abren sobre ella; el control no. */
+   (css/oficina.css del Inicio). El control no crece. */
+/* 21-dic-2026 (el dueño: «el zoom de las ventanas, individual del contenido») · Aquí solo el apartado. Cada ventana lleva
+   su propio zoom en línea (ZoomPanel.jsx), ajustado para que no le sume el del apartado. */
 #r2-contenido,
-.g3-zoom-panel,
-body > .r2-capa { zoom: var(--zoom-panel, 1); }
+.g3-zoom-panel { zoom: var(--zoom-panel, 1); }
 
 #zoom-panel {
   /* En celular sube sobre la barra inferior (--g3-espacio-inferior, diseno-3g.css). */
@@ -19,4 +20,6 @@ body > .r2-capa { zoom: var(--zoom-panel, 1); }
 }
 #zoom-panel button:hover:not(:disabled) { background: #f2f2f2; }
 #zoom-panel button:disabled { opacity: 0.35; cursor: default; }
+/* Con una ventana abierta el control queda encima de ella (capas hasta 60, menús 70) para poder tocarlo. */
+#zoom-panel[data-de="ventana"] { z-index: 65; }
 @media print { #zoom-panel { display: none; } }
