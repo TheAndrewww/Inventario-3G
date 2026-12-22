@@ -31,9 +31,10 @@ import './produccion.css';
 // etapa ahí mismo, la fecha máxima y la cita del calendario (ProyectoTimeline, la misma de siempre), agrupadas por lo que se
 // decide. Cada grupo tiene su color (escala de urgencia): Atrasadas rojo → Vencen esta semana ámbar → En tiempo verde →
 // Listas para instalar azul → Pausadas y cerradas gris. La obra con prioridad «Urgente» lleva su marca.
+// 21-dic-2026 (el dueño: «la vista de Producción debe ser la de lista») · En Dirección abre en Lista; Tarjetas sigue a un clic.
 const vistasDireccion = [
-  { valor: 'tarjetas', texto: 'Tarjetas', icono: LayoutGrid },
   { valor: 'lista', texto: 'Lista', icono: List },
+  { valor: 'tarjetas', texto: 'Tarjetas', icono: LayoutGrid },
 ];
 const normalizar = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -67,10 +68,11 @@ export default function VistaTablero({
   filtro, setFiltro, busqueda, setBusqueda, opciones, modalOpen, setModalOpen, proyectoCarpeta, setProyectoCarpeta,
   claveOrdenFiltros, ordenarOpciones,
   traerDesdeOperacion,
+  vistaInicial = 'lista',
 }) {
   const celular = useEsCelular();
   const direccion = useSyncExternalStore(marco.suscribir, marco.enDireccion, marco.enDireccion);
-  const [vista, cambiarVista] = useState('tarjetas');
+  const [vista, cambiarVista] = useState(vistaInicial);
   const [consulta, buscar] = useState('');
   const [plazo, filtrarPlazo] = useState('');
   const tarjetas = direccion && vista === 'tarjetas';
