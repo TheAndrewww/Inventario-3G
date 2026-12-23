@@ -9,7 +9,7 @@ import { marco } from '../../marco/enMarco';
 import { FilaDireccion, TarjetaDireccion } from './FilaDireccion';
 import { Segmentado } from '../fundacion/piezas/Pestanas';
 import { Selector } from '../fundacion/piezas/Campos';
-import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload, LayoutGrid, List } from '../../iconos-3g';
+import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload, Download, LayoutGrid, List } from '../../iconos-3g';
 import {
   Pagina, EncabezadoPagina, BarraFiltros, Cargando, Vacio, ErrorCarga, Boton, plural, numero, clases, useEsCelular,
 } from '../fundacion';
@@ -22,6 +22,9 @@ import { CajonNuevoProyecto } from './CajonNuevoProyecto';
 // N.º 38 (junta del 5-dic) · «Subir producción» arriba, con la lista de obras (TALLER_SUBIR_PRODUCCION_ARRIBA, apagada)
 import { useSubirProduccion } from './useSubirProduccion';
 import { CajonSubirProduccion } from './CajonSubirProduccion';
+// 23-dic-2026 · «Descargar producciones» en un ZIP (TALLER_DESCARGAR_PRODUCCION, apagada), solo administración
+import { useDescargarProduccion } from './useDescargarProduccion';
+import { CajonDescargarProduccion } from './CajonDescargarProduccion';
 import { pedidoDeLaLiga } from './ligaTablero';
 // 11-dic-2026 · El Tablero consulta el permiso de Almacén para crear proyectos.
 import { usePermisosAlmacen } from '../gestion/usePermisosAlmacen';
@@ -119,6 +122,8 @@ export default function VistaTablero({
     navegar(pathname + pedido.resto, { replace: true });
   }, [loading, subida.cargando, puedeSubir, search, pathname, proyectosVisibles, navegar, setProyectoCarpeta]);
   const cerrarSubida = () => { setSubiendoArriba(false); setObraASubir(null); };
+  const descarga = useDescargarProduccion(usuario);
+  const [descargando, setDescargando] = useState(false);
 
   // Orden de los filtros por persona: la MISMA clave y la MISMA regla que las píldoras de hoy (FiltrosProyectos)
   const [orden, setOrden] = useState(() => {
@@ -168,6 +173,7 @@ export default function VistaTablero({
     '-',
     { texto: sincronizando ? 'Actualizando…' : textoTraer, icono: Database, alHacer: sincronizarSheets, deshabilitado: sincronizando, titulo: tituloTraer },
     { texto: sincronizando ? 'Actualizando…' : 'Actualizar carpetas de Drive', icono: Cloud, alHacer: sincronizarDrive, deshabilitado: sincronizando, titulo: 'Actualizar carpetas y archivos desde Google Drive' },
+    descarga && { texto: 'Descargar producciones…', icono: Download, alHacer: () => setDescargando(true), titulo: 'Los PDF de manufactura y herrería de varias obras, en un ZIP' },
     '-',
     { texto: 'Ordenar filtros…', icono: ArrowUpDown, alHacer: () => setOrdenando(true) },
   ];
@@ -257,6 +263,8 @@ export default function VistaTablero({
           imagenes={subida.imagenes} dibujoApp={subida.dibujoApp}
           maxMB={subida.maxMB} maxArchivos={subida.maxArchivos} alSubir={cargarDatos} />
       )}
+
+      {descarga && <CajonDescargarProduccion abierto={descargando} alCerrar={() => setDescargando(false)} maxObras={descarga.maxObras} />}
 
       <DialogoOrdenFiltros abierto={ordenando} alCerrar={() => setOrdenando(false)} orden={orden} guardar={guardarOrden}
         personalizado={personalizado} alOrdenOriginal={ordenOriginal} />
