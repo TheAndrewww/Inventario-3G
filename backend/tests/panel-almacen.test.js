@@ -35,6 +35,8 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       ajustarStock: async (b, u) => ({ ...b, quien: u.id }),
       guardarArticulo: async (b, u) => ({ ...b, quien: u.id }),
       etiquetas: async (ids) => ({ ids }),
+      iniciarConteo: async () => ({ id: 3 }),
+      contarConteo: async (b, u) => ({ ...b, quien: u.id }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -93,6 +95,12 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
     { ...sale, destino_area: 'oficina' }, { ...sale, destino_tipo: 'camioneta' }, { ...entra, destino_area: 'pintura' }, { ...sale, extra: 1 }])
     assert.equal((await enviar({ accion: 'registrarMovimiento', datos: malo })).status, 400, JSON.stringify(malo));
   assert.equal((await enviar({ accion: 'camionetas', datos: { x: 1 } })).status, 400);
+  // 22-dic-2026 · Conteo cíclico desde el panel: abrir el del día y contar con cantidad física (0 vale).
+  assert.deepEqual(await dato('iniciarConteo', {}), [200, { id: 3 }]);
+  assert.deepEqual(await dato('contarConteo', { articulo_id: 5, cantidad: '0', nota: ' rota ' }), [200, { articulo_id: 5, cantidad: 0, nota: 'rota', quien: 7 }]);
+  assert.deepEqual(await dato('contarConteo', { articulo_id: 5, cantidad: 12.5 }), [200, { articulo_id: 5, cantidad: 12.5, nota: null, quien: 7 }]);
+  for (const malo of [{ articulo_id: 5, cantidad: -1 }, { articulo_id: 5, cantidad: '' }, { articulo_id: 5, cantidad: 1.234 }, { articulo_id: 0, cantidad: 1 }, { articulo_id: 5, cantidad: 1, extra: 1 }])
+    assert.equal((await enviar({ accion: 'contarConteo', datos: malo })).status, 400, JSON.stringify(malo));
   // 22-dic-2026 · Inventario como el de Planta: lectura, detalle, entrada/salida, alta/cambio de SKU y etiquetas.
   assert.deepEqual(await dato('inventarioPlanta', {}), [200, { rol: 'administrador' }]);
   assert.deepEqual(await dato('articuloPlanta', { id: 5 }), [200, { id: 5 }]);
@@ -123,7 +131,6 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   for (const accion of [
     'editar',
     'contar',
-    'iniciarConteo',
     'avanzar',
     'entrada',
     'salida',
@@ -171,7 +178,7 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
 
 test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer datos del proveedor', async (t) => {
   const { serviciosPlanta: s } = await import('../src/panelAlmacen/planta.js');
-  const { OrdenCompra, Movimiento, ProduccionProyecto, ConteoCiclico, Articulo } =
+  const { OrdenCompra, Movimiento, ProduccionProyecto, ConteoCiclico, ConteoArticulo, Articulo, Almacen, Ubicacion, Seccion } =
     await import('../src/models/index.js');
   const articulo = {
     id: 42,
@@ -207,6 +214,24 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
   assert.equal(inventario.items[0].stock, 15.5);
   t.mock.method(ConteoCiclico, 'findOne', async () => null);
   assert.equal((await s.conteo()).id, null);
+  // 22-dic-2026 · Con conteo: pendientes por ubicación y lo ya contado con su diferencia.
+  t.mock.method(ConteoCiclico, 'findOne', async () => ({ id: 4, total_asignados: 3, articulos_contados: 1, estado: 'pendiente' }));
+  t.mock.method(ConteoCiclico, 'findAll', async () => [{ id: 4 }]);
+  t.mock.method(ConteoCiclico, 'findByPk', async () => ({ id: 4, total_asignados: 3 }));
+  t.mock.method(Almacen, 'findOne', async () => ({ id: 1 }));
+  t.mock.method(Seccion, 'findOne', async () => ({ id: 1 }));
+  t.mock.method(Ubicacion, 'findAll', async () => [{ id: 1 }]);
+  t.mock.method(ConteoArticulo, 'findAll', async () => [
+    { articulo_id: 9, get: () => '2026-12-22T15:00Z', articulo: { nombre: 'Lona', unidad: 'm' }, cantidad_sistema: '10.00', cantidad_fisica: '8.00', diferencia: '-2.00', observaciones: null, contado_at: '2026-12-22T15:00Z' },
+  ]);
+  t.mock.method(Articulo, 'findAll', async () => [
+    { id: 2, nombre: 'Tornillo', unidad: 'pza', stock_actual: '5', ubicacion: { codigo: 'B-2' }, codigo_ean13: 'X2' },
+    { id: 3, nombre: 'Cable', unidad: 'm', stock_actual: '7', ubicacion: { codigo: 'A-10' }, codigo_ean13: 'X3' },
+  ]);
+  const conteo = await s.conteo();
+  assert.deepEqual(conteo.items.map((a) => a.id), [3, 2]);
+  assert.deepEqual(conteo.contados, [{ id: 9, nombre: 'Lona', unidad: 'm', sistema: 10, fisico: 8, diferencia: -2, nota: '', hora: '2026-12-22T15:00Z' }]);
+  await assert.rejects(s.contarConteo({ articulo_id: 9, cantidad: 1 }, { id: 7 }), /ya se contó/);
   t.mock.method(ProduccionProyecto, 'findAll', async () => [{ nombre: 'Proyecto A' }]);
   t.mock.method(Movimiento, 'findAll', async () => [
     {

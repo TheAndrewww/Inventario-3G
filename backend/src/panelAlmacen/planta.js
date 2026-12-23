@@ -1,7 +1,7 @@
 import { leerTablero } from './produccion.js';
 import { mesCivil } from './calendario.js';
 import { Op, col, fn } from 'sequelize';
-import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, Proveedor, DetalleOrdenCompra, Camioneta } from '../models/index.js';
+import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, ConteoArticulo, Proveedor, DetalleOrdenCompra, Camioneta } from '../models/index.js';
 import { crearMovimientoRapido } from '../controllers/movimientos.controller.js';
 import { completarOrdenManualmente } from '../controllers/ordenesCompra.controller.js';
 import { stockBajoOficina } from '../oficina.js';
@@ -11,7 +11,7 @@ import { listarPedidosPendientes } from '../controllers/pedidos.controller.js';
 import { listarPedidosEncargados, responderPedidoEncargado } from '../controllers/pedidosEncargados.controller.js';
 import { marcarPedidoEntregadoDirecto } from '../controllers/pedidos.controller.js';
 import { recibirDesdeOficina } from '../services/recibirOficina.service.js';
-import { getArticulosPendientes } from '../controllers/conteosCiclicos.controller.js';
+import { getArticulosPendientes, getConteoHoy, registrarConteo } from '../controllers/conteosCiclicos.controller.js';
 import { obtenerCalendarioMes } from '../controllers/calendario.controller.js';
 import { getAllData } from '../controllers/campanaControlController.js';
 import { Rechazo } from './rechazo.js';
@@ -283,29 +283,66 @@ export const serviciosPlanta = {
   },
   async conteo() {
     // Igual que getConteoHoy, pero sin abrir jornadas ni cerrar las anteriores al consultar.
-    const c = await ConteoCiclico.findOne({
-      where: { fecha: new Date().toISOString().slice(0, 10) },
-      order: [['secuencia', 'DESC']],
-    });
-    if (!c) return { id: null, total: 0, hechos: 0, items: [] };
+    const fecha = new Date().toISOString().slice(0, 10);
+    const c = await ConteoCiclico.findOne({ where: { fecha }, order: [['secuencia', 'DESC']] });
+    if (!c) return { id: null, total: 0, hechos: 0, items: [], contados: [] };
     const restantes = Math.max(0, c.total_asignados - c.articulos_contados);
     const items =
       restantes && c.estado === 'pendiente'
         ? await usar(getArticulosPendientes, { params: { id: c.id } })
         : [];
+    // 22-dic-2026 (el dueño: «mejorémoslo») · Lo ya contado hoy, con lo que decía el sistema y la diferencia.
+    const sesiones = await ConteoCiclico.findAll({ where: { fecha }, attributes: ['id'] });
+    const hechos = await ConteoArticulo.findAll({
+      where: { conteo_ciclico_id: { [Op.in]: sesiones.map((x) => x.id) } },
+      include: [{ association: 'articulo', attributes: ['nombre', 'unidad'] }],
+      order: [['contado_at', 'DESC']],
+    });
+    const lugar = (a) => a.ubicacion?.codigo || '\uffff';
     return {
       id: c.id,
       total: c.total_asignados,
       hechos: c.articulos_contados,
-      items: items.slice(0, restantes).map((a) => ({
-        id: a.id,
-        nombre: a.nombre,
-        unidad: a.unidad,
-        stock: Number(a.stock_actual),
-        ubicacion: a.ubicacion?.codigo,
-        sku: a.codigo_ean13,
+      // Ordenados por ubicación, como se recorre el almacén (igual que en Planta).
+      items: items
+        .slice(0, restantes)
+        .sort((a, b) => lugar(a).localeCompare(lugar(b), 'es', { numeric: true }) || a.nombre.localeCompare(b.nombre, 'es'))
+        .map((a) => ({
+          id: a.id,
+          nombre: a.nombre,
+          unidad: a.unidad,
+          stock: Number(a.stock_actual),
+          ubicacion: a.ubicacion?.codigo,
+          sku: a.codigo_ean13,
+        })),
+      contados: hechos.map((h) => ({
+        id: h.articulo_id,
+        nombre: h.articulo?.nombre || 'Artículo ' + h.articulo_id,
+        unidad: h.articulo?.unidad || '',
+        sistema: Number(h.cantidad_sistema),
+        fisico: Number(h.cantidad_fisica),
+        diferencia: Number(h.diferencia),
+        nota: h.observaciones || '',
+        hora: h.contado_at,
       })),
     };
+  },
+  // 22-dic-2026 · Abrir el conteo del día desde el panel (lo mismo que hace Planta al entrar a Conteo cíclico).
+  async iniciarConteo() {
+    await usar(getConteoHoy);
+    return serviciosPlanta.conteo();
+  },
+  // 22-dic-2026 · Contar desde el panel: Planta guarda el conteo y, si no cuadra, ajusta el stock con su movimiento.
+  async contarConteo({ articulo_id, cantidad, nota }, usuario) {
+    const c = await serviciosPlanta.conteo();
+    if (!c.id) throw new Rechazo('El conteo de hoy aún no se ha iniciado.');
+    if (!c.items.some((a) => a.id === articulo_id)) throw new Rechazo('Ese artículo ya se contó o no está en el conteo de hoy.');
+    await usar(registrarConteo, {
+      params: { id: String(c.id) },
+      body: { articulo_id, cantidad_fisica: cantidad, observaciones: nota || null },
+      usuario,
+    });
+    return serviciosPlanta.conteo();
   },
   produccion: leerTablero,
   calendario: (mes, anio) =>

@@ -101,6 +101,18 @@ export async function consultar(accion, b, s, usuario) {
       const limpio = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
       return s.guardarArticulo(limpio, usuario);
     }
+    // 22-dic-2026 · Conteo cíclico desde el panel: abrir el del día y contar (cantidad física, con nota opcional).
+    case 'iniciarConteo':
+      campos(b, '');
+      return s.iniciarConteo();
+    case 'contarConteo': {
+      campos(b, 'articulo_id cantidad nota');
+      const cantidad = Number(b.cantidad);
+      exigir(positivo(b.articulo_id) && b.cantidad !== '' && b.cantidad != null && Number.isFinite(cantidad) && cantidad >= 0 &&
+        cantidad <= 1e7 && Math.round(cantidad * 100) === cantidad * 100, 'Escribe cuántos contaste.');
+      exigir(b.nota == null || (typeof b.nota === 'string' && b.nota.length <= 300));
+      return s.contarConteo({ articulo_id: b.articulo_id, cantidad, nota: b.nota?.trim() || null }, usuario);
+    }
     case 'etiquetas':
       campos(b, 'ids');
       exigir(Array.isArray(b.ids) && b.ids.length > 0 && b.ids.length <= 60 && b.ids.every(positivo), 'Elige de 1 a 60 artículos.');
