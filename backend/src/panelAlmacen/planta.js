@@ -16,6 +16,7 @@ import { getArticulosPendientes, getConteoHoy, registrarConteo, idsEnRotacion, A
 import { obtenerCalendarioMes } from '../controllers/calendario.controller.js';
 import { getAllData } from '../controllers/campanaControlController.js';
 import { Rechazo } from './rechazo.js';
+import OrdenSeguimiento from '../models/OrdenSeguimiento.js';
 import { serviciosInventarioPlanta } from './inventarioPlanta.js';
 
 // Adaptar las lecturas de Planta y compartir solo los campos usados en pantalla.
@@ -90,6 +91,35 @@ const horaMx = (f) =>
   f ? new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(f)) : '';
 const porId = (a, b) => a.id - b.id;
 const numero = (n) => Number(n).toLocaleString('es-MX', { maximumFractionDigits: 2 });
+
+/**
+ * 23-dic-2026 · El último «llegó» que avisaron en el grupo de Requisiciones (Julia lo anota cuando no queda claro qué o
+ * cuánto llegó), por orden, si después no se registró ninguna llegada. Map(orden_id → { texto, quien, fecha, sugeridas }).
+ */
+async function avisosDeLlegada(ids) {
+  const mapa = new Map();
+  if (!ids.length) return mapa;
+  const filas = await OrdenSeguimiento.findAll({
+    where: { orden_id: ids, origen: 'whatsapp', estado: 'por_confirmar' },
+    attributes: ['orden_id', 'fecha', 'nota', 'datos'],
+    order: [['fecha', 'DESC'], ['id', 'DESC']],
+  });
+  if (!filas.length) return mapa;
+  const entradas = await Movimiento.findAll({
+    where: { orden_compra_id: [...new Set(filas.map((f) => f.orden_id))], tipo: 'entrada_orden_compra' },
+    attributes: ['orden_compra_id', 'fecha_hora'],
+  });
+  const ultimaEntrada = new Map();
+  for (const m of entradas) {
+    const t = new Date(m.fecha_hora).getTime();
+    if (!(ultimaEntrada.get(m.orden_compra_id) > t)) ultimaEntrada.set(m.orden_compra_id, t);
+  }
+  for (const f of filas) {
+    if (mapa.has(f.orden_id) || new Date(f.fecha).getTime() <= (ultimaEntrada.get(f.orden_id) ?? -Infinity)) continue;
+    mapa.set(f.orden_id, { texto: f.nota || '', quien: f.datos?.quien || '', fecha: f.fecha, sugeridas: f.datos?.sugeridas || [] });
+  }
+  return mapa;
+}
 
 export const serviciosPlanta = {
   ...serviciosInventarioPlanta,
@@ -222,6 +252,7 @@ export const serviciosPlanta = {
         ['id', 'ASC'],
       ],
     });
+    const avisos = await avisosDeLlegada(ordenes.map((o) => o.id));
     return ordenes
       .map((o) => ({
         id: o.id,
@@ -229,6 +260,8 @@ export const serviciosPlanta = {
         proveedor: o.proveedor?.nombre,
         fecha: o.fecha_llegada_estimada,
         parcial: o.estado === 'parcial',
+        // 23-dic-2026 · Avisaron en el grupo de Requisiciones que llegó y falta registrarlo.
+        ...(avisos.has(o.id) ? { avisoWhatsapp: avisos.get(o.id) } : {}),
         // 23-dic-2026 · Para la tabla como Órdenes de Susana: estado y cuándo se creó.
         estado: o.estado,
         creada: o.created_at,
