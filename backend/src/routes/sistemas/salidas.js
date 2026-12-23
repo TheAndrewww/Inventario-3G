@@ -12,23 +12,37 @@
  *         parecidas:[TICKET]  las órdenes de salida de las otras obras de la lista (15 como máximo, las más recientes) }
  *     TICKET = { folio, proyecto, fecha (AAAA-MM-DD), articulos: [{ id, nombre, unidad, cantidad }] }
  *
- * Los nombres no siempre se escriben igual en Planta que en Operación: una orden cuenta para una obra si comparten al
- * menos dos palabras de su nombre (o la única que tenga), sin acentos ni palabras como «DE» o «LA».
+ * Lo propio: el mismo nombre de obra. Las parecidas (nombres de Operación, que no siempre se escriben igual): por
+ * palabras pesadas por qué tan raras son (esDeLaObra).
  */
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 
-const VACIAS = new Set(['DEL', 'LAS', 'LOS', 'UNA', 'CON', 'PARA', 'POR', 'QUE', 'MTO', 'GTIA', 'OBRA', 'PROYECTO']);
+const VACIAS = new Set(['DEL', 'LAS', 'LOS', 'UNA', 'CON', 'PARA', 'POR', 'QUE', 'MTO', 'GTIA', 'OBRA', 'PROYECTO', 'ARQ', 'ING', 'LIC', 'SRA', 'DRA', 'CASA']);
 export const palabrasObra = (t) => new Set(String(t ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .split(/[^A-Z0-9]+/).filter((w) => w.length > 2 && !VACIAS.has(w)));
+const clave = (t) => [...palabrasObra(t)].sort().join(' ');
 
-/** ¿El nombre de la orden de salida es de esa obra? Exportada para las pruebas. */
-export function esDeLaObra(nombreTicket, obra) {
+/**
+ * ¿La orden de salida es de esa obra? 23-dic-2026: comparar palabras sueltas juntaba obras distintas del mismo arquitecto
+ * («MICHELIN | ARQ. LUIS ARMANDO RODRIGUEZ» con «ARQ. JUAN LUIS MARTIN PADILLA»). Ahora cada palabra pesa según qué tan
+ * rara es entre todas las órdenes (un nombre como LUIS pesa poco; MICHELIN, mucho) y deben coincidir al menos la mitad
+ * del peso del nombre más corto. `peso(palabra)` viene de las órdenes; sin él, todas pesan 1. Exportada para las pruebas.
+ */
+export function esDeLaObra(nombreTicket, obra, peso = () => 1) {
     const a = palabrasObra(nombreTicket), b = palabrasObra(obra);
     if (!a.size || !b.size) return false;
-    let comunes = 0;
-    for (const w of b) if (a.has(w)) comunes++;
-    return comunes >= Math.min(2, b.size);
+    const [chico, grande] = a.size <= b.size ? [a, b] : [b, a];
+    let total = 0, comun = 0;
+    for (const w of chico) { const p = peso(w); total += p; if (grande.has(w)) comun += p; }
+    return comun > 0 && comun >= total * 0.5;
+}
+/** Peso de cada palabra: log(N / en cuántas órdenes sale). */
+export function pesosDe(nombres) {
+    const cuenta = new Map();
+    for (const n of nombres) for (const w of palabrasObra(n)) cuenta.set(w, (cuenta.get(w) || 0) + 1);
+    const N = Math.max(nombres.length, 2);
+    return (w) => Math.log((N + 1) / ((cuenta.get(w) || 0) + 0.5));
 }
 
 export function leerObras(q) {
@@ -61,9 +75,12 @@ export async function leerContextoSalidas(req, db = sequelize) {
     ]);
     const veces = new Map(usos.map((u) => [Number(u.id), Number(u.veces)]));
     const [propia, ...otras] = obras;
-    const propios = tickets.filter((t) => esDeLaObra(t.proyecto, propia)).slice(0, 15);
+    // Lo propio: el mismo nombre (en Planta se elige de la lista de obras) o uno que trae todas sus palabras.
+    const suyo = palabrasObra(propia);
+    const propios = tickets.filter((t) => clave(t.proyecto) === clave(propia) || (suyo.size >= 2 && [...suyo].every((w) => palabrasObra(t.proyecto).has(w)))).slice(0, 15);
     const yaPropios = new Set(propios.map((t) => t.id));
-    const parecidos = tickets.filter((t) => !yaPropios.has(t.id) && otras.some((o) => esDeLaObra(t.proyecto, o))).slice(0, 15);
+    const peso = pesosDe(tickets.map((t) => t.proyecto));
+    const parecidos = tickets.filter((t) => !yaPropios.has(t.id) && otras.some((o) => esDeLaObra(t.proyecto, o, peso))).slice(0, 15);
     const ids = [...propios, ...parecidos].map((t) => t.id);
     const renglones = ids.length ? await q(`SELECT d.movimiento_id, d.articulo_id AS id, a.nombre, a.unidad, SUM(d.cantidad)::float AS cantidad
              FROM detalle_movimientos d JOIN articulos a ON a.id = d.articulo_id
