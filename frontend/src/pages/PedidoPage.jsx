@@ -18,7 +18,7 @@ import { generateTicketPDF } from '../utils/pdfGenerator';
 import { ModalCrearOrdenDesdeSolicitudes } from './OrdenesCompraPage';
 import { confirmarG3 } from '../diseno-3g/dialogosG3';
 import VistaOrdenSalida from '../rediseno2/tickets/VistaOrdenSalida';
-import { leerPropuestaSalida } from '../utils/propuestaSalida';
+import { leerPropuestaSalida, articuloDeRespuesta } from '../utils/propuestaSalida';
 
 const PedidoPage = () => {
   const navigate = useNavigate();
@@ -53,7 +53,7 @@ const PedidoPage = () => {
     propuestaCargada.current = busquedaUrl;
     let vivo = true;
     (async () => {
-      const leidos = await Promise.all(pares.map(([id, cantidad]) => articulosService.getById(id).then((a) => (a?.id ? [a, cantidad] : null)).catch(() => null)));
+      const leidos = await Promise.all(pares.map(([id, cantidad]) => articulosService.getById(id).then((r) => { const a = articuloDeRespuesta(r); return a ? [a, cantidad] : null; }).catch(() => null)));
       if (!vivo) return;
       const buenos = leidos.filter(Boolean);
       limpiarPedido();
