@@ -1,9 +1,10 @@
 import { leerTablero } from './produccion.js';
 import { mesCivil } from './calendario.js';
 import { Op, col, fn } from 'sequelize';
-import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, ConteoArticulo, Proveedor, DetalleOrdenCompra, Camioneta } from '../models/index.js';
+import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, ConteoArticulo, Proveedor, DetalleOrdenCompra, Camioneta, SolicitudCompra, AvisoWhatsApp } from '../models/index.js';
 import { crearMovimientoRapido } from '../controllers/movimientos.controller.js';
-import { completarOrdenManualmente } from '../controllers/ordenesCompra.controller.js';
+import { completarOrdenManualmente, crearSolicitudCompraManual } from '../controllers/ordenesCompra.controller.js';
+import { nombreDePila } from '../utils/textoCorto.js';
 import { stockBajoOficina } from '../oficina.js';
 import { miniaturasArticulos } from '../services/miniaturas.service.js';
 import { MESES } from '../utils/aniosTaller.js';
@@ -84,7 +85,11 @@ const linea = (d) => ({
 });
 const fechaMx = (f) =>
   f && new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date(f));
+// 23-dic-2026 · La hora del movimiento (24 h, hora de México), para el historial de Entradas y salidas.
+const horaMx = (f) =>
+  f ? new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(f)) : '';
 const porId = (a, b) => a.id - b.id;
+const numero = (n) => Number(n).toLocaleString('es-MX', { maximumFractionDigits: 2 });
 
 export const serviciosPlanta = {
   ...serviciosInventarioPlanta,
@@ -203,7 +208,7 @@ export const serviciosPlanta = {
   async recepciones(id) {
     const ordenes = await OrdenCompra.findAll({
       where: { estado: ['enviada', 'parcial'], ...(id ? { id } : {}) },
-      attributes: ['id', 'ticket_id', 'fecha_llegada_estimada', 'estado'],
+      attributes: ['id', 'ticket_id', 'fecha_llegada_estimada', 'estado', 'created_at'],
       include: [
         { association: 'proveedor', attributes: ['nombre'] },
         {
@@ -224,6 +229,9 @@ export const serviciosPlanta = {
         proveedor: o.proveedor?.nombre,
         fecha: o.fecha_llegada_estimada,
         parcial: o.estado === 'parcial',
+        // 23-dic-2026 · Para la tabla como Órdenes de Susana: estado y cuándo se creó.
+        estado: o.estado,
+        creada: o.created_at,
         lineas: o.detalles
           .map((d) => ({
             id: d.id,
@@ -264,6 +272,8 @@ export const serviciosPlanta = {
       include: [
         { association: 'detalles', attributes: ['id', 'articulo_id', 'cantidad'], include: [detalle] },
         { association: 'camioneta', attributes: ['nombre'] },
+        // 23-dic-2026 (el dueño: «que tenga la fecha de modificación») · Quién lo registró.
+        { association: 'usuario', attributes: ['nombre'] },
       ],
       order: [
         [fn('COALESCE', col('Movimiento.fecha_recepcion'), col('Movimiento.fecha_hora')), 'DESC'],
@@ -276,6 +286,8 @@ export const serviciosPlanta = {
       folio: m.ticket_id,
       tipo: m.tipo,
       fecha: fechaMx(m.fecha_recepcion || m.fecha_hora),
+      hora: horaMx(m.fecha_recepcion || m.fecha_hora),
+      quien: m.usuario?.nombre || '',
       referencia: m.proyecto || m.camioneta?.nombre || m.destino_area || m.observaciones,
       nota: m.observaciones,
       lineas: m.detalles.map(linea),
@@ -445,6 +457,79 @@ export const serviciosPlanta = {
       throw e;
     }
     return serviciosPlanta.conteo();
+  },
+  // 23-dic-2026 (el dueño: «Recepciones, mismo formato que Susana») · Lo recibido de los últimos 90 días, sin precios.
+  async recibidasAlmacen() {
+    const ordenes = await OrdenCompra.findAll({
+      where: { estado: 'recibida', fecha_recepcion: { [Op.gte]: new Date(Date.now() - 90 * 86400000) } },
+      attributes: ['id', 'ticket_id', 'fecha_recepcion', 'fecha_llegada_estimada', 'created_at'],
+      include: [
+        { association: 'proveedor', attributes: ['nombre'] },
+        { association: 'detalles', attributes: ['id', 'articulo_id', 'cantidad_solicitada', 'cantidad_recibida'], include: [detalle] },
+      ],
+      order: [['fecha_recepcion', 'DESC'], ['id', 'DESC']],
+      limit: 200,
+    });
+    return ordenes.map((o) => ({
+      id: o.id,
+      folio: o.ticket_id,
+      proveedor: o.proveedor?.nombre,
+      fecha: o.fecha_llegada_estimada,
+      recibida: o.fecha_recepcion,
+      creada: o.created_at,
+      estado: 'recibida',
+      lineas: o.detalles
+        .map((d) => ({ id: d.id, articulo: d.articulo_id, nombre: d.articulo?.nombre || 'Artículo ' + d.articulo_id, unidad: d.articulo?.unidad || '',
+          total: Number(d.cantidad_solicitada), recibidas: Number(d.cantidad_recibida || 0), faltan: 0 }))
+        .sort(porId),
+    }));
+  },
+  // 23-dic-2026 (el dueño: «en lugar de Solicitudes son Requisiciones») · Lo pedido que sigue por comprar, sin precios.
+  async requisiciones() {
+    const xs = await SolicitudCompra.findAll({
+      where: { estado: 'pendiente' },
+      attributes: ['id', 'ticket_id', 'articulo_id', 'cantidad_solicitada', 'prioridad', 'motivo', 'created_at'],
+      include: [
+        { association: 'articulo', attributes: ['id', 'nombre', 'unidad', 'stock_actual', 'stock_minimo'], required: false },
+        { association: 'solicitante', attributes: ['nombre', 'rol'], required: false },
+        { association: 'proveedor', attributes: ['nombre'], required: false },
+      ],
+      order: [['id', 'ASC']],
+    });
+    return xs.map((x) => ({
+      id: x.id,
+      folio: x.ticket_id,
+      articulo: x.articulo_id,
+      nombre: x.articulo?.nombre || 'Artículo ' + x.articulo_id,
+      unidad: x.articulo?.unidad || '',
+      stock: Number(x.articulo?.stock_actual ?? 0),
+      minimo: Number(x.articulo?.stock_minimo ?? 0),
+      cantidad: Number(x.cantidad_solicitada),
+      prioridad: x.prioridad || 'media',
+      motivo: x.motivo || '',
+      quien: x.solicitante?.nombre || '',
+      proveedor: x.proveedor?.nombre || '',
+      fecha: x.created_at,
+    }));
+  },
+  // 23-dic-2026 (el dueño: «los pedidos que haga Charly aquí directo van al grupo de Compras») · Requisición desde el
+  // panel: Planta la crea con el usuario real y la avisa en el grupo de COMPRAS al momento, como su mensaje de WhatsApp.
+  async pedirCompra({ articulo_id, cantidad, prioridad, motivo }, usuario) {
+    const articulo = await Articulo.findOne({ where: { id: articulo_id, activo: true }, attributes: ['id', 'nombre', 'unidad'] });
+    if (!articulo) throw new Rechazo('Ese artículo no existe o está dado de baja.');
+    const r = await usar(crearSolicitudCompraManual, { body: { articulo_id, cantidad_solicitada: cantidad, prioridad, motivo }, usuario });
+    const urgencia = { urgente: ' · URGENTE', alta: ' · prioridad alta' }[prioridad] || '';
+    const mensaje = [
+      `📥 *Requisición de ${nombreDePila(usuario.nombre || 'Almacén')}* (desde su panel)`,
+      `${articulo.nombre}: ${numero(cantidad)} ${articulo.unidad || ''}`.trim() + urgencia,
+      motivo ? 'Para: ' + motivo : '',
+    ].filter(Boolean).join('\n');
+    try {
+      await AvisoWhatsApp.create({ destino: 'compras', tipo: 'requisicion_almacen', referencia_id: r?.data?.id ?? null, mensaje: mensaje.slice(0, 4000) });
+    } catch (e) {
+      console.error('⚠️ La requisición quedó en Planta pero no se pudo avisar en Compras:', e.message);
+    }
+    return { mensaje: 'Listo: quedó en Requisiciones y se avisó en el grupo de Compras.' };
   },
   produccion: leerTablero,
   calendario: (mes, anio) =>

@@ -26,6 +26,8 @@ export async function consultar(accion, b, s, usuario) {
     case 'produccion':
     case 'conteo':
     case 'conteoHistorial':
+    case 'recibidasAlmacen':
+    case 'requisiciones':
     case 'movimientos':
       campos(b, '');
       return s[accion]();
@@ -114,6 +116,15 @@ export async function consultar(accion, b, s, usuario) {
         cantidad <= 1e7 && Math.round(cantidad * 100) === cantidad * 100, 'Escribe cuántos contaste.');
       exigir(b.nota == null || (typeof b.nota === 'string' && b.nota.length <= 300));
       return s[accion === 'contarExtra' ? 'contarExtra' : 'contarConteo']({ articulo_id: b.articulo_id, cantidad, nota: b.nota?.trim() || null }, usuario);
+    }
+    // 23-dic-2026 · Requisición desde el panel (Almacén y Dirección): Planta revisa el rol y la avisa en Compras.
+    case 'pedirCompra': {
+      campos(b, 'articulo_id cantidad prioridad motivo');
+      const cantidad = Number(b.cantidad);
+      exigir(positivo(b.articulo_id) && Number.isFinite(cantidad) && cantidad > 0 && cantidad <= 1e6 && Math.round(cantidad * 1000) === cantidad * 1000, 'Escribe cuánto se necesita.');
+      exigir(['baja', 'media', 'alta', 'urgente'].includes(b.prioridad));
+      exigir(typeof b.motivo === 'string' && b.motivo.trim().length >= 3 && b.motivo.length <= 500, 'Escribe para qué se necesita.');
+      return s.pedirCompra({ articulo_id: b.articulo_id, cantidad, prioridad: b.prioridad, motivo: b.motivo.trim() }, usuario);
     }
     case 'etiquetas':
       campos(b, 'ids');

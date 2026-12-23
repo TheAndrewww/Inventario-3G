@@ -20,6 +20,7 @@
  *   GET /api/sistemas/v1/almacen/solicitudes   alcance «almacen.solicitar»  ?encargado= · el estado de esos pedidos para la tableta
  *   GET /api/sistemas/v1/produccion/cerradas   alcance «produccion.leer»  ?desde=&despuesDe= · obras que cerraron producción (Carla 3G, flujo C)
  *   GET /api/sistemas/v1/produccion/estado     alcance «produccion.leer»  ?obras=3G-AA-NNNN,… · ¿sigue cerrada? justo antes de llamar
+ *   GET /api/sistemas/v1/salidas/contexto      alcance «produccion.leer»  ?obras=A|B · catálogo y salidas de la obra y sus parecidas (salidas.js)
  *   GET /api/sistemas/v1/produccion/en-curso   alcance «produccion.leer»  ?despuesDe= · el taller y su material para la llamada a Calidad (flujo A)
  *       (las tres: origen «operacion», la pareja Operación → Planta; formas de respuesta en produccion.js)
  *   GET /api/sistemas/v1/pendientes-planta  alcance «produccion.leer» o «inicio.leer»  pedidos de encargados sin atender,
@@ -78,6 +79,7 @@ import { ALCANCE_RECIBIR, leerPorRecibir, recibirPorLlamada } from './recepcione
 import { ALCANCE_CIERRE, ALCANCE_CAMPANA, cerrarEtapa, marcarCampana, corregirCampana } from './juntaCierres.js';
 import { ALCANCE_PRODUCCION, leerCerradas, leerEstado, leerEnCurso } from './produccion.js';
 import { leerPreparados } from './preparados.js';
+import { leerContextoSalidas } from './salidas.js';
 import { leerEtapas, esCierreDeSofia, cerrarEtapaSofia } from './etapasSofia.js';
 import { panelCalidad } from '../../utils/banderasCalidad.js';
 import { recibirSugerencias } from '../../services/calidad.service.js';
@@ -657,6 +659,8 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas, listarDriv
     router.get(`${PREFIJO_SISTEMAS}/produccion/cerradas`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerCerradas(req)));
     router.get(`${PREFIJO_SISTEMAS}/produccion/estado`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerEstado(req)));
     router.get(`${PREFIJO_SISTEMAS}/produccion/en-curso`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerEnCurso(req)));
+    // 23-dic-2026 · Lo que necesita Operación para proponer la Orden de salida de una obra (salidas.js).
+    router.get(`${PREFIJO_SISTEMAS}/salidas/contexto`, ...leerConCodigo(ALCANCE_PRODUCCION, (req) => leerContextoSalidas(req)));
     // 11-nov · Carla (junta de cierre): las órdenes de producción de una obra (lista y PDF). Solo lee. Listar Drive y bajar
     // un PDF tardan más que el tope de 2.8 s: la lista tiene 20 s y el archivo va directo (sin tope).
     router.get(`${PREFIJO_SISTEMAS}/produccion/documentos`, exigirAlcance(ALCANCE_PRODUCCION), async (req, res) => {
