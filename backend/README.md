@@ -63,6 +63,14 @@ Configura el almacén privado con `TALLER_B2_KEY_ID`, `TALLER_B2_KEY`, `TALLER_B
 Las rutas de subida de planos siguen dependiendo de `TALLER_SUBIR_PRODUCCION`, el panel de `PANEL_CALIDAD` y los planos
 de terminal necesitan `TERMINAL_CODIGOS`. La configuración es del backend y reutiliza el esquema actual.
 
+### Descargar producciones
+
+<!-- 23-dic-2026 · Qué hace la bandera del ZIP y qué deja fuera. -->
+`TALLER_DESCARGAR_PRODUCCION=1` agrega **Descargar producciones** en «Más acciones» del tablero, solo para administración: un ZIP
+con los PDF vigentes de manufactura y herrería de las obras elegidas, también de las cerradas, con `INDICE.csv` y, si algo no se
+pudo leer, `FALTARON.txt`. Solo lee de Drive o B2. No incluye tickets, reportes, ANTERIORES ni lo que la ventana de la obra ya oculta
+(pedido, importes y formatos de cierre). Viene apagada: sus rutas responden 404 y la ventana de la obra sigue siendo solo para ver.
+
 <!-- 11-dic-2026 · Dejar explícitas las banderas desde el encendido conserva también los avales de 2027 al revertir. -->
 Antes de encender el corte, deja explícitas `TALLER_OBRAS_DESDE_OPERACION=1`, `TALLER_LIBRO_OBRAS=1`,
 `TALLER_PRODUCCION_B2=1` y `TALLER_TICKETS_B2=1`, con las variables `TALLER_B2_*` del mismo almacén.

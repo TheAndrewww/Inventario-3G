@@ -28,6 +28,7 @@ import { verificarToken, verificarRol } from '../middleware/auth.middleware.js';
 import { verificarRolAlmacen } from '../utils/permisosAlmacen.js';
 import { codigoDeTerminal, limiteValidarCodigo, estadoCodigosTerminal } from '../middleware/codigoTerminal.middleware.js';
 import { crearRutasSubirProduccion } from './subirProduccion.routes.js';
+import { crearRutasDescargarProduccion } from './descargarProduccion.routes.js';
 
 const router = Router();
 
@@ -88,6 +89,8 @@ router.get('/dashboard-publico', obtenerDashboard);
 // 3-dic · «Subir producción» desde la ventana de la obra (TALLER_SUBIR_PRODUCCION, apagada). Va antes de pedir sesión para
 // que, apagada, sus dos rutas respondan 404 a todos; encendida, piden la sesión de siempre (ver subirProduccion.routes.js).
 router.use(crearRutasSubirProduccion());
+// 23-dic-2026 · «Descargar producciones» en un ZIP, solo administración (TALLER_DESCARGAR_PRODUCCION, apagada: 404 a todos).
+router.use(crearRutasDescargarProduccion());
 
 // ========== RUTAS PROTEGIDAS ==========
 

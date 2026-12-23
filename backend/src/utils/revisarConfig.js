@@ -146,6 +146,7 @@ export const banderasPlanta = async () => {
     const { ticketDriveDesdeServidor, ticketsB2Encendida } = await import('../services/ticketDrive.service.js');
     const { panelCalidad, calidadAvalCierra, calidadDefectoReabre, calidad2027 } = await import('./banderasCalidad.js');
     const { subirProduccionEncendida, subirProduccionArriba } = await import('../services/subirProduccion.service.js');
+    const { BANDERA_DESCARGAR_PRODUCCION, descargarProduccionEncendida } = await import('../services/descargarProduccion.service.js');
     const { produccionB2Encendida } = await import('../services/produccionB2.service.js');
     // 11-dic-2026 · Muestra en salud si Dirección autoriza las salidas sin ticket.
     const { BANDERA_SALIDA_SIN_TICKET, salidaSinTicketActiva } = await import('./salidaSinTicket.js');
@@ -200,6 +201,8 @@ export const banderasPlanta = async () => {
         { nombre: 'TALLER_CALIDAD_2027', encendida: calidad2027() },
         // 3-dic: «Subir producción» desde la ventana de la obra del tablero (apagada: las rutas responden 404)
         { nombre: 'TALLER_SUBIR_PRODUCCION', encendida: subirProduccionEncendida() },
+        // 23-dic-2026: «Descargar producciones» del tablero, en un ZIP y solo para administración
+        { nombre: BANDERA_DESCARGAR_PRODUCCION, encendida: descargarProduccionEncendida() },
         // 28-nov: vista única (Inicio por perfil). La de arranque solo cuenta con PLANTA_VISTA_UNICA encendida para alguien.
         { nombre: 'PLANTA_VISTA_UNICA', encendida: vistaUnicaEncendida() },
         { nombre: 'PLANTA_VISTA_UNICA_ARRANQUE', encendida: arranqueEncendido() },
