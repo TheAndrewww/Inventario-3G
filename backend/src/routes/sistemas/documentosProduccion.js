@@ -37,9 +37,12 @@ export const archivoParaOperacion = (a) => ({
     modificado: a.modificado || a.creado || null
 });
 
+// 23-dic-2026 · La misma información de carpeta sirve para las dos puertas de lectura.
+export const CAMPOS_CARPETA = ['id', 'nombre', 'etapa_actual', 'drive_folder_id', 'spreadsheet_row_id', 'fecha_entrada'];
+
 async function buscarProyecto({ proyecto, nombre }) {
     // spreadsheet_row_id y fecha_entrada: para saber si la obra es de 2027 (n.º 38)
-    const atributos = ['id', 'nombre', 'etapa_actual', 'drive_folder_id', 'spreadsheet_row_id', 'fecha_entrada'];
+    const atributos = CAMPOS_CARPETA;
     if (proyecto) return ProduccionProyecto.findByPk(Number(proyecto), { attributes: atributos });
     const palabras = palabrasDeNombre(nombre);
     if (!palabras.length) return null;
@@ -61,20 +64,21 @@ export async function leerDocumentos(req) {
     const p = await buscarProyecto({ proyecto, nombre });
     if (!p) return { codigo: 404, cuerpo: { error: 'No hay una obra con ese id o nombre.' } };
     const base = { proyectoId: p.id, proyecto: p.nombre, etapa: p.etapa_actual };
+    // 23-dic-2026 · Operación conserva su formato y el Conector puede distinguir el almacén de Drive.
+    const { archivos, aviso } = await documentosDeProyecto(p);
+    return { codigo: 200, cuerpo: { ...base, archivos: archivos.map(archivoParaOperacion), ...(aviso ? { aviso } : {}) } };
+}
+
+// 23-dic-2026 · Las dos puertas excluyen los tickets y respetan los filtros de la carpeta de producción.
+export async function documentosDeProyecto(p, listarDrive = listarArchivosProduccion) {
     if (vaAB2(p)) {
         // Si B2 falla y la obra tiene carpeta de Drive, llega lo de Drive con `aviso` (nada de lo que se veía desaparece)
-        const { archivos, aviso } = await listarCarpetaB2(p);
-        return {
-            codigo: 200,
-            cuerpo: { ...base, archivos: archivos.filter((a) => a.categoria !== 'ticket').map(archivoParaOperacion), ...(aviso ? { aviso } : {}) }
-        };
+        const { archivos, aviso } = await listarCarpetaB2(p, { listarDrive });
+        return { archivos: archivos.filter((a) => a.categoria !== 'ticket'), aviso };
     }
-    if (!p.drive_folder_id) return { codigo: 200, cuerpo: { ...base, archivos: [], aviso: 'La obra no tiene carpeta de producción ligada.' } };
-    const { archivos } = await listarArchivosProduccion(p.drive_folder_id);
-    return {
-        codigo: 200,
-        cuerpo: { ...base, archivos: archivos.filter((a) => a.categoria !== 'ticket').map(archivoParaOperacion) }
-    };
+    if (!p.drive_folder_id) return { archivos: [], aviso: 'La obra no tiene carpeta de producción ligada.' };
+    const { archivos } = await listarDrive(p.drive_folder_id);
+    return { archivos: archivos.filter((a) => a.categoria !== 'ticket') };
 }
 
 /** GET /produccion/documentos/archivo/:archivoId: manda el archivo (sin tope de 2.8 s: un PDF tarda más). */

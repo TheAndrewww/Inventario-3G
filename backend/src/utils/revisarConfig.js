@@ -29,6 +29,9 @@ const encendidaSiNo = (nombre) => SI.has(valor(nombre).toLowerCase());
 
 export const fallaCerradaEncendida = () => encendidaSiNo('FALLA_CERRADA');
 
+// 23-dic-2026 · Solo el 1 abre la consulta entre sistemas y así se informa en salud.
+export const puertaConector = (env = process.env) => env.PUERTA_CONECTOR === '1';
+
 /** TERMINAL_CODIGOS cuenta como presente solo si trae al menos un código que sirva (si no, valen los de fábrica). */
 const terminalConCodigos = async () => {
     const { configTerminal } = await import('../middleware/codigoTerminal.middleware.js');
@@ -167,6 +170,8 @@ export const banderasPlanta = async () => {
         await import('../config/correccionesTaller.js');
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
+        // 23-dic-2026 · Mostrar la bandera sin exponer la configuración del origen.
+        { nombre: 'PUERTA_CONECTOR', encendida: puertaConector() },
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
         { nombre: 'LOGIN_LIMITE', encendida: modoLimiteLogin() === 'exigir' },
         { nombre: 'TERMINAL_EXIGIR_CODIGO', encendida: !!terminal.TERMINAL_EXIGIR_CODIGO },
