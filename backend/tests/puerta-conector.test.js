@@ -77,7 +77,8 @@ const articulo = { ...privado, nombre: 'Tubo', unidad: 'm', costo_unitario: '827
 const orden = {
     ...privado, id: 7, ticket_id: 'OC-010124-0000-00', estado: 'enviada', created_at: instante, total_estimado: '7351.24',
     proveedor: { ...privado, nombre: 'Insumos 0000000000' },
-    observaciones: 'CLABE 000000-000000 001234; 0000000000005678; pago $7351.24; https://ejemplo.invalid/firma/OCULTA; token OCULTA'
+    // 23-dic-2026 · El separador distingue un valor que debe taparse de una palabra suelta en las notas.
+    observaciones: 'CLABE 000000-000000 001234; 0000000000005678; pago $7351.24; https://ejemplo.invalid/firma/OCULTA; token: OCULTA'
 };
 const detalle = {
     ...privado, orden_compra_id: 7, articulo, cantidad_solicitada: '2.25', cantidad_recibida: '1.50',
@@ -85,7 +86,8 @@ const detalle = {
 };
 const entrada = {
     ...privado, id: 5, ticket_id: 'MOV-010124-0000-00', tipo: 'entrada_orden_compra', estado: 'completado',
-    proyecto: 'Muestra, Calle Ficticia 999', fecha_hora: instante, detalles: [{ ...privado, cantidad: '1.50', articulo }]
+    // 23-dic-2026 · Distinguir la calle del nombre de la obra del domicilio privado que nunca debe salir.
+    proyecto: 'Muestra, Calle de Prueba 999', fecha_hora: instante, detalles: [{ ...privado, cantidad: '1.50', articulo }]
 };
 const obra = {
     ...privado, id: 4, nombre: 'Taller de prueba', obra_id: '3G-00-0000', tipo_proyecto: 'Prueba',
@@ -210,7 +212,9 @@ test('compras históricas por id y folio, importes, notas sin cuentas y recepcio
         assert.equal(r.total, 1);
         for (const id of [7, orden.ticket_id]) {
             const ficha = revisar(await pedir('/compras/' + id), 200, dinero).orden;
-            assert.match(ficha.notas, /•••• 1234; •••• 5678/);
+            // 23-dic-2026 · Solo con permiso de dinero se ven las notas con las cuentas tapadas.
+            if (dinero) assert.match(ficha.notas, /•••• 1234; •••• 5678/);
+            else assert.equal(ficha.notas, null);
             assert.deepEqual(ficha, {
                 ...cabecera, notas: ficha.notas, tienePdf: true,
                 articulos: [{ nombre: 'Tubo', cantidad: 2.25, unidad: 'm', recibido: 1.5,
@@ -242,7 +246,7 @@ test('movimientos por artículo y obra, sin el autor ni el costo, con 92 días i
     const pedir = puerta({ anotar: (fila) => log.push(fila) });
     const r = revisar(await pedir('/movimientos?desde=2026-10-01&hasta=2026-12-31&articulo=Tubo&proyecto=Muestra&pagina=1'));
     assert.deepEqual(r.movimientos, [{
-        id: 5, folio: entrada.ticket_id, fecha: hora, tipo: entrada.tipo, estado: entrada.estado, proyecto: 'Muestra, •••',
+        id: 5, folio: entrada.ticket_id, fecha: hora, tipo: entrada.tipo, estado: entrada.estado, proyecto: entrada.proyecto,
         articulos: [{ nombre: 'Tubo', cantidad: 1.5, unidad: 'm' }]
     }]);
     const [consulta] = historial.mock.calls[0].arguments;
@@ -376,4 +380,215 @@ test('solo SELECT, búsquedas antes del corte de 50, sin empleados ni columnas d
         if (!sql.includes('count(')) assert.match(sql, /OFFSET 50/);
     }
     assert.ok(ordenes.some(({ sql }) => sql.includes('2020-04-03 06:00:00')));
+});
+
+// 23-dic-2026 · El dueño reconoce la obra y sus materiales por el nombre completo, incluso sin dinero.
+test('la puerta conserva nombres largos, referencias de calle, medidas y sellos de cámara', async (t) => {
+    const nombres = ['LLAVE ALLEN 1/4', 'POLICARBONATO CELULAR 8 MM', 'DIRECCIÓN DE OBRAS PÚBLICAS / PARQUE',
+        'Avenida de Prueba 17, colonia Ficticia, Calle Ficticia 999', 'Cuenta de WhatsApp, llave, token sin separador',
+        'Plano '.repeat(80) + 'final.pdf', 'IMG_20260228_134501.jpg', 'Cuenta 20260101-1234', '20261224_235959.png'];
+    t.mock.method(Articulo, 'findAndCountAll', async () => ({
+        rows: nombres.map((nombre) => ({ nombre, categoria: { nombre } })), count: nombres.length
+    }));
+    const r = await puerta()('/inventario/buscar', {});
+    assert.equal(r.estado, 200);
+    assert.equal(r.json.sinImportes, true);
+    assert.deepEqual(r.json.articulos.map((a) => a.nombre), nombres);
+    assert.deepEqual(r.json.articulos.map((a) => a.categoria), nombres);
+});
+
+// 23-dic-2026 · Comprobar los límites de las series y las cinco palabras, sin ocultar el texto de alrededor.
+test('las cuentas muestran cuatro cifras y los teléfonos, NSS, RFC y CURP se tapan por su forma', async () => {
+    const { texto } = await import('../src/routes/sistemas/filtrosConector.js');
+    for (const tipo of ['cuenta', 'cta.', 'CLABE', 'tarjeta', 'banco', 'BBVA', 'Scotiabank', 'Banorte', 'Santander', 'HSBC', 'Banamex']) {
+        const inicio = tipo + ' de la obra ficticia ';
+        for (const serie of ['0000.1234', '000-000-1234', '00000 000000 1234']) {
+            assert.equal(texto(inicio + serie + ' final'), inicio + '•••• 1234 final');
+        }
+    }
+    assert.equal(texto('cta uno dos tres cuatro cinco 00001234'), 'cta uno dos tres cuatro cinco 00001234');
+    for (const serie of ['0000.0000.0000.1234', '0000-0000-00000-1234', '000000 000000 001234', '20261223-1212-1234']) {
+        assert.equal(texto('Plano ' + serie + '.pdf'), 'Plano •••• 1234.pdf');
+    }
+    for (const dato of ['0000000000', '(000) 000-0000', '+52 000.000.0000', '5210000000000',
+        '00-00-00-0000-0', 'Z&Z000229ZZ0', 'ÑZZZ040229ZZ0', 'ZZZZ040229HZZZZZ00']) {
+        assert.equal(texto('Muestra ' + dato + ' final.jpg'), 'Muestra ••• final.jpg');
+    }
+    for (const dato of ['ZZZ010229ZZ0', 'ZZZZ031332ZZ0', '00001234', '000000000000', '0000000000000']) {
+        assert.equal(texto(dato), dato);
+    }
+    assert.equal(texto('Calle https://ejemplo.invalid/plano; WhatsApp www.ejemplo.invalid final'), 'Calle •••; WhatsApp ••• final');
+    for (const campo of ['contraseña', 'password', 'token', 'clave de acceso']) {
+        assert.equal(texto(campo + ' = muestra; final'), campo + ' = •••; final');
+        assert.equal(texto(campo + ': muestra final'), campo + ': ••• final');
+        assert.equal(texto(campo + ' de la obra'), campo + ' de la obra');
+    }
+});
+
+// 23-dic-2026 · Verificar la reserva por nombre y ruta, incluidas las abreviaturas pegadas a cifras.
+test('las reservas distintas de pagos se aplican al nombre y a toda la ruta', async () => {
+    const { reservado } = await import('../src/routes/sistemas/filtrosConector.js');
+    for (const nombre of ['facturas', 'CFDI', 'complementos', 'COMPROBANTE1', 'transferencia', 'estados_de_cuenta',
+        'INE1', 'IFE', 'INEfrente', 'IFEvuelta', 'INEatrás', 'IFEreverso', 'identificación', 'credencial', 'licencia',
+        'pasaporte', 'CURP', 'RFC', 'CSF', 'constancias', 'situación-fiscal', 'actas', 'poder.notarial', 'nómina',
+        'contratos', 'CLABE', 'cuenta bancaria', 'sueldos', 'NSS', 'contraseñas', 'Chat de WhatsApp', 'WhatsApp chat',
+        'Screenshot_0101_WhatsApp', 'Captura de pantalla WhatsApp', 'chat prueba WhatsApp', 'ZZZ000229ZZ0', 'ZZZZ040229ZZ0']) {
+        assert.ok(reservado({ nombre: nombre + '.jpg' }), nombre);
+        assert.ok(reservado({ nombre: 'Plano.pdf', subcarpeta: 'Obra/' + nombre + '/Planos' }), nombre);
+    }
+    for (const nombre of ['CINE 3.jpg', 'MARINE1.jpg', 'PED SR EJEMPLO 2.pdf', 'ORDEN FABRICACION 12.pdf',
+        'EXACTA.pdf', 'ZZZ010229ZZ0.pdf', 'WhatsApp Image 20260101-1200.jpg', 'WhatsApp Video 20260101_120000.mp4']) {
+        assert.equal(reservado({ nombre, subcarpeta: 'FOTOS WHATSAPP' }), false, nombre);
+    }
+});
+
+// 23-dic-2026 · Una carpeta superior de pagos no debe ocultar lo que esté dentro de otra carpeta.
+test('los pagos se reservan por nombre de archivo o por la última carpeta de la ruta', async () => {
+    const { reservado } = await import('../src/routes/sistemas/filtrosConector.js');
+    for (const nombre of ['depósitos', 'SPEI', 'voucher', 'cheques', 'recibos', 'PAGOS', 'anticipo', 'abonos']) {
+        assert.ok(reservado({ nombre: nombre + '1.pdf', subcarpeta: 'Planos' }), nombre);
+        assert.ok(reservado({ nombre: 'Plano.pdf', subcarpeta: nombre }), nombre);
+        for (const campo of ['subcarpeta', 'ruta']) {
+            assert.ok(reservado({ nombre: 'Plano.pdf', [campo]: 'Obra/' + nombre + '/' }), nombre);
+            assert.equal(reservado({ nombre: 'Plano.pdf', [campo]: 'Obra/' + nombre + '/Planos' }), false, nombre);
+        }
+    }
+    for (const nombre of ['ficha de pago.pdf', 'orden_de_pago.pdf']) assert.ok(reservado({ nombre }));
+});
+
+// 23-dic-2026 · Los dos permisos ven los mismos documentos y no pueden abrir uno reservado por su id.
+test('producción ordena anteriores, conserva extensiones, comunica avisos y protege el contenido', async (t) => {
+    t.mock.method(ProduccionProyecto, 'findOne', async ({ where }) => ({
+        ...obra, fecha_entrada: '2026-01-01', drive_folder_id: where.id === obra.id ? 'carpeta_inventada' : null
+    }));
+    const archivos = [
+        { nombre: 'Plano.pdf', subcarpeta: 'ANTERIORES' }, { nombre: 'INE1.jpg' },
+        { nombre: 'IMG_20261212_235959.jpg', subcarpeta: 'PAGOS' }, { nombre: 'Plano.jpg', categoria: 'anterior' },
+        { nombre: 'WhatsApp Image 20260101-1200.png', subcarpeta: 'FOTOS WHATSAPP' },
+        { nombre: 'Plano.pdf', subcarpeta: 'CFDI' }, { nombre: 'LLAVE ALLEN 1/4.pdf' }
+    ].map((a, i) => ({ ...a, id: 'inventado_0' + i }));
+    for (const alcances of ['conector.leer', ambas]) {
+        const pedir = puerta({ alcances, listarDrive: async () => ({ archivos }) });
+        const r = revisar(await pedir('/produccion/4/archivos'), 200, alcances === ambas);
+        assert.deepEqual(r.archivos.map((a) => a.nombre), [
+            archivos[4].nombre, archivos[6].nombre, 'ANTERIOR · Plano.pdf', 'ANTERIOR · Plano.jpg'
+        ]);
+        assert.ok(!('aviso' in r));
+        for (const i of [1, 2, 5]) revisar(await pedir('/produccion/4/contenido?archivo=' + archivos[i].id), 404, alcances === ambas);
+        const vacia = revisar(await pedir('/produccion/5/archivos'), 200, alcances === ambas);
+        assert.equal(vacia.aviso, 'La obra no tiene carpeta de producción ligada.');
+    }
+});
+
+// 23-dic-2026 · La búsqueda por palabras y los mínimos del Conector no se aplican en Oficina.
+test('Oficina conserva el filtro literal, el mínimo en cero y las herramientas por omisión', async (t) => {
+    const { inventarioOficina } = await import('../src/oficina.js');
+    const consultas = t.mock.method(Articulo, 'findAndCountAll', async () => ({ count: 0, rows: [] }));
+    const q = 'Ángulo azul';
+    await inventarioOficina({ bajo: true, q });
+    const [normal] = consultas.mock.calls[0].arguments;
+    assert.equal(normal.where[Op.or][0].nombre[Op.iLike], '%Ángulo azul%');
+    assert.ok(normal.where.stock_actual[Op.lte]);
+    assert.ok(!('stock_minimo' in normal.where || 'es_herramienta' in normal.where));
+    const pedir = puerta();
+    for (const stockBajo of [false, true]) {
+        revisar(await pedir('/inventario/buscar', { q, stockBajo }));
+        const [consulta] = consultas.mock.calls.at(-1).arguments;
+        assert.equal(consulta.where.stock_minimo?.[Op.gt], stockBajo ? 0 : undefined);
+        assert.equal(consulta.where.es_herramienta, stockBajo ? false : undefined);
+        assert.equal(Boolean(consulta.where.stock_actual?.[Op.lte]), stockBajo);
+    }
+});
+
+// 23-dic-2026 · El id numérico no debe encontrar otros artículos por coincidencia parcial.
+test('movimientos compara solo id, SKU y barras por igualdad si son dígitos y conserva los folios SC y ST', async (t) => {
+    const folios = ['SC-261223-0000', 'ST-abcdefab-abcd-4abc-8def-aa0000000001'];
+    const historial = t.mock.method(Movimiento, 'findAndCountAll', async () => ({
+        count: 2, rows: folios.map((ticket_id) => ({ ...entrada, proyecto: 'Parque', ticket_id }))
+    }));
+    const pedir = puerta();
+    for (const valor of ['7', '0007', '0000001111222', '9999999999999']) {
+        const r = revisar(await pedir('/movimientos?articulo=' + valor));
+        assert.deepEqual(r.movimientos.map((m) => m.folio), folios);
+        const [{ where, bind }] = historial.mock.calls.at(-1).arguments;
+        assert.deepEqual(bind, { busqueda: valor, idArticulo: valor === '7' ? 7 : null });
+        assert.match(where.id[Op.in].val, /a\.id = \$idArticulo OR a\.sku = \$busqueda OR a\.codigo_ean13 = \$busqueda/);
+        assert.doesNotMatch(where.id[Op.in].val, /LIKE|a\.nombre/i);
+    }
+});
+
+// 23-dic-2026 · Verificar el conteo y la página reales de Sequelize sin conectar la base.
+test('las cuatro búsquedas exigen todas las palabras, sin acentos en ambos lados y con ID 3G donde corresponde', async (t) => {
+    const consultas = [];
+    t.mock.method(sequelize, 'query', async (sql, { bind, plain }) => {
+        consultas.push({ sql, bind });
+        return plain ? { count: 0 } : [];
+    });
+    const pedir = puerta();
+    const q = 'Ángulo  azúl%_';
+    const id = '3g-00-0000';
+    revisar(await pedir('/inventario/buscar', { q }));
+    revisar(await pedir('/compras/buscar', { q: q + ' ' + id, pagina: 2 }));
+    revisar(await pedir('/movimientos?' + new URLSearchParams({ articulo: q, proyecto: 'Jardín ' + id })));
+    revisar(await pedir('/produccion/buscar', { q }));
+    assert.equal(consultas.length, 8);
+    for (const { sql, bind } of consultas) {
+        assert.equal(bind.busqueda, '%Ángulo%');
+        assert.equal(bind.busqueda1, '%azúl\\%\\_%');
+        assert.doesNotMatch(sql, /Ángulo|azúl|3g-00-0000|unaccent/i);
+        assert.match(sql, /translate\(lower\(\$busqueda\)/);
+        assert.match(sql, /\) AND \(translate\(lower\(.+? LIKE translate\(lower\(\$busqueda1\)/);
+        if (sql.includes('FROM "articulos"')) {
+            assert.match(sql, /translate\(lower\("Articulo"\.nombre\)/);
+        } else if (sql.includes('FROM "ordenes_compra"')) {
+            for (const campo of ['"OrdenCompra"."ticket_id"', '"proveedor"."nombre"', 'm.proyecto', 'a.nombre']) {
+                assert.ok(sql.includes('translate(lower(' + campo + ')'));
+            }
+            assert.match(sql, /m\.obra_id = \$busqueda2Id/);
+            assert.equal(bind.busqueda2Id, id.toUpperCase());
+            if (!sql.includes('count(')) assert.match(sql, /OFFSET 50/);
+        } else if (sql.includes('FROM "movimientos"')) {
+            assert.match(sql, /"Movimiento"\.obra_id = \$proyecto1Id/);
+            assert.equal(bind.proyecto1Id, id.toUpperCase());
+            assert.equal(bind.proyecto, '%Jardín%');
+            assert.match(sql, /translate\(lower\(a\.nombre\)/);
+        } else {
+            assert.match(sql, /FROM "produccion_proyectos"/);
+            assert.match(sql, /translate\(lower\(cliente\)/);
+            assert.match(sql, /CANCELADO/);
+        }
+    }
+});
+
+// 23-dic-2026 · Un pedido sin dueño no desmiente otro que ya tiene una referencia segura.
+test('material queda en duda para cada empate y prevalece un pedido confirmado, en cualquier orden', async (t) => {
+    const otra = { ...obra, id: 5, obra_id: '3G-00-0001' };
+    const filas = [obra, otra, { ...obra, id: 6, nombre: 'Otro parque', obra_id: null }];
+    t.mock.method(ProduccionProyecto, 'findAndCountAll', async () => ({ count: filas.length, rows: filas }));
+    t.mock.method(sequelize, 'query', async () => [filas]);
+    const pedidos = [{ proyecto: obra.nombre }];
+    t.mock.method(Movimiento, 'findAll', async () => pedidos);
+    const pedir = puerta();
+    const pendientes = async () => revisar(await pedir('/produccion/buscar', {})).proyectos.map((p) => p.material.pendiente);
+    assert.deepEqual(await pendientes(), [null, null, false]);
+    pedidos.push({ proyecto: obra.nombre, obra_id: obra.obra_id });
+    assert.deepEqual(await pendientes(), [true, null, false]);
+    pedidos.reverse();
+    assert.deepEqual(await pendientes(), [true, null, false]);
+});
+
+// 23-dic-2026 · Hasta una nota sin símbolo de moneda puede revelar un importe. Con permiso se tapa solo el dato.
+test('las notas no se consultan sin dinero y el nombre del proveedor se conserva con ambos permisos', async (t) => {
+    simularCompras(t);
+    const nombre = 'Llave y Celular de Prueba';
+    const observaciones = 'Costo 27; cuenta: 0000-1234; token: muestra; WhatsApp de la obra';
+    const lectura = t.mock.method(OrdenCompra, 'findOne', async () => ({ ...orden, observaciones, proveedor: { nombre } }));
+    for (const alcances of ['conector.leer', ambas]) {
+        const dinero = alcances === ambas;
+        const r = await puerta({ alcances })('/compras/7');
+        assert.equal(r.estado, 200);
+        assert.equal(lectura.mock.calls.at(-1).arguments[0].attributes.includes('observaciones'), dinero);
+        assert.equal(r.json.orden.proveedor, nombre);
+        assert.equal(r.json.orden.notas, dinero ? 'Costo 27; cuenta: •••• 1234; token: •••; WhatsApp de la obra' : null);
+    }
 });

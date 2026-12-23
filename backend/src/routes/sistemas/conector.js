@@ -6,9 +6,10 @@ import { isoMexico } from '../../utils/revisarConfig.js';
 import { fechaValida } from '../../utils/aniosTaller.js';
 import { hoyMexico, sumarDias } from '../../services/fechaInstalacion.service.js';
 import {
-    MAX_LISTA, ETAPAS_CERRADAS, ETAPAS_EN_CURSO, SIN_CANCELADOS, sinDatos, leerProyectosDeOrdenes,
+    MAX_LISTA, ETAPAS_CERRADAS, ETAPAS_EN_CURSO, SIN_CANCELADOS, leerProyectosDeOrdenes,
     leerTicketsAbiertos, leerObrasAbiertas, indiceDeObras, duenoDelTicket
 } from './produccion.js';
+import { texto, reservado, anterior, nombreArchivo } from './filtrosConector.js';
 
 const DINERO = 'conector.dinero';
 const conImportes = (req) => req.puerta?.alcances.includes(DINERO);
@@ -28,21 +29,9 @@ export function prepararConector(req, res, next) {
     next();
 }
 
-// 23-dic-2026 · Tapar cuentas antes del filtro de teléfonos para que se conserven solo las cuatro últimas cifras.
-function texto(valor, limite = 400) {
-    if (valor == null) return null;
-    const limpio = String(valor)
-        .replace(/(?:https?:\/\/|www\.|\/(?:firma|rese[ñn]a)\/)\S+/gi, '•••')
-        .replace(/\b(?:contrase[ñn]a|password|clave|llave|token|bearer|curp|rfc|nss|n[oó]mina|sueldo|salario|whatsapp|domicilio|direcci[oó]n|tel[eé]fono|celular)\b[^;\n]*/gi, '•••')
-        .replace(/\b[A-ZÑ&]{4}\d{6}[A-Z\d]{3}(?:[A-Z\d]{5})?\b/gi, '•••')
-        .replace(/\d(?:[ \t-]*\d){15,}/g, (v) => '•••• ' + v.replace(/\D/g, '').slice(-4))
-        .replace(/\b(?:cuenta|clabe|tarjeta)\s*(?:bancaria\s*)?[:#-]?\s*\d[\d -]*/gi, '•••')
-        .replace(/\b(?:precio|total|importe|costo|abono|anticipo|saldo|pago|monto|pagar|iva)\b[^\d\n;]{0,20}\d[\d.,]*/gi, '•••');
-    return sinDatos(limpio, limite);
-}
-
-// 23-dic-2026 · Los folios de compras, pedidos, movimientos y conteos no son teléfonos.
-const folio = (v) => /^(?:(?:OC|MOV|PED|CC|CC-FIX)-)?\d{6}-\d{4}-\d{1,10}$/.test(v) ? v : texto(v);
+// 23-dic-2026 · Los folios conocidos, incluidas las solicitudes y salidas sin ticket, no son teléfonos.
+const FOLIO = /^(?:(?:(?:OC|MOV|PED|CC|CC-FIX)-)?\d{6}-\d{4}-\d{1,10}|SC-\d{6}-\d{4}|ST-[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/i;
+const folio = (v) => FOLIO.test(v) ? v : texto(v);
 const codigo = (v) => /^\d{12,14}$/.test(v) ? v : texto(v);
 
 // 23-dic-2026 · Los identificadores ajenos y los inexistentes reciben exactamente el mismo error.
@@ -107,15 +96,44 @@ function periodo({ desde, hasta }, movimientos = false) {
     };
 }
 
+// 23-dic-2026 · Comparar los dos lados sin acentos. Solo los nombres de columna fijos se escriben en el SQL.
+const sinAcentos = (campo) => `translate(lower(${campo}), 'áéíóúüñàèìòùâêîôûäëïö', 'aeiouunaeiouaeiouaeio')`;
+const coincide = (campos, patron) => campos.map((c) => `${sinAcentos(c)} LIKE ${sinAcentos(patron)}`).join(' OR ');
+const porArticulo = (patron, tabla = 'a') => coincide(['nombre', 'sku', 'codigo_ean13'].map((c) => tabla + '.' + c), patron);
+
+// 23-dic-2026 · Cada palabra debe aparecer, en cualquier orden. Mantener los valores fuera del SQL.
+async function porPalabras(q, bind, prefijo, condicion) {
+    const { patronBusqueda } = await import('../../oficina.js');
+    return q.split(/\s+/).map((palabra, i) => {
+        const clave = prefijo + (i || '');
+        bind[clave] = patronBusqueda(palabra.normalize('NFC'));
+        const patron = '$' + clave;
+        return '(' + condicion(patron, palabra) + ')';
+    }).join(' AND ');
+}
+
+// 23-dic-2026 · Un pedido puede tener el ID de obra aunque su nombre no lo incluya.
+function porProyecto(tabla, patron, palabra, bind) {
+    const nombre = coincide([tabla + '.proyecto'], patron);
+    if (!/^3G-\d{2}-\d{4}$/i.test(palabra)) return nombre;
+    bind[patron.slice(1) + 'Id'] = palabra.toUpperCase();
+    return `${nombre} OR ${tabla}.obra_id = ${patron}Id`;
+}
+
 // 23-dic-2026 · Aplicar los mínimos y la búsqueda de Oficina con la ubicación y la categoría de Almacén.
 async function inventario(req) {
     const { q, pagina, stockBajo } = busqueda(req, ['stockBajo']);
     exigir(stockBajo === undefined || typeof stockBajo === 'boolean', 'stockBajo debe ser verdadero o falso.');
     const { inventarioOficina } = await import('../../oficina.js');
     const dinero = conImportes(req);
+    // 23-dic-2026 · Un código sin letras ni espacios ya se compara literalmente en Oficina.
+    const bind = {};
+    const filtroBusqueda = /[\p{L}\s]/u.test(q)
+        ? literal(await porPalabras(q, bind, 'busqueda', (patron) => porArticulo(patron, '"Articulo"'))) : null;
     const { articulos, total } = await inventarioOficina({ q, pagina, bajo: stockBajo }, Articulo, {
-        limite: MAX_LISTA, buscarCodigo: true,
+        limite: MAX_LISTA, buscarCodigo: true, soloMateriales: true, filtroBusqueda,
         seleccion: {
+            ...(filtroBusqueda ? { bind } : {}),
             attributes: ['id', 'nombre', 'codigo_ean13', 'unidad', 'stock_actual', 'stock_minimo', 'activo',
                 ...(dinero ? ['costo_unitario'] : [])],
             include: [{ association: 'categoria', attributes: ['nombre'] }, { association: 'ubicacion', attributes: ['codigo'] }],
@@ -133,13 +151,18 @@ async function inventario(req) {
     };
 }
 
-// 23-dic-2026 · Buscar antes de paginar. Las subconsultas no multiplican las órdenes ni recortan sus renglones.
-const ordenPorArticulo = literal(`(SELECT d.orden_compra_id FROM detalle_ordenes_compra d
-    JOIN articulos a ON a.id = d.articulo_id WHERE a.nombre ILIKE $busqueda OR a.sku ILIKE $busqueda OR a.codigo_ean13 ILIKE $busqueda)`);
-const ordenPorProyecto = literal(`(SELECT s.orden_compra_id FROM solicitudes_compra s
-    JOIN movimientos m ON m.id = s.pedido_origen_id WHERE m.proyecto ILIKE $busqueda)`);
+// 23-dic-2026 · Cada palabra puede estar en la cabecera, un proyecto o un artículo, sin duplicar órdenes.
+function porOrden(patron, palabra, bind) {
+    return `${coincide(['"OrdenCompra"."ticket_id"', '"proveedor"."nombre"'], patron)}
+        OR "OrdenCompra".id IN (SELECT s.orden_compra_id FROM solicitudes_compra s
+            JOIN movimientos m ON m.id = s.pedido_origen_id WHERE ${porProyecto('m', patron, palabra, bind)})
+        OR "OrdenCompra".id IN (SELECT d.orden_compra_id FROM detalle_ordenes_compra d
+            JOIN articulos a ON a.id = d.articulo_id WHERE ${porArticulo(patron)})`;
+}
+
+// 23-dic-2026 · Ni las observaciones ni el total se consultan sin permiso de dinero.
 const seleccionOrden = (dinero, ficha = false) => ({
-    attributes: ['id', 'ticket_id', 'estado', 'created_at', ...(ficha ? ['observaciones'] : []), ...(dinero ? ['total_estimado'] : [])],
+    attributes: ['id', 'ticket_id', 'estado', 'created_at', ...(ficha && dinero ? ['observaciones'] : []), ...(dinero ? ['total_estimado'] : [])],
     include: [{ association: 'proveedor', attributes: ['nombre'] }]
 });
 const cabecera = (o, proyectos, dinero) => ({
@@ -157,16 +180,13 @@ async function compras(req) {
         where.estado = b.estado;
     }
     if (b.desde !== undefined || b.hasta !== undefined) where.created_at = periodo(b);
-    const { patronBusqueda, detallesDeCompras } = await import('../../oficina.js');
+    const { detallesDeCompras } = await import('../../oficina.js');
     const dinero = conImportes(req);
-    // 23-dic-2026 · Pasar la búsqueda por separado incluso si contiene signos de moneda.
-    const patron = literal('$busqueda');
-    if (b.q) where[Op.or] = [
-        { ticket_id: { [Op.iLike]: patron } }, { '$proveedor.nombre$': { [Op.iLike]: patron } },
-        { id: { [Op.in]: ordenPorProyecto } }, { id: { [Op.in]: ordenPorArticulo } }
-    ];
+    // 23-dic-2026 · Filtrar antes de contar y paginar, incluso en el histórico.
+    const bind = {};
+    if (b.q) where[Op.and] = literal(await porPalabras(b.q, bind, 'busqueda', (p, palabra) => porOrden(p, palabra, bind)));
     const { rows, count } = await OrdenCompra.findAndCountAll({
-        where, ...(b.q ? { bind: { busqueda: patronBusqueda(b.q) } } : {}), ...seleccionOrden(dinero),
+        where, bind, ...seleccionOrden(dinero),
         order: [['created_at', 'DESC'], ['id', 'DESC']], ...corte(b.pagina)
     });
     const [proyectos, detalles] = await Promise.all([
@@ -214,7 +234,8 @@ async function fichaCompra(req) {
         recepcionesDeOrden(o.id, { attributes: ['fecha_hora'], include: [renglones] })
     ]);
     return { orden: {
-        ...cabecera(o, proyectos, dinero), notas: texto(o.observaciones),
+        // 23-dic-2026 · Las notas libres pueden contener importes escritos a mano.
+        ...cabecera(o, proyectos, dinero), notas: dinero ? texto(o.observaciones) : null,
         articulos: detalles.map((d) => ({
             ...articulo(d, d.cantidad_solicitada), recibido: numero(d.cantidad_recibida),
             ...(dinero ? { precio: numero(d.costo_unitario), importe: numero(d.subtotal) } : {})
@@ -241,21 +262,28 @@ async function movimientos(req) {
     if (b.pagina !== undefined) exigir(typeof b.pagina === 'string' && esId(b.pagina), 'La página no es válida.');
     const pagina = paginaValida(b.pagina === undefined ? 1 : Number(b.pagina));
     const where = { fecha_hora: periodo(b, true) };
-    const { patronBusqueda } = await import('../../oficina.js');
     const bind = {};
     if (b.proyecto !== undefined) {
         const nombre = validarTexto(b.proyecto);
         exigir(nombre, 'Escribe el proyecto que buscas.');
-        bind.proyecto = patronBusqueda(nombre);
-        where.proyecto = { [Op.iLike]: literal('$proyecto') };
+        // 23-dic-2026 · Buscar también por la referencia estable de la obra.
+        where[Op.and] = literal(await porPalabras(nombre, bind, 'proyecto',
+            (p, palabra) => porProyecto('"Movimiento"', p, palabra, bind)));
     }
     if (b.articulo !== undefined) {
         const valor = validarTexto(b.articulo);
         exigir(valor, 'Escribe el artículo que buscas.');
-        bind.busqueda = patronBusqueda(valor);
-        bind.idArticulo = esId(valor) ? Number(valor) : null;
+        // 23-dic-2026 · Los códigos numéricos son exactos. Conservar los ceros y evitar desbordar el id entero.
+        let filtro;
+        if (/^\d+$/.test(valor)) {
+            bind.busqueda = valor;
+            bind.idArticulo = esId(valor) ? Number(valor) : null;
+            filtro = 'a.id = $idArticulo OR a.sku = $busqueda OR a.codigo_ean13 = $busqueda';
+        } else {
+            filtro = await porPalabras(valor, bind, 'busqueda', (patron) => porArticulo(patron));
+        }
         where.id = { [Op.in]: literal(`(SELECT d.movimiento_id FROM detalle_movimientos d JOIN articulos a ON a.id = d.articulo_id
-            WHERE a.id = $idArticulo OR a.nombre ILIKE $busqueda OR a.sku ILIKE $busqueda OR a.codigo_ean13 ILIKE $busqueda)`) };
+            WHERE ${filtro})`) };
     }
     const { rows, count } = await Movimiento.findAndCountAll({
         where, bind, attributes: ['id', 'ticket_id', 'fecha_hora', 'tipo', 'estado', 'proyecto'],
@@ -279,32 +307,35 @@ const proyecto = (p) => ({ id: p.id, id3g: texto(p.obra_id), nombre: texto(p.nom
 async function produccion(req) {
     const { q, estado = 'todas', pagina } = busqueda(req, ['estado']);
     exigir(['en-curso', 'cerrada', 'todas'].includes(estado), 'Elige en-curso, cerrada o todas.');
+    // 23-dic-2026 · Buscar por cliente sin agregar columnas a la respuesta ni perder el filtro de canceladas.
+    const bind = {};
+    const filtro = q && await porPalabras(q, bind, 'busqueda', (p) => coincide(['nombre', 'obra_id', 'tipo_proyecto', 'cliente'], p));
     const where = {
         ...visibles,
+        ...(filtro ? { [Op.and]: [SIN_CANCELADOS, literal(filtro)] } : {}),
         ...(estado === 'todas' ? {} : { etapa_actual: { [Op.in]: estado === 'cerrada' ? ETAPAS_CERRADAS : ETAPAS_EN_CURSO } })
     };
-    if (q) {
-        const { patronBusqueda } = await import('../../oficina.js');
-        const patron = patronBusqueda(q);
-        where[Op.or] = ['nombre', 'obra_id', 'tipo_proyecto'].map((k) => ({ [k]: { [Op.iLike]: patron } }));
-    }
     const { rows, count } = await ProduccionProyecto.findAndCountAll({
-        where, attributes: ['id', 'obra_id', 'nombre', 'tipo_proyecto', 'etapa_actual', 'fecha_limite'],
+        where, bind, attributes: ['id', 'obra_id', 'nombre', 'tipo_proyecto', 'etapa_actual', 'fecha_limite'],
         order: [['id', 'DESC']], ...corte(pagina), raw: true
     });
+    // 23-dic-2026 · Un empate deja la duda solo donde no hay otro pedido confirmado.
     const pendientes = new Set();
+    const dudosas = new Set();
     if (rows.length) {
         const [obras, tickets] = await Promise.all([leerObrasAbiertas(), leerTicketsAbiertos({ soloReferencias: true })]);
         const indice = indiceDeObras(obras);
         for (const t of tickets) {
-            const { obra } = duenoDelTicket(t, indice);
+            const { obra, empates } = duenoDelTicket(t, indice);
             if (obra) pendientes.add(obra.id);
+            for (const candidata of empates || []) dudosas.add(candidata.id);
         }
     }
     return {
         proyectos: rows.map((p) => ({
             ...proyecto(p), tipo: texto(p.tipo_proyecto), etapa: p.etapa_actual, cerrada: ETAPAS_CERRADAS.includes(p.etapa_actual),
-            fechaLimite: p.fecha_limite ?? null, material: { pendiente: pendientes.has(p.id) }
+            fechaLimite: p.fecha_limite ?? null,
+            material: { pendiente: pendientes.has(p.id) ? true : dudosas.has(p.id) ? null : false }
         })),
         ...conteo(count, pagina)
     };
@@ -316,11 +347,15 @@ async function carpeta(req, listarDrive) {
     const p = permitido(await ProduccionProyecto.findOne({
         where: { ...visibles, id: Number(req.params.id) }, attributes: [...CAMPOS_CARPETA, 'obra_id'], raw: true
     }));
-    const { archivos } = await documentosDeProyecto(p, listarDrive);
+    // 23-dic-2026 · Partir del listado de las pantallas y aplicar las mismas reservas al listar y descargar.
+    const { archivos, aviso } = await documentosDeProyecto(p, listarDrive);
+    const permitidos = archivos.filter((a) => !reservado(a));
+    permitidos.sort((a, b) => Number(anterior(a)) - Number(anterior(b)));
     return {
         proyecto: proyecto(p),
-        archivos: archivos.map((a) => ({
-            id: a.id, nombre: texto(a.nombre), mime: a.mimeType ?? null, fecha: fecha(a.modificado || a.creado),
+        ...(aviso ? { aviso } : {}),
+        archivos: permitidos.map((a) => ({
+            id: a.id, nombre: nombreArchivo(a), mime: a.mimeType ?? null, fecha: fecha(a.modificado || a.creado),
             ...(a.almacen === 'b2' ? { origen: 'almacen' } : { origen: 'drive', driveId: a.id })
         }))
     };

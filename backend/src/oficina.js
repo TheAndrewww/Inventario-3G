@@ -73,15 +73,24 @@ export async function stockBajoOficina({ articulos = Articulo, categorias = Cate
 export const patronBusqueda = (q) => '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
 
 // 23-dic-2026 · El servidor elige columnas y tamaño de página. Oficina conserva sus 60 y su búsqueda de siempre.
-export async function inventarioOficina(b = {}, modelo = Articulo, { limite = 60, seleccion = null, buscarCodigo = false } = {}) {
+export async function inventarioOficina(b = {}, modelo = Articulo, {
+  limite = 60, seleccion = null, buscarCodigo = false, soloMateriales = false, filtroBusqueda = null,
+} = {}) {
   if (b.completo === true) return stockBajoOficina({ todos: b.bajo !== true });
   const where = { activo: true };
   if (b.bajo === true) where.stock_actual = { [Op.lte]: col('stock_minimo') };
+  // 23-dic-2026 · Solo el Conector descarta herramientas y mínimos en cero al pedir stock bajo.
+  if (b.bajo === true && soloMateriales) {
+    where.stock_minimo = { [Op.gt]: 0 };
+    where.es_herramienta = false;
+  }
   if (entero(b.proveedor)) where.proveedor_id = Number(b.proveedor);
   const q = String(b.q || '')
     .trim()
     .slice(0, 100);
-  if (q) {
+  // 23-dic-2026 · Oficina conserva su búsqueda literal si la puerta no proporciona un filtro por palabras.
+  if (filtroBusqueda) where[Op.and] = filtroBusqueda;
+  else if (q) {
     const patron = patronBusqueda(q);
     where[Op.or] = [{ nombre: { [Op.iLike]: patron } }, { sku: { [Op.iLike]: patron } }];
     if (buscarCodigo) where[Op.or].push({ codigo_ean13: { [Op.iLike]: patron } });
