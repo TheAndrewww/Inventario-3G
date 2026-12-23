@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { duplexPair } from 'node:stream';
+// 23-dic-2026 · Dejar que Express reciba la petición antes de avanzar el reloj de prueba.
+import { setImmediate as siguienteVuelta } from 'node:timers/promises';
 import express from 'express';
 import { Op } from 'sequelize';
 import { crearB2DeMentira, ENV_B2_DE_MENTIRA } from './_b2DeMentira.js';
@@ -61,7 +63,9 @@ function puerta({ bandera = '1', alcances = 'conector.leer', listarDrive = async
                 const bytes = Buffer.concat(partes);
                 const tipo = res.headers['content-type'];
                 const json = tipo?.includes('application/json') ? JSON.parse(bytes.toString()) : null;
-                resolve({ estado: res.statusCode, cache: res.headers['cache-control'], tipo, json, bytes });
+                // 23-dic-2026 · Verificar cuánto debe esperar el Conector si se queda sin turno.
+                const reintentar = res.headers['retry-after'];
+                resolve({ estado: res.statusCode, cache: res.headers['cache-control'], tipo, json, bytes, reintentar });
             });
         });
         peticion.on('error', reject);
@@ -299,6 +303,10 @@ test('producción entrega solo bytes del almacén, omite tickets y para Drive de
     const clave = 'taller/produccion/obra-4/Plano.pdf';
     b2.objetos.set(clave, { pdf, tipo: 'application/pdf', modificado: instante.toISOString() });
     b2.objetos.set(clave.replace('Plano', 'TICKET'), b2.objetos.get(clave));
+    // 23-dic-2026 · Probar la reserva del almacén con la versión exacta de un archivo que sí existe.
+    const { idB2 } = await import('../src/services/produccionB2.service.js');
+    b2.objetos.set(clave.replace('Plano', 'EstadoDeCuenta'), b2.objetos.get(clave));
+    const idReservado = idB2(obra.id, 'EstadoDeCuenta.pdf', instante.toISOString());
     t.mock.method(globalThis, 'fetch', b2.pedir);
     t.mock.method(ProduccionProyecto, 'findOne', async ({ where }) => where.id === obra.id ? { ...obra, drive_folder_id: 'carpeta_de_prueba' } : null);
     const drive = { ...privado, id: 'archivo_de_prueba', nombre: 'Plano 0000000000.pdf', mimeType: 'application/pdf',
@@ -313,6 +321,8 @@ test('producción entrega solo bytes del almacén, omite tickets y para Drive de
         id: drive.id, nombre: 'Plano •••.pdf', mime: 'application/pdf', fecha: hora, origen: 'drive', driveId: drive.id
     });
     const contenido = '/produccion/4/contenido?archivo=';
+    // 23-dic-2026 · El documento reservado tampoco debe llegar a la lectura de bytes.
+    revisar(await pedir(contenido + idReservado), 404);
     assert.equal(revisar(await pedir(contenido + drive.id), 409).driveId, drive.id);
     const archivo = await pedir(contenido + almacen.id);
     assert.equal(archivo.estado, 200);
@@ -590,5 +600,233 @@ test('las notas no se consultan sin dinero y el nombre del proveedor se conserva
         assert.equal(lectura.mock.calls.at(-1).arguments[0].attributes.includes('observaciones'), dinero);
         assert.equal(r.json.orden.proveedor, nombre);
         assert.equal(r.json.orden.notas, dinero ? 'Costo 27; cuenta: •••• 1234; token: •••; WhatsApp de la obra' : null);
+    }
+});
+
+// 23-dic-2026 · Compartir los casos de la regla común con teléfonos, folios y nombres ficticios para el repositorio público.
+const numeros = [
+    ['Cuenta 0123456789\n012180012345678901', 'Cuenta •••• 6789\n•••• 8901'],
+    ['CLABE 012180012345678901\n0001234567', 'CLABE •••• 8901\n•••• 4567'],
+    ['Tarjeta 4152 3138 1234 5678  0123456789', 'Tarjeta •••• 5678  •••• 6789'],
+    ['Deposito 12 012180012345678901', 'Deposito 12 •••• 8901'],
+    ['DEMO 0001234567 0007654321.jpg', 'DEMO [T] [T].jpg'],
+    ['CUENTA BANORTE 0123456789 0000001111', 'CUENTA BANORTE •••• 6789 •••• 1111'],
+    ['CLABE 012345678901234567 1205.00', 'CLABE •••• 4567 1205.00'],
+    ['TEL 0000001111 0000002222', 'TEL [T] [T]'],
+    ['Tel. 0000001111 10:30 hrs', 'Tel. [T] 10:30 hrs'],
+    ['LLAMAR 0000001111 12 VELARIAS', 'LLAMAR [T] 12 VELARIAS'],
+    ['TEL 000 000 1111 000 000 2222', 'TEL [T] [T]'],
+    ['000 000 1111', '[T]'], ['(000) 000 1111', '[T]'], ['000-000-1111 10X12', '[T] 10X12'],
+    ['+52 1 000 000 1111', '[T]'], ['5210000001111', '[T]'], ['00 0000 1111', '[T]'],
+    ['CLABE 012 345 67890123456 7', 'CLABE •••• 4567'],
+    ['TARJETA 4152 0000 0000 9012 2500', 'TARJETA •••• 9012 2500'],
+    ['4152-0000-0000-9012', '•••• 9012'], ['4152000000009012', '•••• 9012'],
+    ['CUENTA 0123-4567', 'CUENTA •••• 4567'],
+    ['No. CTA. 020 04 83 43 48', 'No. CTA. •••• 4348'], ['No. CTA. 047 810 5960', 'No. CTA. •••• 5960'],
+    ['Cuenta Scotiabank 000-111-222-33', 'Cuenta Scotiabank •••• 2233'],
+    ['CUENTA 20261012101112', 'CUENTA •••• 1112'],
+    ['NSS 12 34 56 7890 1', 'NSS [N]'], ['12345678901', '[N]'],
+    ['IMG_20261012_101112.jpg', '='], ['IMG_20261012_101112_123.jpg', '='], ['20261012_101112_001.jpg', '='],
+    ['IMG-20261012-101112345.jpg', '='], ['PXL_20261012_101112345.jpg', '='],
+    ['IMG-20261012-WA0012.jpg', '='], ['2026-10-12 01.jpg', '='], ['WhatsApp Image 2026-10-12 at 10.11.12.jpeg', '='],
+    ['AVANCE 12-10-2026 (10).jpg', '='], ['Screenshot_2026-05-12-10-11-12-123.jpg', '='],
+    ['2026-10-12 0000001111', '2026-10-12 [T]'],
+    ['12.50 - 8.50 - 10.00', '='], ['Postes 3.50 3.50 4.20 4.20 5.00 5.00', '='],
+    ['cuenta con claro de 12.50 - 10.20', '='], ['LONA 10.50 - 8.50 - 6.00', '='], ['Velaria de 1200.50 1100.25', '='],
+    ['Cuenta con 4 postes de 10 12 14 16', '='], ['postes de 10 20 30 40 50 60 70 80', '='],
+    ['claros de 100 200 300 400 500 600', '='], ['TEL 0000001111 / 0000002222', 'TEL [T] / [T]'],
+    ['CLABE 0121 8001 2345 6789 01', 'CLABE •••• 8901'], ['4152 3138 1234 5678', '•••• 5678'],
+    ['Se deja a cuenta 15-10-2026', '='], ['Entregar 23-12-2026 10:00', '='], ['ENTREGA 12-01-2027 9.30 AM', '='],
+    ['PEDIDO 4321 12-10-26', '='], ['PEDIDO 432 12-10-2026', '='], ['PLANO 2026-10-12 10X12.pdf', '='],
+    ['3G-00-0000 4500', '='], ['3G-00-0000 2026', '='], ['VISITA 21-01-2027 10:30', '='],
+    ['FERRETERIA LLAVES Y MAS / COL. FICTICIA #45 - TOLDO', '='], ['C.P. 37000', '='], ['PED 1234 / 5678', '='], ['', '=']
+];
+
+// 23-dic-2026 · Comprobar documentos con palabras pegadas y rutas que no deben exponer el identificador del archivo.
+const reservados = [
+    ['EstadoDeCuenta.pdf', ''], ['ESTADO DE CUENTA.pdf', ''], ['ESTADODECUENTA.pdf', ''], ['EDO DE CUENTA BBVA.jpg', ''],
+    ['Edo de cuenta.pdf', ''], ['EDO CTA.pdf', ''], ['EDOCTA.pdf', ''], ['ESTADO CUENTA.pdf', ''],
+    ['TRANSFER BBVA.jpg', ''], ['TRANSF.jpg', ''], ['TransferenciaBBVA.jpg', ''], ['ComprobanteTransferencia.pdf', ''],
+    ['ComprobantePago.jpg', ''], ['COMPROBANTE1.jpg', ''], ['DATOS BANCARIOS.pdf', ''], ['BAUCHER.jpg', ''], ['voucher 2.jpg', ''],
+    ['PagoFinal.jpg', ''], ['RECIBOPAGO.jpg', ''], ['ReciboPago.pdf', ''], ['ReciboNomina.pdf', ''],
+    ['NominaSemana40.pdf', ''], ['AnticipoDemo.jpg', ''], ['SPEI.pdf', ''],
+    ['ConstanciaSituacionFiscal.pdf', ''], ['CredencialElector.jpg', ''], ['INEDemoEjemplo.jpg', ''], ['INE1.jpg', ''],
+    ['INEANVERSO.jpg', ''], ['INEfrente.jpg', ''], ['reversoINE.jpg', ''], ['ContratoFirmado.pdf', ''], ['LISTA DE RAYA.xlsx', ''],
+    ['azul.jpg', 'OBRA/PAGOS'], ['azul.jpg', 'FACTURAS/OBRA'], ['Chat de WhatsApp con Demo.txt', ''],
+    ['Captura de pantalla WhatsApp.png', ''], ['Screenshot_20261012_WhatsApp.jpg', ''], ['FACTURA 12.pdf', '']
+];
+
+// 23-dic-2026 · Evitar falsos positivos por siglas dentro de una palabra o pagos en carpetas superiores.
+const visibles = [
+    ['azul.jpg', 'OBRA ZZNSSZZ DEMO/FOTOS'], ['PLANO ZZNSSZZ.pdf', ''], ['PLANO DENOMINADO A.pdf', ''], ['MANUFACTURA.pdf', ''],
+    ['LICENCIADO DEMO.jpg', ''], ['CINE 3.jpg', ''], ['MARINE1.jpg', ''], ['CSFOTO.jpg', ''],
+    ['WhatsApp Image 2026-10-12.jpg', ''], ['WhatsApp Video 1.mp4', ''], ['PED SR DEMO 2.pdf', ''], ['ORDEN FABRICACION 12.pdf', ''],
+    ['COMPACTA.jpg', ''], ['azul.jpg', 'PAGOS/FERRETERIA'], ['LONA DE RAYAS.jpg', ''], ['ESTADO DE MEXICO.jpg', '']
+];
+
+// 23-dic-2026 · La tabla usa una marca para teléfono y otra para NSS. En Planta las dos son «•••».
+test('regla común de números en texto y nombres de archivo', async () => {
+    const { taparNumeros, texto, nombreArchivo } = await import('../src/routes/sistemas/filtrosConector.js');
+    const contiguos = [
+        ['TEL 0000001111-0000002222', 'TEL [T]-[T]'],
+        ['CUENTA 0123456789-0000001111', 'CUENTA •••• 6789-•••• 1111'],
+        ['LONA 10.50 12.30 8.75 DEMO', '=']
+    ];
+    for (const [original, salida] of [...numeros, ...contiguos]) {
+        const esperado = salida === '=' ? original : salida.replace(/\[[TN]\]/g, '•••');
+        assert.equal(taparNumeros(original), esperado, original);
+        assert.equal(texto(original), esperado, original);
+        if (/\.(?:jpe?g|pdf)$/i.test(original)) assert.equal(nombreArchivo({ nombre: original }), esperado, original);
+    }
+});
+
+// 23-dic-2026 · Los dos orígenes de archivos entregan la carpeta en campos distintos.
+test('regla común de archivos reservados y visibles en las dos rutas de Planta', async () => {
+    const { reservado } = await import('../src/routes/sistemas/filtrosConector.js');
+    for (const campo of ['ruta', 'subcarpeta']) {
+        for (const [nombre, ruta] of reservados) assert.ok(reservado({ nombre, [campo]: ruta }), nombre);
+        for (const [nombre, ruta] of visibles) assert.equal(reservado({ nombre, [campo]: ruta }), false, nombre);
+        assert.ok(reservado({ nombre: 'Plano.pdf', [campo]: 'EstadoDeCuenta\\OBRA' }));
+        assert.ok(reservado({ nombre: 'Plano.pdf', [campo]: 'OBRA/ PagoFinal / ' }));
+        assert.equal(reservado({ nombre: 'Plano.pdf', [campo]: 'PagoFinal/OBRA' }), false);
+    }
+});
+
+// 23-dic-2026 · Un nombre con «mil» describe material o un lugar. Nunca se borra completo.
+test('los nombres con cantidades en palabras se conservan', async () => {
+    const { texto } = await import('../src/routes/sistemas/filtrosConector.js');
+    for (const nombre of ['HILO 20 MIL METROS', 'PLAZA DOS MIL']) assert.equal(texto(nombre), nombre);
+});
+
+// 23-dic-2026 · Volver a comprobar las reservas al abrir un archivo aunque se conozca su identificador.
+test('producción omite los documentos reservados con nombres pegados y rechaza su descarga', async (t) => {
+    t.mock.method(ProduccionProyecto, 'findOne', async () => ({ ...obra, fecha_entrada: '2026-01-01', drive_folder_id: 'carpeta_inventada' }));
+    const archivos = reservados.map(([nombre, ruta], i) => ({ nombre, ruta, id: 'inventado_' + i }));
+    const pedir = puerta({ listarDrive: async () => ({ archivos }) });
+    assert.deepEqual(revisar(await pedir('/produccion/4/archivos')).archivos, []);
+    for (const archivo of archivos) revisar(await pedir('/produccion/4/contenido?archivo=' + archivo.id), 404);
+});
+
+// 23-dic-2026 · Controlar cuándo termina de verdad la consulta, independientemente del reloj de la petición.
+function aplazar() {
+    /** @type {(filas: {rows: object[], count: number}) => void} */
+    let resolver;
+    /** @type {(motivo: Error) => void} */
+    let rechazar;
+    const promesa = new Promise((resolve, reject) => {
+        resolver = resolve;
+        rechazar = reject;
+    });
+    return { promesa, resolver, rechazar };
+}
+
+// 23-dic-2026 · Compartir la fila entre rutas y soltar el turno también cuando la base responde con error.
+test('una lectura a la vez, tres en espera por orden de llegada y 503 si se llena la fila', async (t) => {
+    const bloqueo = aplazar();
+    const orden = [];
+    const vacia = { rows: [], count: 0 };
+    t.mock.method(Movimiento, 'findAndCountAll', async () => {
+        orden.push('movimientos');
+        return bloqueo.promesa;
+    });
+    t.mock.method(OrdenCompra, 'findOne', async ({ where }) => {
+        orden.push(where.id);
+        throw new Error('Falla simulada');
+    });
+    t.mock.method(ProduccionProyecto, 'findAndCountAll', async () => {
+        orden.push('producción');
+        return vacia;
+    });
+    const pedir = puerta();
+    const activa = pedir('/movimientos');
+    await siguienteVuelta();
+    const primera = pedir('/compras/1');
+    // 23-dic-2026 · El POST debe terminar de leer su cuerpo antes de que llegue el siguiente GET.
+    await siguienteVuelta();
+    const segunda = pedir('/produccion/buscar', {});
+    await siguienteVuelta();
+    const tercera = pedir('/compras/2');
+    await siguienteVuelta();
+    const fuera = await pedir('/compras/3');
+    revisar(fuera, 503);
+    assert.equal(fuera.reintentar, '1');
+    assert.deepEqual(orden, ['movimientos']);
+    bloqueo.resolver(vacia);
+    revisar(await activa);
+    revisar(await primera, 500);
+    revisar(await segunda);
+    revisar(await tercera, 500);
+    assert.deepEqual(orden, ['movimientos', 1, 'producción', 2]);
+});
+
+// 23-dic-2026 · Un 504 no deja sitio mientras la base siga trabajando. Una espera vencida nunca inicia una lectura.
+test('la lectura conserva el turno después del 504 y quien agota la espera recibe 503 con Retry-After', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: instante });
+    const bloqueo = aplazar();
+    const lectura = t.mock.method(Movimiento, 'findAndCountAll', async () => bloqueo.promesa);
+    const compras = t.mock.method(OrdenCompra, 'findOne', async () => null);
+    const pedir = puerta();
+    const activa = pedir('/movimientos');
+    await siguienteVuelta();
+    t.mock.timers.tick(1000);
+    const espera = pedir('/compras/1');
+    await siguienteVuelta();
+    t.mock.timers.tick(7000);
+    revisar(await activa, 504);
+    assert.equal(lectura.mock.callCount(), 1);
+    assert.equal(compras.mock.callCount(), 0);
+    const nueva = pedir('/compras/2');
+    await siguienteVuelta();
+    t.mock.timers.tick(1000);
+    const vencida = await espera;
+    revisar(vencida, 503);
+    assert.equal(vencida.reintentar, '1');
+    assert.equal(compras.mock.callCount(), 0);
+    bloqueo.rechazar(new Error('Falla tardía'));
+    revisar(await nueva, 404);
+    assert.equal(compras.mock.callCount(), 1);
+    assert.equal(compras.mock.calls[0].arguments[0].where.id, 2);
+});
+
+// 23-dic-2026 · Quien esperó seis segundos solo tiene dos segundos más para responder.
+test('la espera y la consulta usan el mismo tope de ocho segundos', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: instante });
+    const primera = aplazar();
+    const segunda = aplazar();
+    const vacia = { rows: [], count: 0 };
+    t.mock.method(Movimiento, 'findAndCountAll', async () => primera.promesa);
+    const produccion = t.mock.method(ProduccionProyecto, 'findAndCountAll', async () => segunda.promesa);
+    const pedir = puerta();
+    const activa = pedir('/movimientos');
+    await siguienteVuelta();
+    const espera = pedir('/produccion/buscar', {});
+    await siguienteVuelta();
+    t.mock.timers.tick(6000);
+    assert.equal(produccion.mock.callCount(), 0);
+    primera.resolver(vacia);
+    revisar(await activa);
+    assert.equal(produccion.mock.callCount(), 1);
+    t.mock.timers.tick(2000);
+    revisar(await espera, 504);
+    segunda.resolver(vacia);
+    revisar(await pedir('/movimientos'));
+});
+
+// 23-dic-2026 · Revisar la ficha real con dos datos seguidos y el permiso de dinero sobre las notas de la compra.
+test('compras tapa las cuentas contiguas y solo muestra las notas con permiso', async (t) => {
+    simularCompras(t);
+    const observaciones = 'Depositar a CUENTA BANORTE 0123456789 0000001111. CLABE 012345678901234567 1205.00';
+    const proyecto = 'Toldo de prueba, PLAZA DOS MIL';
+    t.mock.method(OrdenCompra, 'findOne', async () => ({ ...orden, observaciones }));
+    t.mock.method(SolicitudCompra, 'findAll', async () => [{ orden_compra_id: orden.id, pedidoOrigen: { proyecto } }]);
+    for (const alcances of ['conector.leer', ambas]) {
+        const pedir = puerta({ alcances });
+        const dinero = alcances === ambas;
+        const ficha = await pedir('/compras/7');
+        assert.equal(ficha.estado, 200);
+        assert.equal(ficha.json.orden.notas, dinero ? 'Depositar a CUENTA BANORTE •••• 6789 •••• 1111. CLABE •••• 4567 1205.00' : null);
+        assert.equal(ficha.json.orden.proyecto, proyecto);
+        const lista = revisar(await pedir('/compras/buscar', {}), 200, dinero);
+        assert.equal(lista.ordenes[0].proyecto, proyecto);
     }
 });

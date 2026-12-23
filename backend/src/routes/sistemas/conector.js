@@ -388,8 +388,47 @@ export function rutasConector({ exigirAlcance, conTope, listarDrive }) {
         if (req.errorCuerpoConector) return res.status(req.errorCuerpoConector).json({ error: 'No se pudo leer el cuerpo de la consulta.' });
         next();
     });
+
+    // 23-dic-2026 · De las cuatro peticiones simultáneas del Conector, solo una puede usar la base a la vez.
+    const TOPE_MS = 8000;
+    const MAX_EN_ESPERA = 3;
+    const fila = new Set();
+    let ocupada = false;
+    function tomarTurno() {
+        if (!ocupada) {
+            ocupada = true;
+            return true;
+        }
+        if (fila.size >= MAX_EN_ESPERA) return false;
+        return new Promise((resolver) => {
+            const salir = (entra) => {
+                clearTimeout(reloj);
+                fila.delete(salir);
+                resolver(entra);
+            };
+            const reloj = setTimeout(() => salir(false), TOPE_MS);
+            fila.add(salir);
+        });
+    }
+
+    // 23-dic-2026 · Pasar el turno en orden de llegada, sin volver a ejecutar peticiones vencidas.
+    function liberarTurno() {
+        const siguiente = fila.values().next().value;
+        if (siguiente) siguiente(true);
+        else ocupada = false;
+    }
+
+    // 23-dic-2026 · La espera consume parte de los ocho segundos. Un 504 no detiene la consulta en la base.
     const leer = (consulta) => async (req, res) => {
-        res.json(await conTope(consulta(req), 8000));
+        const limite = Date.now() + TOPE_MS;
+        const turno = await tomarTurno();
+        const restante = limite - Date.now();
+        if (!turno || restante <= 0) {
+            if (turno) liberarTurno();
+            return res.set('Retry-After', '1').status(503).json({ error: 'Planta está ocupada. Intenta de nuevo.' });
+        }
+        const lectura = consulta(req).finally(liberarTurno);
+        res.json(await conTope(lectura, restante));
     };
     router.post('/inventario/buscar', leer(inventario));
     router.post('/compras/buscar', leer(compras));
