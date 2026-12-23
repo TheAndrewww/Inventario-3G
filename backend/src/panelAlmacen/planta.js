@@ -11,7 +11,7 @@ import { listarPedidosPendientes } from '../controllers/pedidos.controller.js';
 import { listarPedidosEncargados, responderPedidoEncargado } from '../controllers/pedidosEncargados.controller.js';
 import { marcarPedidoEntregadoDirecto } from '../controllers/pedidos.controller.js';
 import { recibirDesdeOficina } from '../services/recibirOficina.service.js';
-import { getArticulosPendientes, getConteoHoy, registrarConteo } from '../controllers/conteosCiclicos.controller.js';
+import { getArticulosPendientes, getConteoHoy, registrarConteo, idsEnRotacion, ARTICULOS_CONTEO_DIA } from '../controllers/conteosCiclicos.controller.js';
 import { obtenerCalendarioMes } from '../controllers/calendario.controller.js';
 import { getAllData } from '../controllers/campanaControlController.js';
 import { Rechazo } from './rechazo.js';
@@ -342,6 +342,108 @@ export const serviciosPlanta = {
       body: { articulo_id, cantidad_fisica: cantidad, observaciones: nota || null },
       usuario,
     });
+    return serviciosPlanta.conteo();
+  },
+  // 23-dic-2026 (el dueño: «tablas o gráficas de exactitud, de cuántas vueltas le hemos dado») · Historial de todos
+  // los conteos: exactitud por semana (empieza en domingo), los últimos días, las vueltas a la rotación y lo que más falla.
+  async conteoHistorial() {
+    const filas = await ConteoArticulo.findAll({
+      attributes: ['articulo_id', 'diferencia', 'contado_at'],
+      include: [
+        { association: 'conteo', attributes: ['fecha'] },
+        { association: 'articulo', attributes: ['nombre', 'unidad'] },
+      ],
+      order: [['contado_at', 'ASC']],
+    });
+    const hoy = new Date().toISOString().slice(0, 10);
+    const dia = (h) => String(h.conteo?.fecha || new Date(h.contado_at).toISOString()).slice(0, 10);
+    const domingo = (f) => {
+      const d = new Date(f + 'T12:00:00Z');
+      d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+      return d.toISOString().slice(0, 10);
+    };
+    const exacto = (h) => Number(h.diferencia) === 0;
+    // Semanas: las 8 últimas, aunque alguna no tenga conteos.
+    const semanas = [];
+    for (let i = 7, base = new Date(domingo(hoy) + 'T12:00:00Z'); i >= 0; i--) {
+      const d = new Date(base);
+      d.setUTCDate(d.getUTCDate() - 7 * i);
+      semanas.push({ inicio: d.toISOString().slice(0, 10), contados: 0, exactos: 0 });
+    }
+    const porSemana = new Map(semanas.map((x) => [x.inicio, x]));
+    const porDia = new Map();
+    const veces = new Map();
+    const fallas = new Map();
+    for (const h of filas) {
+      const f = dia(h);
+      const s = porSemana.get(domingo(f));
+      if (s) {
+        s.contados++;
+        if (exacto(h)) s.exactos++;
+      }
+      const d = porDia.get(f) || { fecha: f, contados: 0, exactos: 0, faltan: 0, sobran: 0 };
+      d.contados++;
+      if (exacto(h)) d.exactos++;
+      else if (Number(h.diferencia) < 0) d.faltan++;
+      else d.sobran++;
+      porDia.set(f, d);
+      veces.set(h.articulo_id, (veces.get(h.articulo_id) || 0) + 1);
+      const a = fallas.get(h.articulo_id) || { id: h.articulo_id, nombre: h.articulo?.nombre || 'Artículo ' + h.articulo_id, unidad: h.articulo?.unidad || '', conteos: 0, fallas: 0, ultima: null };
+      a.conteos++;
+      if (!exacto(h)) {
+        a.fallas++;
+        a.ultima = Number(h.diferencia);
+      }
+      fallas.set(h.articulo_id, a);
+    }
+    // Vueltas: cuántas veces, en promedio, se ha contado cada artículo de la rotación.
+    const rotacion = await idsEnRotacion();
+    const contadosRot = rotacion.reduce((n, id) => n + (veces.get(id) || 0), 0);
+    const total = rotacion.length;
+    const exactos = filas.filter(exacto).length;
+    return {
+      total: filas.length,
+      exactos,
+      semanas,
+      dias: [...porDia.values()].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 15),
+      vueltas: {
+        articulos: total,
+        completas: total ? Math.floor(contadosRot / total) : 0,
+        avance: total ? Math.round((100 * (contadosRot % total)) / total) : 0,
+        nunca: rotacion.filter((id) => !veces.has(id)).length,
+        porDia: ARTICULOS_CONTEO_DIA,
+      },
+      fallas: [...fallas.values()]
+        .filter((a) => a.fallas)
+        .sort((a, b) => b.fallas - a.fallas || b.conteos - a.conteos)
+        .slice(0, 8)
+        .map((a) => ({ ...a, ultima: Math.round(a.ultima * 100) / 100 })),
+    };
+  },
+  // 23-dic-2026 (el dueño: «agregar SKUs que no aparecen normalmente en los conteos») · Contar cualquier artículo activo
+  // dentro del conteo de hoy: se suma a los asignados para no cerrar el día antes de tiempo.
+  async contarExtra({ articulo_id, cantidad, nota }, usuario) {
+    let c = await serviciosPlanta.conteo();
+    if (!c.id) {
+      await usar(getConteoHoy);
+      c = await serviciosPlanta.conteo();
+    }
+    if (c.items.some((a) => a.id === articulo_id)) return serviciosPlanta.contarConteo({ articulo_id, cantidad, nota }, usuario);
+    if (c.contados.some((x) => x.id === articulo_id)) throw new Rechazo('Ese artículo ya se contó hoy.');
+    const articulo = await Articulo.findOne({ where: { id: articulo_id, activo: true }, attributes: ['id'] });
+    if (!articulo) throw new Rechazo('Ese artículo no existe o está dado de baja.');
+    const sesion = await ConteoCiclico.findByPk(c.id);
+    await sesion.increment('total_asignados');
+    try {
+      await usar(registrarConteo, {
+        params: { id: String(c.id) },
+        body: { articulo_id, cantidad_fisica: cantidad, observaciones: nota || null },
+        usuario,
+      });
+    } catch (e) {
+      await sesion.decrement('total_asignados');
+      throw e;
+    }
     return serviciosPlanta.conteo();
   },
   produccion: leerTablero,
