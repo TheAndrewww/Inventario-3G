@@ -84,6 +84,9 @@ const linea = (d) => ({
 });
 const fechaMx = (f) =>
   f && new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Mexico_City' }).format(new Date(f));
+// 23-dic-2026 · La hora del movimiento (24 h, hora de México), para el historial de Entradas y salidas.
+const horaMx = (f) =>
+  f ? new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(f)) : '';
 const porId = (a, b) => a.id - b.id;
 
 export const serviciosPlanta = {
@@ -264,6 +267,8 @@ export const serviciosPlanta = {
       include: [
         { association: 'detalles', attributes: ['id', 'articulo_id', 'cantidad'], include: [detalle] },
         { association: 'camioneta', attributes: ['nombre'] },
+        // 23-dic-2026 (el dueño: «que tenga la fecha de modificación») · Quién lo registró.
+        { association: 'usuario', attributes: ['nombre'] },
       ],
       order: [
         [fn('COALESCE', col('Movimiento.fecha_recepcion'), col('Movimiento.fecha_hora')), 'DESC'],
@@ -276,6 +281,8 @@ export const serviciosPlanta = {
       folio: m.ticket_id,
       tipo: m.tipo,
       fecha: fechaMx(m.fecha_recepcion || m.fecha_hora),
+      hora: horaMx(m.fecha_recepcion || m.fecha_hora),
+      quien: m.usuario?.nombre || '',
       referencia: m.proyecto || m.camioneta?.nombre || m.destino_area || m.observaciones,
       nota: m.observaciones,
       lineas: m.detalles.map(linea),

@@ -278,6 +278,12 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
     },
   ]);
   const [ticket] = await s.tickets();
+  // 23-dic-2026 · Entradas y salidas con hora (México) y quién lo registró.
+  t.mock.method(Movimiento, 'findAll', async () => [
+    { id: 70, ticket_id: 'SC-1', tipo: 'ajuste_salida', fecha_hora: '2026-12-22T20:59:00Z', observaciones: 'Aplicado desde solicitud #1495', usuario: { nombre: 'CHARLY' }, detalles: [] },
+  ]);
+  const [mov] = await s.movimientos();
+  assert.deepEqual([mov.fecha, mov.hora, mov.quien], ['2026-12-22', '14:59', 'CHARLY']);
   assert.equal(ticket.fecha, '2026-12-15');
   assert.equal(ticket.lineas[0].listo, true);
   assert.doesNotMatch(JSON.stringify(ticket), /oculto|costo_unitario/);
