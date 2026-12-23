@@ -565,6 +565,11 @@ export const serviciosPlanta = {
     return { mensaje: 'Listo: quedó en Requisiciones y se avisó en el grupo de Compras.' };
   },
   produccion: leerTablero,
+  // 23-dic-2026 · La carpeta de producción y los tickets de la obra (los mismos servicios que usa Dirección).
+  carpetaObra: async (d) => (await import('../services/carpetaObraOficina.service.js')).carpetaDeObra(d),
+  paginaObra: async (d) => (await import('../services/carpetaObraOficina.service.js')).paginaDeArchivo(d),
+  ticketsObra: async (d) => (await import('../services/ticketsOficina.service.js')).ticketsRecientes(d),
+  paginaTicket: async (d) => (await import('../services/ticketsOficina.service.js')).paginaTicket(d),
   calendario: (mes, anio) =>
     mesCivil(mes, anio, (m, a) =>
       usar(obtenerCalendarioMes, {
