@@ -1,0 +1,379 @@
+// 23-dic-2026 · Pasar por Express y el candado real sin abrir puertos ni conectar servicios.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import http from 'node:http';
+import { duplexPair } from 'node:stream';
+import express from 'express';
+import { Op } from 'sequelize';
+import { crearB2DeMentira, ENV_B2_DE_MENTIRA } from './_b2DeMentira.js';
+
+process.env.NODE_ENV = 'production';
+process.env.DATABASE_URL = 'postgres://base-de-prueba.invalid/taller';
+const { crearPuertas, leerRegistro, errorCuerpoConector } = await import('../src/routes/sistemas/index.js');
+const { banderasPlanta, puertaConector } = await import('../src/utils/revisarConfig.js');
+const { sequelize } = await import('../src/config/database.js');
+const { Articulo, OrdenCompra, DetalleOrdenCompra, Movimiento, SolicitudCompra, ProduccionProyecto } = await import('../src/models/index.js');
+const { default: LlaveSistema } = await import('../src/models/LlaveSistema.js');
+const { default: Idempotencia } = await import('../src/models/Idempotencia.js');
+const { hoyMexico, sumarDias } = await import('../src/services/fechaInstalacion.service.js');
+
+const base = '/api/sistemas/v1/conector';
+const ambas = 'conector.leer,conector.dinero';
+const prueba = randomUUID();
+const huella = createHash('sha256').update(prueba).digest('hex');
+const otro = { LLAVE_ENTRANTE_PRUEBA_SHA256: huella, ALCANCES_PRUEBA: ambas };
+
+// 23-dic-2026 · Cualquier consulta sin doble fracasa antes de salir del proceso.
+beforeEach((t) => {
+    assert.ok('mock' in t);
+    t.mock.method(LlaveSistema, 'findOne', async () => null);
+    t.mock.method(LlaveSistema, 'create', async () => ({}));
+    t.mock.method(sequelize, 'query', async () => { throw new Error('Consulta sin simular'); });
+    t.mock.method(globalThis, 'fetch', async () => { throw new Error('Sin red'); });
+});
+
+// 23-dic-2026 · Dos flujos locales llevan los bytes de petición y respuesta, incluidos los PDF.
+function puerta({ bandera = '1', alcances = 'conector.leer', listarDrive = async () => ({ archivos: [] }), anotar = () => {} } = {}) {
+    const env = { ...otro, PUERTA_CONECTOR: bandera, LLAVE_ENTRANTE_CONECTOR_SHA256: huella, ALCANCES_CONECTOR: alcances };
+    const app = express();
+    app.use(express.json());
+    if (puertaConector(env)) app.use(base, errorCuerpoConector);
+    app.use(crearPuertas({ env, anotar, listarDrive }));
+    const servidor = http.createServer(app);
+    return (ruta, cuerpo = undefined, origen = 'conector', metodo = cuerpo === undefined ? 'GET' : 'POST') => new Promise((resolve, reject) => {
+        const [cliente, receptor] = duplexPair();
+        servidor.emit('connection', receptor);
+        const datos = cuerpo === undefined ? null : Buffer.isBuffer(cuerpo) ? cuerpo : Buffer.from(JSON.stringify(cuerpo));
+        const peticion = http.request({
+            method: metodo, path: base + ruta, createConnection: () => cliente,
+            headers: {
+                Authorization: 'Bearer ' + prueba, 'X-3G-Origen': origen,
+                ...(datos ? { 'Content-Type': 'application/json', 'Content-Length': datos.length } : {})
+            }
+        }, (res) => {
+            const partes = [];
+            res.on('data', (parte) => partes.push(parte));
+            res.on('error', reject);
+            res.on('end', () => {
+                cliente.destroy();
+                receptor.destroy();
+                const bytes = Buffer.concat(partes);
+                const tipo = res.headers['content-type'];
+                const json = tipo?.includes('application/json') ? JSON.parse(bytes.toString()) : null;
+                resolve({ estado: res.statusCode, cache: res.headers['cache-control'], tipo, json, bytes });
+            });
+        });
+        peticion.on('error', reject);
+        peticion.end(datos);
+    });
+}
+
+// 23-dic-2026 · Probar datos sensibles inventados incluso en nombres, notas y columnas anidadas.
+const instante = new Date('2024-01-01T03:20:00Z');
+const hora = '2023-12-31T21:20:00-06:00';
+const privado = { telefono: '0000000000', domicilio: 'Calle Ficticia 999', usuario: { nombre: 'PERSONAL_OCULTO' }, cuenta: 'OCULTA' };
+const articulo = { ...privado, nombre: 'Tubo', unidad: 'm', costo_unitario: '8273.19' };
+const orden = {
+    ...privado, id: 7, ticket_id: 'OC-010124-0000-00', estado: 'enviada', created_at: instante, total_estimado: '7351.24',
+    proveedor: { ...privado, nombre: 'Insumos 0000000000' },
+    observaciones: 'CLABE 000000-000000 001234; 0000000000005678; pago $7351.24; https://ejemplo.invalid/firma/OCULTA; token OCULTA'
+};
+const detalle = {
+    ...privado, orden_compra_id: 7, articulo, cantidad_solicitada: '2.25', cantidad_recibida: '1.50',
+    costo_unitario: '3333.88', subtotal: '7501.23'
+};
+const entrada = {
+    ...privado, id: 5, ticket_id: 'MOV-010124-0000-00', tipo: 'entrada_orden_compra', estado: 'completado',
+    proyecto: 'Muestra, Calle Ficticia 999', fecha_hora: instante, detalles: [{ ...privado, cantidad: '1.50', articulo }]
+};
+const obra = {
+    ...privado, id: 4, nombre: 'Taller de prueba', obra_id: '3G-00-0000', tipo_proyecto: 'Prueba',
+    etapa_actual: 'produccion', activo: true, fecha_limite: '2027-01-15', fecha_entrada: '2027-01-02'
+};
+
+// 23-dic-2026 · Revisar el JSON completo dejando solo el conteo de primer nivel.
+function revisar(r, estado = 200, dinero = false) {
+    assert.equal(r.estado, estado, JSON.stringify(r.json));
+    assert.equal(r.cache, 'no-store');
+    const { sistema, generado, sinImportes, total, ...resto } = r.json;
+    assert.equal(sistema, 'planta');
+    assert.match(generado, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-06:00$/);
+    assert.doesNotMatch(JSON.stringify(r.json), /OCULT|0000000000|Calle Ficticia|telefono|domicilio|usuario|cuenta|https?:|@/i);
+    if (!dinero) {
+        assert.equal(sinImportes, true);
+        assert.doesNotMatch(JSON.stringify(r.json), /7351\.24|8273\.19|3333\.88|7501\.23/);
+        if (total !== undefined) assert.ok(Number.isInteger(total) && Number.isInteger(r.json.paginas));
+        assert.doesNotMatch(JSON.stringify(resto), /"(?:total|precio|importe|costo|subtotal|costo_unitario|total_estimado)"/);
+    } else assert.ok(!('sinImportes' in r.json));
+    if (estado >= 400) assert.equal(typeof r.json.error, 'string');
+    return r.json;
+}
+
+// 23-dic-2026 · La puerta apagada debe pasar por las mismas respuestas, incluida la idempotencia de un POST desconocido.
+test('apagada equivale a ruta inexistente y una variable vacía no registra al Conector', async (t) => {
+    const original = process.env.PUERTA_CONECTOR;
+    t.after(() => {
+        if (original === undefined) delete process.env.PUERTA_CONECTOR;
+        else process.env.PUERTA_CONECTOR = original;
+    });
+    delete process.env.PUERTA_CONECTOR;
+    const bandera = async () => (await banderasPlanta()).find((b) => b.nombre === 'PUERTA_CONECTOR');
+    assert.deepEqual(await bandera(), { nombre: 'PUERTA_CONECTOR', encendida: false });
+    process.env.PUERTA_CONECTOR = '1';
+    assert.equal((await bandera()).encendida, true);
+    assert.deepEqual(leerRegistro({ ...otro, LLAVE_ENTRANTE_CONECTOR_SHA256: '', ALCANCES_CONECTOR: '' }), leerRegistro(otro));
+    assert.deepEqual(leerRegistro({ ...otro, LLAVE_ENTRANTE_CONECTOR_SHA256: huella, ALCANCES_CONECTOR: '' }), leerRegistro(otro));
+    for (const bandera of ['', '0', 'true']) {
+        const pedir = puerta({ bandera });
+        for (const ruta of ['/compras/7', '/compras/7/archivo', '/movimientos', '/produccion/4/archivos', '/produccion/4/contenido?archivo=de_prueba_1']) {
+            const respuesta = await pedir(ruta);
+            assert.deepEqual(respuesta, await pedir('/inexistente'));
+            assert.equal(respuesta.estado, 404);
+        }
+        for (const ruta of ['/inventario/buscar', '/compras/buscar', '/produccion/buscar']) {
+            const respuesta = await pedir(ruta, {});
+            assert.deepEqual(respuesta, await pedir('/inexistente', {}));
+            assert.equal(respuesta.estado, 400);
+        }
+    }
+});
+
+// 23-dic-2026 · Un alcance no sustituye al otro. Tampoco se pueden enviar cambios al prefijo de lectura.
+test('origen, alcances, escrituras y cupo se controlan antes de leer datos', async (t) => {
+    const idempotencia = t.mock.method(Idempotencia, 'findOne', async () => null);
+    const pedir = puerta();
+    revisar(await pedir('/movimientos', undefined, 'prueba'), 403);
+    revisar(await pedir('/movimientos', undefined, 'ajeno'), 403);
+    revisar(await pedir('/movimientos', undefined, ''), 401);
+    revisar(await puerta({ alcances: 'conector.dinero' })('/movimientos'), 403, true);
+    revisar(await pedir('/compras/7/archivo'), 403);
+    revisar(await pedir('/compras/7', {}, 'conector', 'DELETE'), 404);
+    revisar(await pedir('/inventario/buscar', {}), 500);
+    assert.equal(idempotencia.mock.callCount(), 0);
+    const limitado = puerta();
+    for (let i = 0; i < 60; i++) assert.equal((await limitado('/movimientos?pagina=0')).estado, 400);
+    revisar(await limitado('/movimientos?pagina=0'), 429);
+});
+
+// 23-dic-2026 · Los filtros y la página los resuelve la base, sin depender del permiso para ver costos.
+test('inventario con mínimos, búsqueda literal, categoría, ubicación y costo opcional', async (t) => {
+    const consultas = t.mock.method(Articulo, 'findAndCountAll', async () => ({
+        count: 51, rows: [{
+            ...articulo, id: 6, codigo_ean13: '0000001111222', categoria: { nombre: 'Metal' }, ubicacion: { codigo: 'Z-00' },
+            stock_actual: '1.25', stock_minimo: '3.00', activo: true
+        }]
+    }));
+    for (const dinero of [false, true]) {
+        const pedir = puerta(dinero ? { alcances: ambas } : {});
+        const r = revisar(await pedir('/inventario/buscar', { q: '_50%', stockBajo: true, pagina: 2 }), 200, dinero);
+        assert.deepEqual(r.articulos, [{
+            id: 6, nombre: 'Tubo', codigo: '0000001111222', categoria: 'Metal', unidad: 'm', existencia: 1.25, minimo: 3,
+            ubicacion: 'Z-00', activo: true, ...(dinero ? { costo: 8273.19 } : {})
+        }]);
+        assert.deepEqual([r.total, r.pagina, r.paginas], [51, 2, 2]);
+        const [consulta] = consultas.mock.calls.at(-1).arguments;
+        assert.equal(consulta.limit, 50);
+        assert.equal(consulta.offset, 50);
+        assert.equal(consulta.attributes.includes('costo_unitario'), dinero);
+        assert.ok(consulta.where.stock_actual[Op.lte]);
+        assert.equal(consulta.where[Op.or][2].codigo_ean13[Op.iLike], '%\\_50\\%%');
+    }
+});
+
+// 23-dic-2026 · El histórico, la ficha y el PDF usan las mismas referencias inventadas.
+function simularCompras(t) {
+    t.mock.method(OrdenCompra, 'findAndCountAll', async () => ({ count: 1, rows: [orden] }));
+    t.mock.method(OrdenCompra, 'findOne', async ({ where }) => {
+        if (where.id !== orden.id && where.ticket_id !== orden.ticket_id) return null;
+        return { ...orden, detalles: [detalle], creador: { nombre: 'Prueba' } };
+    });
+    t.mock.method(DetalleOrdenCompra, 'findAll', async () => [detalle]);
+    t.mock.method(SolicitudCompra, 'findAll', async () => [
+        { orden_compra_id: 7, pedidoOrigen: { proyecto: 'Muestra' } },
+        { orden_compra_id: 7, pedidoOrigen: { proyecto: 'Otra' } }
+    ]);
+    t.mock.method(Movimiento, 'findAll', async () => [entrada]);
+}
+
+// 23-dic-2026 · El conteo de la lista siempre va. La orden y cada artículo solo llevan importes con ambos permisos.
+test('compras históricas por id y folio, importes, notas sin cuentas y recepciones sin personal', async (t) => {
+    simularCompras(t);
+    for (const dinero of [false, true]) {
+        const pedir = puerta(dinero ? { alcances: ambas } : {});
+        const cabecera = {
+            id: 7, folio: orden.ticket_id, proveedor: 'Insumos •••', proyecto: 'Muestra · Otra', estado: 'enviada', fecha: hora,
+            ...(dinero ? { total: 7351.24 } : {})
+        };
+        const r = revisar(await pedir('/compras/buscar', { q: 'Tubo', estado: 'enviada' }), 200, dinero);
+        assert.deepEqual(r.ordenes, [{ ...cabecera, piezas: 2.25 }]);
+        assert.equal(r.total, 1);
+        for (const id of [7, orden.ticket_id]) {
+            const ficha = revisar(await pedir('/compras/' + id), 200, dinero).orden;
+            assert.match(ficha.notas, /•••• 1234; •••• 5678/);
+            assert.deepEqual(ficha, {
+                ...cabecera, notas: ficha.notas, tienePdf: true,
+                articulos: [{ nombre: 'Tubo', cantidad: 2.25, unidad: 'm', recibido: 1.5,
+                    ...(dinero ? { precio: 3333.88, importe: 7501.23 } : {}) }],
+                recepciones: [{ fecha: hora, articulo: 'Tubo', cantidad: 1.5 }]
+            });
+        }
+    }
+});
+
+// 23-dic-2026 · Generar los bytes con archivoOrden y sustituir la carga de imágenes para que no haya red.
+test('el PDF requiere dinero y respeta la segunda comprobación de Oficina', async (t) => {
+    simularCompras(t);
+    const pedir = puerta({ alcances: ambas });
+    const pdf = await pedir('/compras/' + orden.ticket_id + '/archivo');
+    assert.equal(pdf.estado, 200);
+    assert.equal(pdf.cache, 'no-store');
+    assert.equal(pdf.tipo, 'application/pdf');
+    assert.equal(pdf.bytes.subarray(0, 5).toString(), '%PDF-');
+    const noExiste = revisar(await pedir('/compras/8/archivo'), 404, true);
+    t.mock.method(OrdenCompra, 'findOne', async ({ where }) => where.estado ? null : orden);
+    assert.equal(revisar(await pedir('/compras/7/archivo'), 404, true).error, noExiste.error);
+});
+
+// 23-dic-2026 · Comparar días completos en México, el rango máximo y los 30 días por omisión.
+test('movimientos por artículo y obra, sin el autor ni el costo, con 92 días inclusivos', async (t) => {
+    const historial = t.mock.method(Movimiento, 'findAndCountAll', async () => ({ count: 1, rows: [entrada] }));
+    const log = [];
+    const pedir = puerta({ anotar: (fila) => log.push(fila) });
+    const r = revisar(await pedir('/movimientos?desde=2026-10-01&hasta=2026-12-31&articulo=Tubo&proyecto=Muestra&pagina=1'));
+    assert.deepEqual(r.movimientos, [{
+        id: 5, folio: entrada.ticket_id, fecha: hora, tipo: entrada.tipo, estado: entrada.estado, proyecto: 'Muestra, •••',
+        articulos: [{ nombre: 'Tubo', cantidad: 1.5, unidad: 'm' }]
+    }]);
+    const [consulta] = historial.mock.calls[0].arguments;
+    assert.equal(consulta.where.fecha_hora[Op.gte].toISOString(), '2026-10-01T06:00:00.000Z');
+    assert.equal(consulta.where.fecha_hora[Op.lt].toISOString(), '2027-01-01T06:00:00.000Z');
+    assert.equal(consulta.bind.proyecto, '%Muestra%');
+    assert.equal(consulta.bind.busqueda, '%Tubo%');
+    assert.doesNotMatch(JSON.stringify(log), /Tubo|Muestra/);
+    assert.equal(log[0].ruta, base + '/movimientos');
+    revisar(await pedir('/movimientos'));
+    const rango = historial.mock.calls[1].arguments[0].where.fecha_hora;
+    assert.equal(rango[Op.gte].toISOString().slice(0, 10), sumarDias(hoyMexico(), -29));
+    assert.equal(rango[Op.lt].toISOString().slice(0, 10), sumarDias(hoyMexico(), 1));
+});
+
+// 23-dic-2026 · Una obra con pedido abierto destaca aunque otra tenga el mismo nombre.
+test('producción distingue obra, etapa, fecha límite y material por ID 3G', async (t) => {
+    const cerrada = { ...obra, id: 6, obra_id: null, etapa_actual: 'completado', fecha_limite: null };
+    const consulta = t.mock.method(ProduccionProyecto, 'findAndCountAll', async () => ({ count: 2, rows: [obra, cerrada] }));
+    t.mock.method(sequelize, 'query', async () => [[obra, { ...obra, id: 3, obra_id: null }]]);
+    t.mock.method(Movimiento, 'findAll', async () => [{ obra_id: obra.obra_id, proyecto: obra.nombre }]);
+    const pedir = puerta();
+    const r = revisar(await pedir('/produccion/buscar', { estado: 'todas', q: 'Taller' }));
+    assert.deepEqual(r.proyectos, [
+        { id: 4, id3g: obra.obra_id, nombre: obra.nombre, tipo: 'Prueba', etapa: 'produccion',
+            cerrada: false, fechaLimite: '2027-01-15', material: { pendiente: true } },
+        { id: 6, id3g: null, nombre: obra.nombre, tipo: 'Prueba', etapa: 'completado',
+            cerrada: true, fechaLimite: null, material: { pendiente: false } }
+    ]);
+    for (const estado of ['en-curso', 'cerrada']) {
+        revisar(await pedir('/produccion/buscar', { estado }));
+        const { where } = consulta.mock.calls.at(-1).arguments[0];
+        assert.equal(where.activo, true);
+        assert.equal(where.etapa_actual[Op.in].includes('instalacion'), estado === 'cerrada');
+    }
+});
+
+// 23-dic-2026 · Listar dos orígenes en memoria y rechazar cualquier archivo que no figure en esa obra.
+test('producción entrega solo bytes del almacén, omite tickets y para Drive devuelve 409', async (t) => {
+    for (const [k, v] of Object.entries(ENV_B2_DE_MENTIRA)) {
+        const previo = process.env[k];
+        process.env[k] = v;
+        t.after(() => {
+            if (previo === undefined) delete process.env[k];
+            else process.env[k] = previo;
+        });
+    }
+    const b2 = crearB2DeMentira();
+    const pdf = Buffer.from('%PDF-1.4\n% Prueba\n%%EOF');
+    const clave = 'taller/produccion/obra-4/Plano.pdf';
+    b2.objetos.set(clave, { pdf, tipo: 'application/pdf', modificado: instante.toISOString() });
+    b2.objetos.set(clave.replace('Plano', 'TICKET'), b2.objetos.get(clave));
+    t.mock.method(globalThis, 'fetch', b2.pedir);
+    t.mock.method(ProduccionProyecto, 'findOne', async ({ where }) => where.id === obra.id ? { ...obra, drive_folder_id: 'carpeta_de_prueba' } : null);
+    const drive = { ...privado, id: 'archivo_de_prueba', nombre: 'Plano 0000000000.pdf', mimeType: 'application/pdf',
+        creado: instante, categoria: 'manufactura', link: 'https://ejemplo.invalid/OCULTA' };
+    const pedir = puerta({ listarDrive: async () => ({ archivos: [drive, { ...drive, id: 'ticket_de_prueba', categoria: 'ticket' }] }) });
+    const r = revisar(await pedir('/produccion/4/archivos'));
+    assert.deepEqual(r.proyecto, { id: obra.id, nombre: obra.nombre, id3g: obra.obra_id });
+    assert.equal(r.archivos.length, 2);
+    const almacen = r.archivos.find((a) => a.origen === 'almacen');
+    assert.deepEqual(almacen, { id: almacen.id, nombre: 'Plano.pdf', mime: 'application/pdf', origen: 'almacen', fecha: hora });
+    assert.deepEqual(r.archivos.find((a) => a.origen === 'drive'), {
+        id: drive.id, nombre: 'Plano •••.pdf', mime: 'application/pdf', fecha: hora, origen: 'drive', driveId: drive.id
+    });
+    const contenido = '/produccion/4/contenido?archivo=';
+    assert.equal(revisar(await pedir(contenido + drive.id), 409).driveId, drive.id);
+    const archivo = await pedir(contenido + almacen.id);
+    assert.equal(archivo.estado, 200);
+    assert.equal(archivo.cache, 'no-store');
+    assert.equal(archivo.tipo, 'application/pdf');
+    assert.deepEqual(archivo.bytes, pdf);
+    const ausente = revisar(await pedir('/produccion/5/archivos'), 404);
+    b2.objetos.delete(clave);
+    for (const id of ['ticket_de_prueba', 'archivo_inventado', almacen.id]) {
+        assert.equal(revisar(await pedir(contenido + id), 404).error, ausente.error);
+    }
+    assert.equal(b2.llamadas.filter(([, k]) => k).length, 1);
+});
+
+// 23-dic-2026 · Rechazar formatos y rangos inválidos antes de pedir datos a los modelos.
+test('validación estricta de cuerpos, parámetros, fechas, páginas y estados', async () => {
+    const pedir = puerta();
+    revisar(await pedir('/inventario/buscar', Buffer.from('{"q":"OCULTO')), 400);
+    revisar(await pedir('/inventario/buscar', Buffer.from('{'), 'prueba'), 403);
+    for (const datos of [[], { q: null }, { q: 'a'.repeat(101) }, { stockBajo: 1 }, { pagina: '2' },
+        { pagina: null }, { pagina: 1.1 }, { pagina: 1000001 }, { dinero: true }]) {
+        revisar(await pedir('/inventario/buscar', datos), 400);
+    }
+    for (const datos of [{ desde: '2026-02-29' }, { hasta: '' }, { desde: '2026-11-02', hasta: '2026-11-01' },
+        { estado: 'todas' }, { hasta: ['2026-12-01'] }]) revisar(await pedir('/compras/buscar', datos), 400);
+    revisar(await pedir('/compras/buscar?q=nombre', {}), 400);
+    revisar(await pedir('/produccion/buscar', { estado: 'abierta' }), 400);
+    for (const ruta of ['/movimientos?desde=2026-01-01&hasta=2026-04-03', '/movimientos?pagina=1&pagina=2',
+        '/movimientos?articulo=a&articulo=b', '/movimientos?proyecto=' + 'a'.repeat(101), '/movimientos?desde=mal',
+        '/compras/0', '/compras/2147483648', '/compras/OC-%20', '/produccion/4/archivos?q=x', '/produccion/1.1/archivos',
+        '/produccion/1/contenido', '/produccion/1/contenido?archivo=../a', '/produccion/4/contenido?archivo=a&archivo=b']) {
+        revisar(await pedir(ruta), 400);
+    }
+});
+
+// 23-dic-2026 · Dejar que Sequelize arme sus consultas para comprobar filtros y conteos sin llegar a Postgres.
+test('solo SELECT, búsquedas antes del corte de 50, sin empleados ni columnas de dinero', async (t) => {
+    const consultas = [];
+    t.mock.method(sequelize, 'query', async (sql, opciones) => {
+        consultas.push({ sql, opciones });
+        return opciones.plain ? { count: 0 } : [];
+    });
+    const pedir = puerta();
+    revisar(await pedir('/inventario/buscar', { stockBajo: true }));
+    revisar(await pedir('/compras/buscar', { q: 'Prueba% $12', pagina: 2 }));
+    revisar(await pedir('/compras/buscar', { desde: '2020-04-01', hasta: '2020-04-02' }));
+    revisar(await pedir('/movimientos?articulo=Tubo&proyecto=Muestra'));
+    revisar(await pedir('/produccion/buscar', { q: 'Taller' }));
+    assert.equal(consultas.length, 10);
+    for (const { sql } of consultas) {
+        assert.match(sql, /^SELECT /);
+        assert.doesNotMatch(sql, /costo_unitario|total_estimado|subtotal|usuarios|telefono|domicilio/i);
+        if (!sql.includes('count(')) assert.match(sql, /LIMIT 50/);
+    }
+    const ordenes = consultas.filter(({ sql }) => sql.includes('FROM "ordenes_compra"'));
+    assert.equal(ordenes.length, 4);
+    for (const { sql, opciones } of ordenes.filter(({ sql }) => sql.includes('ILIKE'))) {
+        assert.match(sql, /"ticket_id" ILIKE/);
+        assert.match(sql, /"proveedor"\."nombre" ILIKE/);
+        assert.match(sql, /m\.proyecto ILIKE \$busqueda/);
+        assert.match(sql, /a\.nombre ILIKE \$busqueda/);
+        assert.equal(opciones.bind.busqueda, '%Prueba\\% $12%');
+        assert.doesNotMatch(sql, /Prueba/);
+        assert.doesNotMatch(sql, /"created_at" [<>]/);
+        if (!sql.includes('count(')) assert.match(sql, /OFFSET 50/);
+    }
+    assert.ok(ordenes.some(({ sql }) => sql.includes('2020-04-03 06:00:00')));
+});

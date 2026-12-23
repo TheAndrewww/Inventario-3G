@@ -15,8 +15,8 @@ import './src/models/index.js'; // Importar modelos y relaciones
 import { iniciarCronJobs } from './src/utils/cronJobs.js';
 import { ejecutarAutoMigracion } from './src/utils/autoMigrate.js';
 import { verificarToken, esAdministrador, verificarTokenOpcional } from './src/middleware/auth.middleware.js';
-import { avisarConfigAlArrancar, cerrarSiFalta, cerrarTerminalSiFalta, cuerpoSalud } from './src/utils/revisarConfig.js';
-import crearPuertas from './src/routes/sistemas/index.js';
+import { avisarConfigAlArrancar, cerrarSiFalta, cerrarTerminalSiFalta, cuerpoSalud, puertaConector } from './src/utils/revisarConfig.js';
+import crearPuertas, { PREFIJO_CONECTOR, errorCuerpoConector } from './src/routes/sistemas/index.js';
 import { crearRutasCalidad, PREFIJO_CALIDAD } from './src/routes/calidad.routes.js';
 import { crearRutasVistaUnica, PREFIJO_VISTA_UNICA } from './src/routes/vistaUnica.routes.js';
 
@@ -103,6 +103,8 @@ if (process.env.PANEL_ALMACEN_CONSULTA === '1') {
 }
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// 23-dic-2026 · Un JSON inválido del Conector debe pasar por el candado sin ir al registro general de errores.
+if (puertaConector()) app.use(PREFIJO_CONECTOR, errorCuerpoConector);
 
 // Servir archivos estáticos ANTES de otros middlewares (QR, imágenes)
 app.use('/uploads', express.static('uploads'));

@@ -34,6 +34,11 @@
  *       forma de la respuesta en preparados.js)
  *   POST /api/sistemas/v1/calidad/sugerencias  alcance «calidad.sugerir»  lo que dijo la llamada de las 16:00 a Calidad
  *       (28-oct; origen «operacion»). Solo con PANEL_CALIDAD: apagada responde 404 como cualquier puerta que no existe.
+ *   23-dic-2026 · Consultas de Planta con PUERTA_CONECTOR=1, origen «conector» y alcance «conector.leer».
+ *   Bajo /api/sistemas/v1/conector, los POST solo buscan y no piden Idempotency-Key.
+ *     POST /inventario/buscar · /compras/buscar · /produccion/buscar
+ *     GET /compras/:id · /compras/:id/archivo · /movimientos · /produccion/:id/archivos · /produccion/:id/contenido
+ *     «conector.dinero» permite ver importes y descargar el PDF de compra. Las listas traen 50 por página.
  *
  * Cómo se entra (igual en los cinco sistemas):
  *   - «Authorization: Bearer <llave>» y «X-3G-Origen: <sistema>» (inicio, cuentas, finanzas, ventas…).
@@ -57,7 +62,9 @@ import { Op } from 'sequelize';
 import { sequelize } from '../../config/database.js';
 import LlaveSistema from '../../models/LlaveSistema.js';
 import Idempotencia from '../../models/Idempotencia.js';
-import { cuerpoSalud, isoMexico } from '../../utils/revisarConfig.js';
+import { cuerpoSalud, isoMexico, puertaConector } from '../../utils/revisarConfig.js';
+// 23-dic-2026 · El Conector comparte la autenticación y el cupo de las demás puertas.
+import { prepararConector, rutasConector } from './conector.js';
 // 11-dic-2026 · Dirección ve la lista y el destino de la salida que espera autorización.
 import { esSolicitudSalidaSinTicket, nombreDestinoSalida, salidaSinTicketActiva } from '../../utils/salidaSinTicket.js';
 import { registrarBitacora } from './bitacora.js';
@@ -80,6 +87,14 @@ export const ALCANCE_REABRIR = 'produccion.reabrir';
 
 export const PREFIJO_INICIO = '/api/inicio3g/v1';
 export const PREFIJO_SISTEMAS = '/api/sistemas/v1';
+// 23-dic-2026 · Identificar también las búsquedas que Express no pudo interpretar.
+export const PREFIJO_CONECTOR = `${PREFIJO_SISTEMAS}/conector`;
+export function errorCuerpoConector(err, req, res, next) {
+    if (!err.type || err.status < 400 || err.status >= 500) return next(err);
+    req.errorCuerpoConector = err.status;
+    next();
+}
+
 const LIMITE_POR_MINUTO = 60;
 const ESPERA_BASE_MS = 2000; // la respuesta completa debe tardar menos de 3 s
 const MAX_LISTA = 50;
@@ -100,6 +115,8 @@ export const leerRegistro = (env = process.env) => {
         const origen = m[1].toLowerCase().replace(/_/g, '-');
         const huella = String(valor || '').trim().toLowerCase();
         const alcances = String(env[`ALCANCES_${m[1]}`] || '').split(/[\s,]+/).map((a) => a.trim()).filter(Boolean);
+        // 23-dic-2026 · Las variables vacías no deben dar de alta al Conector.
+        if (origen === 'conector' && (!huella || !alcances.length)) continue;
         registro.set(origen, { origen, huella: /^[0-9a-f]{64}$/.test(huella) ? Buffer.from(huella, 'hex') : null, alcances });
     }
     return registro;
@@ -486,8 +503,9 @@ export const llavesPlanta = async (registro) => {
  * @param {Function} [opciones.anotar] (fila) => void, registro sin datos personales
  * @param {Function} [opciones.leerFallas] (obras) => Map id → falla del calendario, para /produccion/preparados
  *        (por omisión leerFallasDelCalendario; las pruebas pasan uno en memoria)
+ * @param {Function} [opciones.listarDrive] listado en memoria para las pruebas del Conector (23-dic-2026)
  */
-export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => {
+export const crearPuertas = ({ env = process.env, anotar, leerFallas, listarDrive } = {}) => {
     const router = express.Router();
     const registro = leerRegistro(env);
     const escribir = anotar || ((fila) => console.log('[puerta] ' + JSON.stringify(fila)));
@@ -501,14 +519,19 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas } = {}) => 
             escribir({
                 hora: isoMexico(),
                 origen: req.puerta ? req.puerta.origen : (/^[a-z0-9-]{2,30}$/.test(req.puertaOrigen || '') ? req.puertaOrigen : '—'),
-                ruta,
+                // 23-dic-2026 · En la consulta nueva solo se registra el patrón, sin el id ni el folio.
+                ruta: req.rutaConector ? req.rutaConector + (req.route?.path || '') : ruta,
                 codigo: res.statusCode,
                 ms: Date.now() - inicio
             });
         });
         next();
     });
+    // 23-dic-2026 · Dar el mismo formato a los errores del candado y a las consultas, solo si se abrió la puerta.
+    if (puertaConector(env)) router.use(PREFIJO_CONECTOR, prepararConector);
     router.use([PREFIJO_INICIO, PREFIJO_SISTEMAS], autenticarPuerta(registro));
+    // 23-dic-2026 · Las búsquedas son lecturas. No deben crear registros de idempotencia ni aceptar escrituras.
+    if (puertaConector(env)) router.use(PREFIJO_CONECTOR, exigirAlcance('conector.leer'), rutasConector({ exigirAlcance, conTope, listarDrive }));
     // Por inicio3g solo se lee
     router.use(PREFIJO_INICIO, (req, res, next) => (['GET', 'HEAD'].includes(req.method)
         ? next()

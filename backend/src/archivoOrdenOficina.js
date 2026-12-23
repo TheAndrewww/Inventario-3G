@@ -78,10 +78,15 @@ async function pdfDe(orden, huella) {
   }
 }
 
+// 23-dic-2026 · La ficha y la descarga deben coincidir sobre qué órdenes tienen PDF.
+export const ESTADOS_PDF_ORDEN = ['enviada', 'parcial', 'recibida'];
+
 let motor;
+// 23-dic-2026 · La descarga completa no requiere página ni revisión de la vista previa.
+/** @param {{ id: number, folio: string, modo: string, pagina?: number, version?: string }} datos */
 export async function archivoOrden({ id, folio, modo, pagina, version }, visibles, modelo = OrdenCompra) {
   const orden = await modelo.findOne({
-    where: { ...visibles, id, ticket_id: folio, estado: { [Op.in]: ['enviada', 'parcial', 'recibida'] } },
+    where: { ...visibles, id, ticket_id: folio, estado: { [Op.in]: ESTADOS_PDF_ORDEN } },
     attributes: ['id', 'ticket_id', 'created_at', 'fecha_llegada_estimada'],
     include: [
       { model: Proveedor, as: 'proveedor', attributes: ['nombre'] },

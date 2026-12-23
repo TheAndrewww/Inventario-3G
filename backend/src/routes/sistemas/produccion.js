@@ -119,12 +119,13 @@ const MAX_TICKETS_LEIDOS = 2000;
 const MAX_SOLICITUDES_LEIDAS = 1000;
 const CLAVE_FOTO = 'produccion_fechas_instalacion'; // la de fechaInstalacion.service.js (revisarAdelantos)
 const CLAVE_DETALLE = 'produccion_fechas_detalle'; // la misma pasada: [tipoCita, cimentación] por obra (6-nov-2026)
-const ETAPAS_CERRADAS = ['instalacion', 'completado'];
-const ETAPAS_EN_CURSO = ['pendiente', 'diseno', 'compras', 'produccion'];
+// 23-dic-2026 · El Conector consulta las mismas etapas y excluye las mismas cancelaciones.
+export const ETAPAS_CERRADAS = ['instalacion', 'completado'];
+export const ETAPAS_EN_CURSO = ['pendiente', 'diseno', 'compras', 'produccion'];
 const TICKETS_ABIERTOS = ['pendiente', 'aprobado']; // los del aviso de las 16:00 (tickets-abiertos)
 const ORDENES_ABIERTAS = ['pendiente_aprobacion', 'borrador', 'enviada', 'parcial'];
 const ORDENES_EN_CAMINO = ['enviada', 'parcial'];
-const SIN_CANCELADOS = { [Op.or]: [{ tipo_proyecto: null }, { tipo_proyecto: { [Op.notILike]: 'CANCELADO%' } }] };
+export const SIN_CANCELADOS = { [Op.or]: [{ tipo_proyecto: null }, { tipo_proyecto: { [Op.notILike]: 'CANCELADO%' } }] };
 
 // Solo estas columnas salen de la base (nada de archivos, carpetas de Drive ni descripción libre).
 const CAMPOS_OBRA = [
@@ -673,11 +674,12 @@ export const leerEstado = async (req, { ahora = new Date() } = {}) => {
  * Tickets abiertos (los más nuevos primero), con su ID 3G si lo trae (`movimientos.obra_id` va fuera del modelo, como en
  * obraId.service.js; server.js crea la columna al arrancar). `raw` para que la columna llegue tal cual.
  */
-const leerTicketsAbiertos = () => Movimiento.findAll({
+// 23-dic-2026 · Para saber si falta material basta con la referencia de cada pedido, sin recortar por antigüedad.
+export const leerTicketsAbiertos = ({ soloReferencias = false } = {}) => Movimiento.findAll({
     where: { tipo: 'pedido', estado: { [Op.in]: TICKETS_ABIERTOS } }, // índice de tipo
-    attributes: ['id', 'ticket_id', 'proyecto', 'estado', 'fecha_hora', 'obra_id'],
+    attributes: soloReferencias ? ['proyecto', 'obra_id'] : ['id', 'ticket_id', 'proyecto', 'estado', 'fecha_hora', 'obra_id'],
     order: [['fecha_hora', 'DESC'], ['id', 'DESC']],
-    limit: MAX_TICKETS_LEIDOS,
+    ...(soloReferencias ? {} : { limit: MAX_TICKETS_LEIDOS }),
     raw: true
 });
 
@@ -685,7 +687,8 @@ const leerTicketsAbiertos = () => Movimiento.findAll({
  * Las obras abiertas, todas (no solo las de la página), para saber de quién es cada ticket: activas, sin cancelar y sin
  * entregar, con su ID 3G. Los mismos criterios que obrasAbiertas de obraId.service.js; solo id, nombre y obra_id.
  */
-const leerObrasAbiertas = async () => {
+// 23-dic-2026 · Resolver también los homónimos que quedan fuera de la página del Conector.
+export const leerObrasAbiertas = async () => {
     const [filas] = await sequelize.query(
         `SELECT id, nombre, obra_id FROM produccion_proyectos
           WHERE activo = true AND etapa_actual <> 'completado'
@@ -851,24 +854,31 @@ const leerOrdenesDelDia = async (hoy, { conJulia = false, avisos = [] } = {}) =>
             limit: MAX_LISTA
         });
     }
+    // 23-dic-2026 · Mantener el tope del material del día al compartir la consulta de proyectos.
+    const proyectosDeOrden = await leerProyectosDeOrdenes(ordenes, sinDatos, 500);
+    const nombresCortos = await leerNombresCortos(ordenes.map((o) => o.proveedor));
+    return ordenesDelDia(ordenes, proyectosDeOrden, hoy, { fechasJulia, nombresCortos });
+};
+
+// 23-dic-2026 · Una compra puede surtir varios proyectos. La relación viene de los pedidos de origen.
+export const leerProyectosDeOrdenes = async (ordenes, limpiar, limite = null) => {
     const proyectosDeOrden = new Map();
     if (ordenes.length) {
         const sols = await SolicitudCompra.findAll({
             where: { orden_compra_id: { [Op.in]: ordenes.map((o) => o.id) } },
             attributes: ['orden_compra_id'],
             include: [{ model: Movimiento, as: 'pedidoOrigen', attributes: ['proyecto'], required: true }],
-            limit: 500
+            ...(limite ? { limit: limite } : {})
         });
         for (const s of sols) {
-            const nombre = sinDatos(s.pedidoOrigen?.proyecto, 200);
+            const nombre = limpiar(s.pedidoOrigen?.proyecto, 200);
             if (!nombre) continue;
             const set = proyectosDeOrden.get(s.orden_compra_id) || new Set();
             set.add(nombre);
             proyectosDeOrden.set(s.orden_compra_id, set);
         }
     }
-    const nombresCortos = await leerNombresCortos(ordenes.map((o) => o.proveedor));
-    return ordenesDelDia(ordenes, proyectosDeOrden, hoy, { fechasJulia, nombresCortos });
+    return proyectosDeOrden;
 };
 
 /** GET /produccion/en-curso → { codigo, cuerpo } */

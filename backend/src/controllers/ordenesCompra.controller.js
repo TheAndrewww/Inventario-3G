@@ -3172,6 +3172,13 @@ export const recibirMercancia = async (req, res) => {
   }
 };
 
+// 23-dic-2026 · Reusar el historial con las columnas de cada lector, sin mandar usuarios al Conector.
+export const recepcionesDeOrden = (id, seleccion) => Movimiento.findAll({
+  where: { orden_compra_id: id, tipo: 'entrada_orden_compra' },
+  ...seleccion,
+  order: [['fecha_hora', 'ASC']]
+});
+
 /**
  * Obtener historial de recepciones de una orden de compra
  */
@@ -3190,11 +3197,7 @@ export const obtenerHistorialRecepciones = async (req, res) => {
     }
 
     // Obtener todos los movimientos de tipo entrada_orden_compra para esta orden
-    const recepciones = await Movimiento.findAll({
-      where: {
-        orden_compra_id: id,
-        tipo: 'entrada_orden_compra'
-      },
+    const recepciones = await recepcionesDeOrden(id, {
       include: [
         {
           model: Usuario,
@@ -3212,8 +3215,7 @@ export const obtenerHistorialRecepciones = async (req, res) => {
             }
           ]
         }
-      ],
-      order: [['fecha_hora', 'ASC']]
+      ]
     });
 
     // Construir resumen

@@ -69,7 +69,11 @@ export async function stockBajoOficina({ articulos = Articulo, categorias = Cate
   };
 }
 
-export async function inventarioOficina(b = {}, modelo = Articulo) {
+// 23-dic-2026 · Buscar el texto literal en todas las listas, incluso si contiene % o _.
+export const patronBusqueda = (q) => '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
+
+// 23-dic-2026 · El servidor elige columnas y tamaño de página. Oficina conserva sus 60 y su búsqueda de siempre.
+export async function inventarioOficina(b = {}, modelo = Articulo, { limite = 60, seleccion = null, buscarCodigo = false } = {}) {
   if (b.completo === true) return stockBajoOficina({ todos: b.bajo !== true });
   const where = { activo: true };
   if (b.bajo === true) where.stock_actual = { [Op.lte]: col('stock_minimo') };
@@ -78,14 +82,14 @@ export async function inventarioOficina(b = {}, modelo = Articulo) {
     .trim()
     .slice(0, 100);
   if (q) {
-    const patron = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
+    const patron = patronBusqueda(q);
     where[Op.or] = [{ nombre: { [Op.iLike]: patron } }, { sku: { [Op.iLike]: patron } }];
+    if (buscarCodigo) where[Op.or].push({ codigo_ean13: { [Op.iLike]: patron } });
   }
   const pagina = entero(b.pagina) ? Math.min(Number(b.pagina), 1000000) : 1;
-  const limite = 60;
   const { rows, count } = await modelo.findAndCountAll({
     where,
-    attributes: camposArticulo,
+    ...(seleccion || { attributes: camposArticulo }),
     order: [
       ['nombre', 'ASC'],
       ['id', 'ASC'],
@@ -95,6 +99,17 @@ export async function inventarioOficina(b = {}, modelo = Articulo) {
     raw: true,
   });
   return { articulos: rows, pagina, paginas: Math.ceil(count / limite), total: count };
+}
+
+// 23-dic-2026 · Compartir los renglones sin traer los contactos ni imponer los 90 días de Oficina al Conector.
+export function detallesDeCompras(ids, { articulo = false, importes = false } = {}) {
+  return DetalleOrdenCompra.findAll({
+    where: { orden_compra_id: ids },
+    attributes: ['id', 'orden_compra_id', 'articulo_id', 'cantidad_solicitada', 'cantidad_recibida',
+      ...(importes ? ['costo_unitario', 'subtotal'] : [])],
+    ...(articulo ? { include: [{ model: Articulo, as: 'articulo', attributes: ['nombre', 'unidad'] }] } : {}),
+    order: [['id', 'ASC']],
+  });
 }
 
 // Las fichas y los PDF consultan la misma ventana de órdenes.
@@ -153,11 +168,8 @@ export async function comprasOficina() {
       order: [['id', 'DESC']],
     }),
   ]);
-  const detalles = await DetalleOrdenCompra.findAll({
-    where: { orden_compra_id: ordenes.map((o) => o.id) },
-    attributes: ['id', 'orden_compra_id', 'articulo_id', 'cantidad_solicitada', 'cantidad_recibida'],
-    order: [['id', 'ASC']],
-  });
+  // 23-dic-2026 · Oficina sigue usando los mismos campos y el mismo orden.
+  const detalles = await detallesDeCompras(ordenes.map((o) => o.id));
   const ids = [...new Set([...solicitudes, ...detalles].map((x) => x.articulo_id).filter(Boolean))];
   const articulos = ids.length
     ? await Articulo.findAll({
