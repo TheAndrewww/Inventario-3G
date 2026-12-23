@@ -22,7 +22,9 @@ export const TEXTO_ESTADO = {
     pagada: { texto: 'Pagada', tono: 'info' },
     pedida: { texto: 'Pedida al proveedor', tono: 'info' },
     llego: { texto: 'Llegó', tono: 'ok' },
-    vencida: { texto: 'Vencida: no llegó en su plazo', tono: 'mal' }
+    vencida: { texto: 'Vencida: no llegó en su plazo', tono: 'mal' },
+    // 23-dic-2026 · Avisaron en el grupo de Requisiciones que llegó, sin dejar claro qué o cuánto (origen «whatsapp»).
+    por_confirmar: { texto: 'Avisaron por WhatsApp que llegó: falta registrarlo', tono: 'aviso' }
 };
 
 const SI = ['1', 'true', 'si', 'sí', 'on'];

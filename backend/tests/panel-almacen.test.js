@@ -221,7 +221,17 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
       },
     ];
   });
+  // 23-dic-2026 · Aviso de WhatsApp «llegó» sin registrar: sale en la orden; uno anterior a la última entrada no.
+  const OrdenSeguimiento = (await import('../src/models/OrdenSeguimiento.js')).default;
+  t.mock.method(OrdenSeguimiento, 'findAll', async ({ where }) => {
+    assert.deepEqual([where.origen, where.estado], ['whatsapp', 'por_confirmar']);
+    return [{ orden_id: 31, fecha: '2026-12-22T18:00:00Z', nota: 'ya llegó la lona', datos: { quien: 'Charly' } }, { orden_id: 31, fecha: '2026-12-20T18:00:00Z', nota: 'viejo' }];
+  });
+  t.mock.method(Movimiento, 'findAll', async () => [{ orden_compra_id: 31, fecha_hora: '2026-12-21T10:00:00Z' }]);
   const [orden] = await s.recepciones();
+  assert.deepEqual(orden.avisoWhatsapp, { texto: 'ya llegó la lona', quien: 'Charly', fecha: '2026-12-22T18:00:00Z', sugeridas: [] });
+  t.mock.method(Movimiento, 'findAll', async () => [{ orden_compra_id: 31, fecha_hora: '2026-12-23T10:00:00Z' }]);
+  assert.equal((await s.recepciones())[0].avisoWhatsapp, undefined);
   assert.equal(orden.lineas[0].faltan, 0.2);
   assert.equal(orden.proveedor, 'Proveedor');
   assert.doesNotMatch(JSON.stringify(orden), /oculto|costo_unitario/);

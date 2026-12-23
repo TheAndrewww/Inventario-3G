@@ -22,6 +22,7 @@ import BitacoraAviso from '../models/BitacoraAviso.js';
 import { ORIGENES_BITACORA } from './sistemas/bitacora.js';
 import { anotarLatido } from './sistemas/latidos.js';
 import { llegadaConDatos } from '../models/OrdenSeguimiento.js';
+import { montarAlmacenWhatsapp } from './almacenWhatsapp.js';
 import { puedeCambiarDecision, ROLES_CANCELAN } from '../utils/ordenesWhatsapp.js';
 // 10-dic-2026 · El bot informa de la lectura operativa y conserva fechas históricas si falta una hoja.
 import { taller2027SinDrive } from '../config/taller2027.js';
@@ -172,6 +173,8 @@ const verificarPuente = (req, res, next) => {
 };
 
 router.use(verificarPuente);
+// 23-dic-2026 · Lo que Charly escribe en el grupo de REQUISICIONES entra a Planta (requisiciones y llegadas).
+montarAlmacenWhatsapp(router);
 
 /**
  * GET /api/avisos-whatsapp/pendientes
