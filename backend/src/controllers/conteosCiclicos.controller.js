@@ -53,6 +53,10 @@ const obtenerIdsElegiblesParaCuota = async (cuota) => {
     return arts.map(a => a.id);
 };
 
+// 23-dic-2026 · Los artículos que entran en la rotación del conteo (para contar vueltas desde el panel de Almacén).
+export const idsEnRotacion = async () => [...new Set((await Promise.all(CUOTAS_CONTEO.map(obtenerIdsElegiblesParaCuota))).flat())];
+export const ARTICULOS_CONTEO_DIA = ARTICULOS_POR_DIA;
+
 // Seleccionar artículos para un nuevo conteo, aplicando cuotas por (almacén, sección).
 // idsExcluir: artículos ya contados hoy en sesiones previas del mismo día.
 const seleccionarArticulosParaConteo = async (idsExcluir = []) => {

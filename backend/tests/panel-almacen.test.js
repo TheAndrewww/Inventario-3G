@@ -37,6 +37,8 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       etiquetas: async (ids) => ({ ids }),
       iniciarConteo: async () => ({ id: 3 }),
       contarConteo: async (b, u) => ({ ...b, quien: u.id }),
+      contarExtra: async (b, u) => ({ ...b, extra: true, quien: u.id }),
+      conteoHistorial: async () => ({ total: 2 }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -99,6 +101,12 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   assert.deepEqual(await dato('iniciarConteo', {}), [200, { id: 3 }]);
   assert.deepEqual(await dato('contarConteo', { articulo_id: 5, cantidad: '0', nota: ' rota ' }), [200, { articulo_id: 5, cantidad: 0, nota: 'rota', quien: 7 }]);
   assert.deepEqual(await dato('contarConteo', { articulo_id: 5, cantidad: 12.5 }), [200, { articulo_id: 5, cantidad: 12.5, nota: null, quien: 7 }]);
+  // 23-dic-2026 · Historial del conteo y contar un artículo fuera de la rotación (mismas reglas de captura).
+  assert.deepEqual(await dato('conteoHistorial', {}), [200, { total: 2 }]);
+  assert.equal((await enviar({ accion: 'conteoHistorial', datos: { x: 1 } })).status, 400);
+  assert.deepEqual(await dato('contarExtra', { articulo_id: 9, cantidad: 3 }), [200, { articulo_id: 9, cantidad: 3, nota: null, extra: true, quien: 7 }]);
+  for (const malo of [{ articulo_id: 9, cantidad: -1 }, { articulo_id: 0, cantidad: 1 }, { articulo_id: 9, cantidad: 1, otro: 1 }])
+    assert.equal((await enviar({ accion: 'contarExtra', datos: malo })).status, 400, JSON.stringify(malo));
   for (const malo of [{ articulo_id: 5, cantidad: -1 }, { articulo_id: 5, cantidad: '' }, { articulo_id: 5, cantidad: 1.234 }, { articulo_id: 0, cantidad: 1 }, { articulo_id: 5, cantidad: 1, extra: 1 }])
     assert.equal((await enviar({ accion: 'contarConteo', datos: malo })).status, 400, JSON.stringify(malo));
   // 22-dic-2026 · Inventario como el de Planta: lectura, detalle, entrada/salida, alta/cambio de SKU y etiquetas.
@@ -232,6 +240,29 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
   assert.deepEqual(conteo.items.map((a) => a.id), [3, 2]);
   assert.deepEqual(conteo.contados, [{ id: 9, nombre: 'Lona', unidad: 'm', sistema: 10, fisico: 8, diferencia: -2, nota: '', hora: '2026-12-22T15:00Z' }]);
   await assert.rejects(s.contarConteo({ articulo_id: 9, cantidad: 1 }, { id: 7 }), /ya se contó/);
+  // 23-dic-2026 · Contar otro artículo: lo ya contado no se repite; si Planta lo rechaza, los asignados vuelven a como estaban.
+  await assert.rejects(s.contarExtra({ articulo_id: 9, cantidad: 1 }, { id: 7 }), /ya se contó hoy/);
+  const sesion = { id: 4, total_asignados: 3, articulos_contados: 1, sube: 0, baja: 0, increment() { this.sube++; }, decrement() { this.baja++; } };
+  t.mock.method(ConteoCiclico, 'findByPk', async () => sesion);
+  t.mock.method(ConteoArticulo, 'findOne', async () => ({ id: 1 }));
+  await assert.rejects(s.contarExtra({ articulo_id: 50, cantidad: 2 }, { id: 7 }), /ya fue contado/);
+  assert.deepEqual([sesion.sube, sesion.baja], [1, 1]);
+  t.mock.method(Articulo, 'findOne', async () => null);
+  await assert.rejects(s.contarExtra({ articulo_id: 51, cantidad: 2 }, { id: 7 }), /no existe/);
+  t.mock.method(Articulo, 'findOne', async () => articulo);
+  // 23-dic-2026 · Historial: exactitud, semanas (desde domingo), días, vueltas a la rotación (artículos 2 y 3) y lo que falla.
+  const hoyUtc = new Date().toISOString().slice(0, 10);
+  const fila = (id, dif, fecha) => ({ articulo_id: id, diferencia: dif, contado_at: fecha + 'T15:00:00Z', conteo: { fecha }, articulo: { nombre: 'Art ' + id, unidad: 'pza' } });
+  t.mock.method(ConteoArticulo, 'findAll', async () => [fila(2, '0.00', '2020-01-05'), fila(2, '-1.00', hoyUtc), fila(3, '0', hoyUtc)]);
+  t.mock.method(Articulo, 'findAll', async () => [{ id: 2 }, { id: 3 }]);
+  const h = await s.conteoHistorial();
+  assert.deepEqual([h.total, h.exactos], [3, 2]);
+  assert.deepEqual(h.vueltas, { articulos: 2, completas: 1, avance: 50, nunca: 0, porDia: 10 });
+  assert.equal(h.semanas.length, 8);
+  assert.equal(new Date(h.semanas.at(-1).inicio + 'T12:00:00Z').getUTCDay(), 0, 'la semana empieza en domingo');
+  assert.deepEqual(h.semanas.at(-1), { inicio: h.semanas.at(-1).inicio, contados: 2, exactos: 1 });
+  assert.deepEqual(h.dias, [{ fecha: hoyUtc, contados: 2, exactos: 1, faltan: 1, sobran: 0 }, { fecha: '2020-01-05', contados: 1, exactos: 1, faltan: 0, sobran: 0 }]);
+  assert.deepEqual(h.fallas, [{ id: 2, nombre: 'Art 2', unidad: 'pza', conteos: 2, fallas: 1, ultima: -1 }]);
   t.mock.method(ProduccionProyecto, 'findAll', async () => [{ nombre: 'Proyecto A' }]);
   t.mock.method(Movimiento, 'findAll', async () => [
     {
