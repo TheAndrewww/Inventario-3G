@@ -228,6 +228,8 @@ export function oficinaPlanta(
     calificarCampana: async (datos) => (await import('./services/campanaDireccion.service.js')).calificarCampana(datos),
     carpetaObra: async (datos) => (await import('./services/carpetaObraOficina.service.js')).carpetaDeObra(datos),
     paginaObra: async (datos) => (await import('./services/carpetaObraOficina.service.js')).paginaDeArchivo(datos),
+    ticketsObra: async (datos) => (await import('./services/ticketsOficina.service.js')).ticketsRecientes(datos),
+    paginaTicket: async (datos) => (await import('./services/ticketsOficina.service.js')).paginaTicket(datos),
     pausa: async (datos) => (await import('./services/pausarOficina.service.js')).pausaDeOficina(datos),
     pausar: async (datos) => (await import('./services/pausarOficina.service.js')).pausarDesdeOficina(datos),
     responder: async (datos) => (await import('./services/responderDireccion.service.js')).responderDesdeDireccion(datos),
@@ -383,6 +385,23 @@ export function oficinaPlanta(
             res.set('X-Content-Type-Options', 'nosniff');
             res.set('Content-Disposition', 'inline');
             res.set('X-Oficina-Paginas', String(r.paginas));
+            return res.type('image/jpeg').send(r.datos);
+          }
+          // 23-dic-2026 · Los tickets de salida en miniatura (todas las obras o una). Solo Dirección.
+          case 'ticketsObra': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede consultarlo.' });
+            const proyecto = b.proyecto == null ? null : String(b.proyecto).trim().slice(0, 250);
+            if (b.proyecto != null && !proyecto) break;
+            return res.json(await servicios.ticketsObra({ proyecto, limite: Number.isSafeInteger(b.limite) ? b.limite : 30 }));
+          }
+          case 'paginaTicket': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede consultarlo.' });
+            if (!entero(b.id) || !['miniatura', 'vista'].includes(b.modo)) break;
+            const r = await servicios.paginaTicket({ id: Number(b.id), modo: b.modo });
+            if (!r) return res.status(404).json({ error: 'Ese ticket ya no existe.' });
+            res.set('X-Content-Type-Options', 'nosniff');
+            res.set('Content-Disposition', 'inline');
+            res.set('X-Oficina-Paginas', '1');
             return res.type('image/jpeg').send(r.datos);
           }
           // 19-dic-2026 · La pausa del tablero de producción, desde la ventana del Índice (Oficina o Dirección).

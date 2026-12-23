@@ -71,19 +71,26 @@ export async function paginaDeArchivo({ id, archivo, modo = 'miniatura', pagina 
       .flatten({ background: '#ffffff' }).jpeg({ quality: mini ? 78 : 90 }).toBuffer();
     return { datos, paginas: 1 };
   }
+  return paginaPdf(leido.datos, { pagina, ancho: mini ? 360 : 1800, calidad: mini ? 78 : 90 });
+}
+
+/** Una página de un PDF como JPEG de `ancho` px (`alto`: recorta desde arriba). null si no existe esa página. */
+export async function paginaPdf(bytes, { pagina = 1, ancho = 360, calidad = 80, alto = null } = {}) {
   motor ??= PDFiumLibrary.init().catch((e) => { motor = null; throw e; });
   // Copia propia: un Buffer chico puede venir del «pool» de Node (con desfase) y PDFium lo leería vacío.
-  const doc = await (await motor).loadDocument(new Uint8Array(leido.datos));
+  const doc = await (await motor).loadDocument(new Uint8Array(bytes));
   try {
     const paginas = doc.getPageCount();
     if (pagina > paginas) return null;
     const p = doc.getPage(pagina - 1);
     const { originalWidth: width } = p.getOriginalSize();
-    const ancho = mini ? 360 : 1800;
     const { data } = await p.render({
       scale: Math.min(6, ancho / Math.max(1, width)),
-      render: ({ data, width: w, height: h }) => sharp(data, { raw: { width: w, height: h, channels: 4 } })
-        .flatten({ background: '#ffffff' }).jpeg({ quality: mini ? 78 : 90 }).toBuffer(),
+      render: ({ data, width: w, height: h }) => {
+        let img = sharp(data, { raw: { width: w, height: h, channels: 4 } });
+        if (alto && h > alto) img = sharp(data, { raw: { width: w, height: h, channels: 4 } }).extract({ left: 0, top: 0, width: w, height: alto });
+        return img.flatten({ background: '#ffffff' }).jpeg({ quality: calidad }).toBuffer();
+      },
     });
     return { datos: Buffer.from(data), paginas };
   } finally {
