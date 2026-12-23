@@ -39,6 +39,9 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       contarConteo: async (b, u) => ({ ...b, quien: u.id }),
       contarExtra: async (b, u) => ({ ...b, extra: true, quien: u.id }),
       conteoHistorial: async () => ({ total: 2 }),
+      recibidasAlmacen: async () => [{ id: 1 }],
+      requisiciones: async () => [{ id: 2 }],
+      pedirCompra: async (b, u) => ({ ...b, quien: u.id }),
     }),
   );
   app.post('/oficina', ...canalOficina('PLANTA', env), (req, res) => res.sendStatus(200));
@@ -103,6 +106,13 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
   assert.deepEqual(await dato('contarConteo', { articulo_id: 5, cantidad: 12.5 }), [200, { articulo_id: 5, cantidad: 12.5, nota: null, quien: 7 }]);
   // 23-dic-2026 · Historial del conteo y contar un artículo fuera de la rotación (mismas reglas de captura).
   assert.deepEqual(await dato('conteoHistorial', {}), [200, { total: 2 }]);
+  // 23-dic-2026 · Recepciones (recibidas 90 días), Requisiciones y pedir compra desde el panel.
+  assert.deepEqual(await dato('recibidasAlmacen', {}), [200, [{ id: 1 }]]);
+  assert.deepEqual(await dato('requisiciones', {}), [200, [{ id: 2 }]]);
+  assert.deepEqual(await dato('pedirCompra', { articulo_id: 4, cantidad: 2.5, prioridad: 'alta', motivo: ' obra norte ' }), [200, { articulo_id: 4, cantidad: 2.5, prioridad: 'alta', motivo: 'obra norte', quien: 7 }]);
+  for (const malo of [{ articulo_id: 4, cantidad: 0, prioridad: 'alta', motivo: 'obra' }, { articulo_id: 4, cantidad: 1, prioridad: 'ya', motivo: 'obra' },
+    { articulo_id: 4, cantidad: 1, prioridad: 'alta', motivo: 'x' }, { articulo_id: 4, cantidad: 1, prioridad: 'alta', motivo: 'obra', precio: 5 }])
+    assert.equal((await enviar({ accion: 'pedirCompra', datos: malo })).status, 400, JSON.stringify(malo));
   assert.equal((await enviar({ accion: 'conteoHistorial', datos: { x: 1 } })).status, 400);
   assert.deepEqual(await dato('contarExtra', { articulo_id: 9, cantidad: 3 }), [200, { articulo_id: 9, cantidad: 3, nota: null, extra: true, quien: 7 }]);
   for (const malo of [{ articulo_id: 9, cantidad: -1 }, { articulo_id: 0, cantidad: 1 }, { articulo_id: 9, cantidad: 1, otro: 1 }])
@@ -249,6 +259,23 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
   assert.deepEqual([sesion.sube, sesion.baja], [1, 1]);
   t.mock.method(Articulo, 'findOne', async () => null);
   await assert.rejects(s.contarExtra({ articulo_id: 51, cantidad: 2 }, { id: 7 }), /no existe/);
+  t.mock.method(Articulo, 'findOne', async () => articulo);
+  // 23-dic-2026 · Requisiciones y lo recibido: sin precios; pedir compra de un artículo dado de baja se rechaza.
+  const { SolicitudCompra } = await import('../src/models/index.js');
+  t.mock.method(SolicitudCompra, 'findAll', async () => [{ id: 5, ticket_id: 'SC-5', articulo_id: 42, cantidad_solicitada: '3.00', prioridad: 'alta', motivo: 'obra', created_at: '2026-12-20',
+    articulo: { ...articulo }, solicitante: { nombre: 'Charly', rol: 'almacen' }, proveedor: { nombre: 'Prov' } }]);
+  const [req] = await s.requisiciones();
+  assert.deepEqual(req, { id: 5, folio: 'SC-5', articulo: 42, nombre: 'Artículo', unidad: 'm', stock: 15.5, minimo: 8, cantidad: 3, prioridad: 'alta', motivo: 'obra', quien: 'Charly', proveedor: 'Prov', fecha: '2026-12-20' });
+  t.mock.method(OrdenCompra, 'findAll', async ({ where }) => {
+    assert.equal(where.estado, 'recibida');
+    return [{ id: 2, ticket_id: 'OC-2', fecha_recepcion: '2026-12-02', fecha_llegada_estimada: '2026-12-01', created_at: '2026-11-28', proveedor: { nombre: 'Prov' },
+      total_estimado: 999, detalles: [{ id: 9, articulo_id: 42, cantidad_solicitada: '4', cantidad_recibida: '4', articulo }] }];
+  });
+  const [rec] = await s.recibidasAlmacen();
+  assert.deepEqual([rec.folio, rec.recibida, rec.lineas[0].total], ['OC-2', '2026-12-02', 4]);
+  assert.doesNotMatch(JSON.stringify([req, rec]), /999|costo/);
+  t.mock.method(Articulo, 'findOne', async () => null);
+  await assert.rejects(s.pedirCompra({ articulo_id: 1, cantidad: 1, prioridad: 'media', motivo: 'obra' }, { id: 7, nombre: 'Charly' }), /no existe/);
   t.mock.method(Articulo, 'findOne', async () => articulo);
   // 23-dic-2026 · Historial: exactitud, semanas (desde domingo), días, vueltas a la rotación (artículos 2 y 3) y lo que falla.
   const hoyUtc = new Date().toISOString().slice(0, 10);
