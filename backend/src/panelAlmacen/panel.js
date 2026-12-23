@@ -8,6 +8,15 @@ const exigir = (ok, mensaje = 'Revisa los datos del registro.') => {
   if (!ok) throw new Rechazo(mensaje);
 };
 const positivo = (x) => Number.isSafeInteger(x) && x > 0;
+// Una página como JPEG (no JSON): la ruta la manda tal cual, con cuántas páginas tiene.
+export class Imagen {
+  constructor(datos, paginas = 1) { this.datos = datos; this.paginas = paginas; }
+}
+function imagen(r, falta) {
+  if (r?.error) throw new Rechazo(r.error, r.status && r.status < 500 ? r.status : 400);
+  if (!r?.datos) throw new Rechazo(falta, 404);
+  return new Imagen(r.datos, r.paginas || 1);
+}
 const campos = (b, nombres) => exigir(Object.keys(b).every((k) => nombres.split(' ').includes(k)));
 export async function consultar(accion, b, s, usuario) {
   switch (accion) {
@@ -130,6 +139,26 @@ export async function consultar(accion, b, s, usuario) {
       campos(b, 'ids');
       exigir(Array.isArray(b.ids) && b.ids.length > 0 && b.ids.length <= 60 && b.ids.every(positivo), 'Elige de 1 a 60 artículos.');
       return s.etiquetas([...new Set(b.ids)], usuario);
+    // 23-dic-2026 (el dueño: «Charly puede ver detalles del proyecto, fotos, generales sin costos, órdenes de producción,
+    // tickets, como fichas de proyecto, como lo vemos todos») · La carpeta de producción de la obra (manufactura, herrería
+    // y órdenes de salida) y los tickets, en miniatura: lo mismo que Dirección y que almacén/calidad ven en el tablero.
+    case 'carpetaObra':
+      campos(b, 'id');
+      exigir(positivo(b.id));
+      return s.carpetaObra({ id: b.id });
+    case 'paginaObra':
+      campos(b, 'id archivo modo pagina');
+      exigir(positivo(b.id) && typeof b.archivo === 'string' && /^[\w.-]{1,200}$/.test(b.archivo) && ['miniatura', 'vista'].includes(b.modo) &&
+        Number.isSafeInteger(b.pagina) && b.pagina >= 1 && b.pagina <= 200 && (b.modo === 'vista' || b.pagina === 1));
+      return imagen(await s.paginaObra({ id: b.id, archivo: b.archivo, modo: b.modo, pagina: b.pagina }), 'Ese archivo ya no está en la carpeta. Actualiza la lista.');
+    case 'ticketsObra':
+      campos(b, 'proyecto limite');
+      exigir(typeof b.proyecto === 'string' && b.proyecto.trim().length > 0 && b.proyecto.length <= 250 && (b.limite == null || (Number.isSafeInteger(b.limite) && b.limite > 0 && b.limite <= 60)));
+      return s.ticketsObra({ proyecto: b.proyecto.trim(), limite: b.limite ?? 40 });
+    case 'paginaTicket':
+      campos(b, 'id modo');
+      exigir(positivo(b.id) && ['miniatura', 'vista'].includes(b.modo));
+      return imagen(await s.paginaTicket({ id: b.id, modo: b.modo }), 'Ese ticket ya no existe.');
     default:
       throw new Rechazo('Solo se permiten consultas de Almacén.');
   }
@@ -171,6 +200,10 @@ export function panelAlmacen(env = process.env, s = serviciosPlanta) {
     async (req, res) => {
       try {
         const data = await consultar(res.locals.oficina.accion, req.body, s, req.usuario);
+        if (data instanceof Imagen) {
+          res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store', 'X-Oficina-Paginas': String(data.paginas) });
+          return res.type('image/jpeg').send(data.datos);
+        }
         res.json({ data });
       } catch (e) {
         if (e instanceof Rechazo) return res.status(e.status).json({ error: e.message });

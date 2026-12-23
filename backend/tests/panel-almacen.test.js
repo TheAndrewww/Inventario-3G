@@ -37,6 +37,10 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       etiquetas: async (ids) => ({ ids }),
       iniciarConteo: async () => ({ id: 3 }),
       contarConteo: async (b, u) => ({ ...b, quien: u.id }),
+      carpetaObra: async ({ id }) => ({ archivos: [{ id: 'b2_1', nombre: 'MANUF.pdf', categoria: 'manufactura' }], id }),
+      paginaObra: async ({ archivo, pagina }) => (archivo === 'b2_1' ? { datos: Buffer.from('JPEG' + pagina), paginas: 3 } : null),
+      ticketsObra: async (d) => ({ tickets: [], ...d }),
+      paginaTicket: async ({ id }) => (id === 5 ? { datos: Buffer.from('TICKET'), paginas: 1 } : null),
       contarExtra: async (b, u) => ({ ...b, extra: true, quien: u.id }),
       conteoHistorial: async () => ({ total: 2 }),
       recibidasAlmacen: async () => [{ id: 1 }],
@@ -119,6 +123,17 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
     assert.equal((await enviar({ accion: 'contarExtra', datos: malo })).status, 400, JSON.stringify(malo));
   for (const malo of [{ articulo_id: 5, cantidad: -1 }, { articulo_id: 5, cantidad: '' }, { articulo_id: 5, cantidad: 1.234 }, { articulo_id: 0, cantidad: 1 }, { articulo_id: 5, cantidad: 1, extra: 1 }])
     assert.equal((await enviar({ accion: 'contarConteo', datos: malo })).status, 400, JSON.stringify(malo));
+  // 23-dic-2026 · Charly ve la carpeta de producción y los tickets de la obra; las páginas salen como JPEG.
+  assert.deepEqual(await dato('carpetaObra', { id: 4 }), [200, { archivos: [{ id: 'b2_1', nombre: 'MANUF.pdf', categoria: 'manufactura' }], id: 4 }]);
+  assert.deepEqual(await dato('ticketsObra', { proyecto: ' TOLDO ' }), [200, { tickets: [], proyecto: 'TOLDO', limite: 40 }]);
+  const pag = await enviar({ accion: 'paginaObra', datos: { id: 4, archivo: 'b2_1', modo: 'vista', pagina: 2 } });
+  assert.deepEqual([pag.status, pag.headers.get('content-type'), pag.headers.get('x-oficina-paginas'), await pag.text()], [200, 'image/jpeg', '3', 'JPEG2']);
+  assert.equal((await enviar({ accion: 'paginaObra', datos: { id: 4, archivo: 'otro', modo: 'vista', pagina: 1 } })).status, 404);
+  const tk = await enviar({ accion: 'paginaTicket', datos: { id: 5, modo: 'miniatura' } });
+  assert.deepEqual([tk.status, tk.headers.get('content-type'), await tk.text()], [200, 'image/jpeg', 'TICKET']);
+  for (const [accion, datos] of [['carpetaObra', { id: 0 }], ['paginaObra', { id: 4, archivo: '../x', modo: 'vista', pagina: 1 }], ['paginaObra', { id: 4, archivo: 'b2_1', modo: 'miniatura', pagina: 2 }],
+    ['ticketsObra', { proyecto: '' }], ['paginaTicket', { id: 5, modo: 'descarga' }]])
+    assert.equal((await enviar({ accion, datos })).status, 400, accion + ' ' + JSON.stringify(datos));
   // 22-dic-2026 · Inventario como el de Planta: lectura, detalle, entrada/salida, alta/cambio de SKU y etiquetas.
   assert.deepEqual(await dato('inventarioPlanta', {}), [200, { rol: 'administrador' }]);
   assert.deepEqual(await dato('articuloPlanta', { id: 5 }), [200, { id: 5 }]);
