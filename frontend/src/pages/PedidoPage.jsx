@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { usePedido } from '../context/PedidoContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +18,7 @@ import { generateTicketPDF } from '../utils/pdfGenerator';
 import { ModalCrearOrdenDesdeSolicitudes } from './OrdenesCompraPage';
 import { confirmarG3 } from '../diseno-3g/dialogosG3';
 import VistaOrdenSalida from '../rediseno2/tickets/VistaOrdenSalida';
+import { leerPropuestaSalida } from '../utils/propuestaSalida';
 
 const PedidoPage = () => {
   const navigate = useNavigate();
@@ -42,6 +43,27 @@ const PedidoPage = () => {
     const pedida = new URLSearchParams(busquedaUrl).get('proyecto');
     if (pedida) setProyecto(pedida.slice(0, 200));
   }, [busquedaUrl]);
+  // 23-dic-2026 (el dueño) · La propuesta de la IA llega en la ruta (?propuesta=ID x CANTIDAD,…): el carrito se llena con
+  // ella para revisarla aquí; nada se crea hasta que se toque «Crear». La misma ruta no se vuelve a cargar.
+  const propuestaCargada = useRef('');
+  useEffect(() => {
+    const crudo = new URLSearchParams(busquedaUrl).get('propuesta') || '';
+    const pares = leerPropuestaSalida(crudo);
+    if (!pares.length || propuestaCargada.current === busquedaUrl) return;
+    propuestaCargada.current = busquedaUrl;
+    let vivo = true;
+    (async () => {
+      const leidos = await Promise.all(pares.map(([id, cantidad]) => articulosService.getById(id).then((a) => (a?.id ? [a, cantidad] : null)).catch(() => null)));
+      if (!vivo) return;
+      const buenos = leidos.filter(Boolean);
+      limpiarPedido();
+      buenos.forEach(([a, cantidad]) => agregarArticulo(a, cantidad));
+      const faltan = pares.length - buenos.length;
+      toast.success(`Carrito lleno con la propuesta de la IA: ${buenos.length} artículo${buenos.length === 1 ? '' : 's'}. Revísala antes de crear la orden.`, { duration: 6000 });
+      if (faltan) toast.error(`${faltan} artículo${faltan === 1 ? '' : 's'} de la propuesta ya no existe${faltan === 1 ? '' : 'n'} en el inventario.`);
+    })();
+    return () => { vivo = false; };
+  }, [busquedaUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   const [equipos, setEquipos] = useState([]);
   const [equipoSeleccionado, setEquipoSeleccionado] = useState('');
   const [cargandoEquipos, setCargandoEquipos] = useState(false);
