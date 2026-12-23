@@ -226,6 +226,8 @@ export function oficinaPlanta(
     completarEtapa: async (datos) => (await import('./services/completarEtapaDireccion.service.js')).completarDesdeDireccion(datos),
     campana: async (datos) => (await import('./services/campanaDireccion.service.js')).leerCampana(datos),
     calificarCampana: async (datos) => (await import('./services/campanaDireccion.service.js')).calificarCampana(datos),
+    carpetaObra: async (datos) => (await import('./services/carpetaObraOficina.service.js')).carpetaDeObra(datos),
+    paginaObra: async (datos) => (await import('./services/carpetaObraOficina.service.js')).paginaDeArchivo(datos),
     pausa: async (datos) => (await import('./services/pausarOficina.service.js')).pausaDeOficina(datos),
     pausar: async (datos) => (await import('./services/pausarOficina.service.js')).pausarDesdeOficina(datos),
     responder: async (datos) => (await import('./services/responderDireccion.service.js')).responderDesdeDireccion(datos),
@@ -361,6 +363,27 @@ export function oficinaPlanta(
               antes: { estado: antes.estado ?? null, nota: antes.nota }, usuario: { id: u.id, nombre: u.nombre } });
             if (r?.error) return res.status(r.status || 400).json({ error: r.error });
             return res.json(r);
+          }
+          // 23-dic-2026 (el dueño) · Diseño e ingeniería: las producciones subidas y las órdenes de salida de una obra, en
+          // miniatura. Solo Dirección. La lista es la carpeta del tablero; la imagen, solo de un archivo de esa lista.
+          case 'carpetaObra': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede consultarlo.' });
+            if (!entero(b.id)) break;
+            const r = await servicios.carpetaObra({ id: Number(b.id) });
+            if (r?.error) return res.status(r.status || 400).json({ error: r.error });
+            return res.json(r);
+          }
+          case 'paginaObra': {
+            if (!direccion) return res.status(403).json({ error: 'Solo Dirección puede consultarlo.' });
+            const { id, archivo, modo, pagina } = b;
+            if (!entero(id) || typeof archivo !== 'string' || !/^[\w.-]{1,200}$/.test(archivo) || !['miniatura', 'vista'].includes(modo) ||
+                !Number.isSafeInteger(pagina) || pagina < 1 || pagina > 200 || (modo === 'miniatura' && pagina !== 1)) break;
+            const r = await servicios.paginaObra({ id: Number(id), archivo, modo, pagina });
+            if (!r) return res.status(404).json({ error: 'Ese archivo ya no está en la carpeta. Actualiza la lista.' });
+            res.set('X-Content-Type-Options', 'nosniff');
+            res.set('Content-Disposition', 'inline');
+            res.set('X-Oficina-Paginas', String(r.paginas));
+            return res.type('image/jpeg').send(r.datos);
           }
           // 19-dic-2026 · La pausa del tablero de producción, desde la ventana del Índice (Oficina o Dirección).
           case 'pausaProyecto':
