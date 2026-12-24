@@ -258,8 +258,10 @@ export const codigoDeError = (error) => {
 
 const causas = (error) => [error, error?.cause, error?.cause?.cause].filter(Boolean);
 const permisoRevocado = (error) => error?.response?.data?.error === 'invalid_grant' || /invalid_grant/.test(error?.message ?? '');
-const descargaProhibida = (error) => [error?.errors, error?.response?.data?.error?.errors]
-    .some((lista) => Array.isArray(lista) && lista.some((e) => e?.reason === 'cannotDownloadFile'));
+// En flujo, Google no arma `errors`: el motivo solo viene dentro del mensaje.
+const descargaProhibida = (error) => /"reason":\s*"cannotDownloadFile"/.test(error?.message ?? '')
+    || [error?.errors, error?.response?.data?.error?.errors]
+        .some((lista) => Array.isArray(lista) && lista.some((e) => e?.reason === 'cannotDownloadFile'));
 
 /** ¿Drive falló? Un 404, otro 400 y una descarga prohibida son respuestas de Drive y se respetan. */
 export const esFallaDeDrive = (error) => {

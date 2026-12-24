@@ -164,6 +164,18 @@ test('respaldo con Drive sano: lo que contesta se respeta (datos, vacío, 404, p
     assert.equal(copia.pedidos.length, 0, 'cero peticiones a la copia');
 });
 
+test('respaldo: una descarga que Drive prohíbe se respeta también cuando el archivo se pide en flujo', async () => {
+    // 23-dic-2026 · Al pedir en flujo, Google no arma `errors`: el motivo solo viene dentro del mensaje.
+    poner('respaldo');
+    const cuerpo = (motivo) => JSON.stringify({ error: { code: 403, message: 'No se puede.', errors: [{ domain: 'global', reason: motivo }] } }, null, 2);
+    const enFlujo = (motivo) => Object.assign(new Error(cuerpo(motivo)), { status: 403, code: 403, response: { status: 403, data: undefined } });
+    const prohibida = enFlujo('cannotDownloadFile');
+    const pedir = (error) => C.driveParaMostrar(async () => crearDrive(() => { throw error; })).files.get({ fileId: PLANO, alt: 'media' }, { responseType: 'stream' });
+    await assert.rejects(pedir(prohibida), (e) => e === prohibida);
+    assert.equal(copia.pedidos.length, 0, 'cero peticiones a la copia');
+    assert.equal(C.esFallaDeDrive(enFlujo('fileNotDownloadable')), true, 'un documento de Google sí se busca en la copia');
+});
+
 test('respaldo con Drive sano: las listas y los datos van con reloj y sin reintentos', async () => {
     poner('respaldo');
     const drive = crearDrive(() => ({ data: { files: [] } }));
