@@ -183,10 +183,11 @@ const listarSubcarpetas = async (parentId) => {
  * @param {string} nombreProyecto - Nombre del proyecto a buscar
  * @param {string|null} mesHint - Mes del Sheet (opcional, e.g. "MARZO")
  * @param {{ anio?: number }} [opciones] - Año de la obra (frente 03): se busca SOLO en la PRODUCCION de ese año. Sin
- *   decirlo, 2026 (la de siempre). Un año sin configurar no busca en otro: null y un aviso.
+ *   decirlo, 2026 (la de siempre). Un año sin configurar no busca en otro: null y un aviso. En `vacias` se anotan las
+ *   carpetas del mes que llegaron sin nada (24-dic-2026, para sincronizarProyecto).
  * @returns {Promise<Object|null>} - Carpeta encontrada o null
  */
-export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { anio = ANIO_BASE } = {}) => {
+export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { anio = ANIO_BASE, vacias = [] } = {}) => {
     try {
         const raiz = idDelAnio('produccion', anio);
         if (!raiz) {
@@ -236,6 +237,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { an
                     includeItemsFromAllDrives: true
                 });
                 const carpetasProyectos = response.data.files || [];
+                if (!carpetasProyectos.length) vacias.push(carpetaMes.id);
 
                 // Carpetas directamente dentro del mes
                 for (const carpeta of carpetasProyectos) {
@@ -257,6 +259,7 @@ export const buscarCarpetaProyecto = async (nombreProyecto, mesHint = null, { an
                         supportsAllDrives: true,
                         includeItemsFromAllDrives: true
                     });
+                    if (!subResponse.data.files?.length) vacias.push(subcarpeta.id);
                     for (const carpeta of (subResponse.data.files || [])) {
                         items.push({ carpeta, carpetaMes, subcarpetaName: subcarpeta.name });
                     }
@@ -539,6 +542,8 @@ export const carpetaSePuedeListar = async (carpetaId) => {
     }
 };
 
+const tienePlanos = (proyecto) => [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket].some((l) => l?.length);
+
 const noSeReviso = (proyecto, motivo) => ({ success: false, message: `No se pudo revisar su carpeta (${motivo})`, proyecto: proyecto.nombre });
 
 /**
@@ -549,8 +554,7 @@ const guardarArchivosDeLaCarpeta = async (proyecto, carpeta) => {
     // Clasificar archivos PDF
     const clasificacion = await clasificarArchivosPDF(carpeta.id);
     // 23-dic-2026 · Con COPIA_DRIVE, una lista vacía solo reemplaza lo guardado si la carpeta de verdad se puede leer.
-    const tenia = [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket].some((l) => l?.length);
-    if (modoCopiaDrive() && tenia && Object.values(clasificacion.archivos).every((l) => !l.length)
+    if (modoCopiaDrive() && tienePlanos(proyecto) && Object.values(clasificacion.archivos).every((l) => !l.length)
         && !await carpetaSePuedeListar(carpeta.id)) return noSeReviso(proyecto, 'la lista llegó vacía');
     return guardarClasificacion(proyecto, clasificacion, { carpeta });
 };
@@ -762,7 +766,8 @@ export const sincronizarProyecto = async (proyecto) => {
 
         // Frente 03: el año sale de la llave («MES_fila» = 2026, como siempre; «AAAA-MES_fila» = ese año).
         const { anio: anioObra, mes: mesHint } = anioYMesDeLaObra(proyecto);
-        let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint, { anio: anioObra });
+        const vacias = [];
+        let carpeta = await buscarCarpetaProyecto(proyecto.nombre, mesHint, { anio: anioObra, vacias });
 
         // Frente 03 · TALLER_CARPETA_ESTABLE: la carpeta guardada manda mientras siga viva (ver carpetaQueSeQueda).
         if (carpetaEstable() && proyecto.drive_folder_id) {
@@ -794,6 +799,13 @@ export const sincronizarProyecto = async (proyecto) => {
         }
 
         if (!carpeta) {
+            // 24-dic-2026 · Con COPIA_DRIVE, no encontrarla solo le quita sus planos si de verdad se pudo buscar: sin permiso,
+            // Drive no da error, da listas vacías.
+            if (modoCopiaDrive() && tienePlanos(proyecto)) {
+                for (const id of [idDelAnio('produccion', anioObra), ...vacias]) {
+                    if (!id || !await carpetaSePuedeListar(id)) return noSeReviso(proyecto, 'no se pudo buscar en PRODUCCION');
+                }
+            }
             // Limpiar cualquier carpeta y banderas que hayan quedado de un
             // sync anterior que hubiera matcheado mal. Así el proyecto sale
             // de las TV de manufactura/herrería hasta que exista su carpeta.

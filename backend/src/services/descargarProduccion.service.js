@@ -13,10 +13,12 @@
  *     INDICE.csv         un renglón por PDF, y uno por cada obra que no trajo ninguno
  *     FALTARON.txt       solo si algo no se pudo leer o no cupo
  */
+import { setTimeout as esperar } from 'node:timers/promises';
 import { listarArchivosProduccion, obtenerArchivoProduccion } from './driveProduccion.service.js';
 import { clasificarNombrePDF } from './googleDrive.service.js';
 import { abrirArchivoB2, leerIdB2, listarCarpetaB2, produccionB2Encendida, vaAB2, CARPETA_ANTERIORES } from './produccionB2.service.js';
 import { nombreLibre } from './subirProduccion.service.js';
+import { esperaDeCopia } from './copiaDrive.service.js';
 
 const SI = new Set(['1', 'true', 'si', 'sí', 'on']);
 export const BANDERA_DESCARGAR_PRODUCCION = 'TALLER_DESCARGAR_PRODUCCION';
@@ -29,7 +31,8 @@ export const AREAS = { manufactura: 'Manufactura', herreria: 'Herrería' };
 export const MAX_OBRAS = 50;
 
 const MB = 1024 * 1024;
-const TOPES = { archivo: 60 * MB, zip: 500 * MB, ms: 90 * 1000, enParalelo: 3 };
+const TOPES = { archivo: 60 * MB, zip: 500 * MB, ms: 90 * 1000, espera: 60 * 1000, enParalelo: 3 };
+const PASO_MS = 500; // cada cuánto revisa, mientras espera, si quien lo pidió ya se fue
 const RAIZ = 'Producciones 3G';
 
 export class ErrorDescarga extends Error {
@@ -127,7 +130,32 @@ const leerCompleto = async (id, abrir, topes) => {
     }
 };
 
-const dosVeces = async (hacer) => { try { return await hacer(); } catch { return hacer(); } };
+/**
+ * Dos intentos. 24-dic-2026 · Si la copia de Drive pidió esperar o está en pausa (COPIA_DRIVE), se espera eso y se vuelve a
+ * intentar, hasta `topes.espera` por archivo. Si `enParalelo` archivos se quedan así sin respuesta, los demás ya no esperan:
+ * con la copia caída el ZIP termina y dice qué faltó.
+ */
+const crearDosVeces = (topes, cancelado) => {
+    let sinRespuesta = 0;
+    return async (hacer) => {
+        let queda = topes.espera;
+        let fallas = 0;
+        for (;;) {
+            try {
+                return await hacer();
+            } catch (error) {
+                const falta = sinRespuesta < topes.enParalelo ? esperaDeCopia() : 0;
+                if (falta && queda <= 0) sinRespuesta++;
+                if (falta ? queda <= 0 : ++fallas > 1) throw error;
+                for (let ms = Math.min(falta, queda); ms > 0; ms -= PASO_MS) {
+                    if (cancelado()) throw error;
+                    await esperar(Math.min(ms, PASO_MS));
+                }
+                queda -= falta;
+            }
+        }
+    };
+};
 
 /** Corre `hacer` sobre la lista con varias a la vez y entrega { x, valor } o { x, error } EN ORDEN. Nunca lanza. */
 export async function* enOrden(lista, hacer, enParalelo) {
@@ -191,6 +219,7 @@ export async function* entradasDelZip({
     let bytes = 0;
     Object.assign(cuenta, { obras: 0, pdf: 0, bytes: 0, faltaron: 0 });
 
+    const dosVeces = crearDosVeces(topes, cancelado);
     const leerCarpeta = (p) => dosVeces(() => conTiempo(Promise.resolve(listar(p)), topes.ms));
     for await (const { x: p, valor: carpeta, error } of enOrden(proyectos, leerCarpeta, topes.enParalelo)) {
         if (cancelado()) return;

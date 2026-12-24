@@ -1478,16 +1478,16 @@ export const verPlanoTerminal = async (req, res) => {
     try {
         if (!produccionB2Encendida() && !modoCopiaDrive()) return res.status(404).json({ success: false, message: 'No existe' });
         const t = req.terminal;
+        const archivoId = String(req.query?.archivo ?? '');
+        const id = leerIdB2(archivoId);
+        const deDrive = !id && Boolean(modoCopiaDrive());
         if (!veSusPlanos(t)) {
             return res.status(403).json({
                 success: false,
                 codigo: 'PLANO_SIN_CODIGO',
-                message: 'Para abrir los planos de 2027, esta pantalla necesita el código nuevo de su área. Avisa a administración.'
+                message: `Para abrir los planos${deDrive ? '' : ' de 2027'}, esta pantalla necesita el código nuevo de su área. Avisa a administración.`
             });
         }
-        const archivoId = String(req.query?.archivo ?? '');
-        const id = leerIdB2(archivoId);
-        const deDrive = !id && Boolean(modoCopiaDrive());
         if (!deDrive && (!id || !produccionB2Encendida() || id.proyectoId !== Number(req.params.id))) return noEsta();
         const proyecto = await ProduccionProyecto.findByPk(deDrive ? req.params.id : id.proyectoId);
         const lista = t.area === 'herreria' ? proyecto?.archivos_herreria : proyecto?.archivos_manufactura;

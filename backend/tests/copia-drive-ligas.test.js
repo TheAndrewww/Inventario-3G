@@ -31,7 +31,7 @@ const PDF = { id: 'planoguardado01', nombre: 'Membrana Tensilada.pdf' };
 const VIVA = { id: GUARDADA, name: NOMBRE, trashed: false, capabilities: { canListChildren: true } };
 const error404 = () => Object.assign(new Error('File not found'), { response: { status: 404 } });
 
-/** `meta`: lo que contesta files.get de la carpeta guardada (o la función que lanza); `hijos`: listas por carpeta. */
+/** `meta`: lo que contesta files.get (o la función, con los campos y el id, que contesta o lanza); `hijos`: listas por carpeta. */
 const ponerDrive = ({ meta = VIVA, hijos = {} } = {}) => {
     const pedidos = [];
     G._ponerDriveParaPrueba({ files: {
@@ -42,7 +42,7 @@ const ponerDrive = ({ meta = VIVA, hijos = {} } = {}) => {
         },
         get: async ({ fileId, fields }) => {
             pedidos.push(['get', fileId, fields]);
-            if (typeof meta === 'function') return { data: meta(fields) };
+            if (typeof meta === 'function') return { data: meta(fields, fileId) };
             return { data: meta };
         }
     } });
@@ -68,6 +68,7 @@ const CASOS = {
     'Drive falla al revisarla': { meta: lanza(new Error('Drive caído')) },
     'está en la papelera': { meta: { ...VIVA, trashed: true } },
     'la lista llega vacía y no se puede listar': { meta: SIN_PERMISO },
+    'sin permiso, y la carpeta guardada se llama distinto': { meta: { ...SIN_PERMISO, name: 'CLIENTE DISTINTO | CASA' } },
     'la lista llega vacía y comprobarla falla': { meta: (campos) => { if (/capabilities/.test(campos)) throw new Error('403'); return VIVA; } }
 };
 
@@ -118,6 +119,49 @@ test('respaldo: lo que sí se comprobó se guarda, como siempre (carpeta vacía 
     // Sin carpeta guardada, igual que siempre
     const sin = obra({ drive_folder_id: null, archivos_manufactura: [] });
     assert.equal((await G.sincronizarProyecto(sin)).message, 'Carpeta no encontrada');
+});
+
+test('respaldo: no encontrar la carpeta solo le quita sus planos si de verdad se pudo buscar en PRODUCCION', async () => {
+    const MES = 'carpetamesprueba';
+    const MTO = 'carpetamtoprueba';
+    const carpeta = (id, name) => ({ id, name, mimeType: 'application/vnd.google-apps.folder' });
+    const conMes = { [G.PRODUCCION_FOLDER_ID]: [carpeta(MES, 'DICIEMBRE 01-31')] };
+    const conMto = { ...conMes, [MES]: [carpeta(MTO, 'MANTENIMIENTO')] };
+    const conOtra = { ...conMes, [MES]: [carpeta('carpetadeotraobra', 'CLIENTE AJENO')] };
+    /** Todas las carpetas se pueden listar, menos `cerrada`. */
+    const menos = (cerrada) => (campos, id) => (id === cerrada ? { ...VIVA, capabilities: { canListChildren: false } } : VIVA);
+    const sinLiga = (x = {}) => obra({ drive_folder_id: null, ...x });
+    const revisar = async (datos, o) => {
+        const pedidos = ponerDrive(datos);
+        const r = await G.sincronizarProyecto(o);
+        return { mensaje: r.message, planos: o.archivos_manufactura.length, cambios: o.cambios.length, comprobadas: pedidos.filter((p) => /capabilities/.test(p[2])).map((p) => p[1]) };
+    };
+
+    process.env.COPIA_DRIVE = 'respaldo';
+    for (const [caso, datos, extra] of [
+        ['la raíz no se puede listar', { meta: menos(G.PRODUCCION_FOLDER_ID) }],
+        ['se ve una parte, pero la raíz no se puede listar', { meta: menos(G.PRODUCCION_FOLDER_ID), hijos: conOtra }],
+        ['el mes llegó vacío y no se puede listar', { meta: menos(MES), hijos: conMes }],
+        ['MANTENIMIENTO llegó vacía y no se puede listar', { meta: menos(MTO), hijos: conMto }],
+        ['comprobar la raíz falla', { meta: lanza(new Error('Drive caído')) }],
+        ['su año no tiene PRODUCCION configurada', {}, { spreadsheet_row_id: '2031-DICIEMBRE_4' }]
+    ]) {
+        const r = await revisar(datos, sinLiga(extra));
+        assert.deepEqual([r.mensaje, r.planos, r.cambios], ['No se pudo revisar su carpeta (no se pudo buscar en PRODUCCION)', 1, 0], caso);
+    }
+    // Se buscó de verdad y no está: como siempre
+    for (const [caso, hijos, comprobadas] of [
+        ['mes con otras obras', conOtra, [G.PRODUCCION_FOLDER_ID]],
+        ['mes vacío de verdad', conMes, [G.PRODUCCION_FOLDER_ID, MES]],
+        ['MANTENIMIENTO vacía de verdad', conMto, [G.PRODUCCION_FOLDER_ID, MTO]]
+    ]) {
+        assert.deepEqual(await revisar({ hijos }, sinLiga()), { mensaje: 'Carpeta no encontrada', planos: 0, cambios: 1, comprobadas }, caso);
+    }
+    // Sin planos no hay nada que cuidar ni que comprobar
+    assert.deepEqual((await revisar({ meta: SIN_PERMISO }, sinLiga({ archivos_manufactura: [] }))).comprobadas, []);
+    // Apagada, lo de hoy: los pierde, sin una comprobación de más
+    process.env.COPIA_DRIVE = '';
+    assert.deepEqual(await revisar({ meta: SIN_PERMISO }, sinLiga()), { mensaje: 'Carpeta no encontrada', planos: 0, cambios: 1, comprobadas: [] });
 });
 
 test('apagada: lo de hoy (la obra pierde su carpeta y sale de las TV)', async () => {

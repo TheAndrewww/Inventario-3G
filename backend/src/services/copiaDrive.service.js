@@ -34,16 +34,23 @@ let tiempos = TIEMPOS;
 const memoriaCarpetas = new Map(); // id → { hasta, indice, hijos } (solo búsquedas de carpetas)
 let pausaDrive = null; // { hasta, error }
 let pausaCopia = 0;
+let copiaLibre = 0; // cuándo se le puede volver a preguntar, según ella (sin el tope de la pausa)
 
 /** Solo para pruebas: olvida pausas y memoria; `ajustes` acorta las esperas. */
 export const _reiniciarCopiaDrive = (ajustes = {}) => {
     memoriaCarpetas.clear();
     pausaDrive = null;
-    pausaCopia = 0;
+    pausaCopia = copiaLibre = 0;
     tiempos = { ...TIEMPOS, ...ajustes };
 };
 
 // ---------- La puerta de Operación ----------
+
+/**
+ * 24-dic-2026 · Cuántos ms faltan para que la copia vuelva a contestar: lo que pidió la puerta o lo que falta de la pausa;
+ * 0 si no hay que esperar o COPIA_DRIVE está vacía. Es para un trabajo largo (el ZIP): las pantallas no esperan esto.
+ */
+export const esperaDeCopia = () => (modoCopiaDrive() ? Math.max(0, copiaLibre - Date.now()) : 0);
 
 const RUTA = '/api/sistemas/v1/copia-drive';
 const ES_ID = /^[A-Za-z0-9_-]{10,120}$/;
@@ -115,8 +122,12 @@ const pedir = async (ruta, { cuerpo, cabeceras = {}, tope, leer }) => {
             continue;
         }
         console.warn(`[Copia de Drive] ${operacion}: ${estado ?? ''} ${motivo} (${Date.now() - inicio} ms)`);
-        // Sin red, 429 o 5xx: 15 s sin preguntarle. Una respuesta de otro tipo (permiso, tamaño) no la pausa.
-        if (estado === null || estado === 200 || estado === 429 || estado >= 500) pausaCopia = Date.now() + PAUSA_COPIA_MS;
+        // Sin red, 429 o 5xx: 15 s sin preguntarle, o menos si la puerta dijo cuánto (24-dic-2026). Una respuesta de otro
+        // tipo (permiso, tamaño) no la pausa.
+        if (estado === null || estado === 200 || estado === 429 || estado >= 500) {
+            copiaLibre = Date.now() + (demora ?? PAUSA_COPIA_MS);
+            pausaCopia = Math.min(copiaLibre, Date.now() + PAUSA_COPIA_MS);
+        }
         throw noContesta(estado, motivo);
     }
 };
@@ -278,6 +289,8 @@ const pausaATodos = (error) => permisoRevocado(error) || codigoDeError(error) ==
 
 const CONSULTA_HIJOS = /^'([^'\\]+)' in parents and trashed = false\s*(and mimeType = 'application\/vnd\.google-apps\.folder')?\s*$/;
 const CAMPOS = new Set(['id', 'name', 'mimeType', 'parents', 'trashed', 'size', 'createdTime', 'modifiedTime', 'capabilities']);
+// Lo que pide obtenerArchivo al subir por los padres; del nombre de la carpeta no usa nada.
+const CAMPOS_DEL_PADRE = 'id, name, parents';
 const pideMetadatos = ({ alt, fields }) => !alt && String(fields ?? '').replace(/\([^)]*\)/g, '').split(',')
     .every((campo) => CAMPOS.has(campo.trim()));
 
@@ -364,16 +377,19 @@ export const driveParaMostrar = (obtener, { heicEnVista = false } = {}) => {
     const metadatos = async (id) => {
         if (!ES_ID.test(id)) throw noEsta();
         if (!vistos.has(id)) {
-            // Al subir por los padres ya se sabe cuáles siguen: se piden juntos.
-            const padres = [...vistos.values()].find((a) => a?.ancestros?.includes(id))?.ancestros ?? [];
-            const ids = [...new Set([id, ...padres])].filter((x) => !vistos.has(x) && ES_ID.test(x)).slice(0, 100);
-            const { indice, archivos } = await metadatosDeCopia(ids);
+            const { indice, archivos } = await metadatosDeCopia([id]);
             copiaDel = indice;
-            for (const x of ids) vistos.set(x, archivos[x] ?? null);
+            vistos.set(id, archivos[id] ?? null);
         }
         const archivo = vistos.get(id);
         if (!archivo) throw noEsta();
         return archivo;
+    };
+    // 24-dic-2026 · De quién cuelga una carpeta ya vino con el archivo (sus ancestros, del padre a la raíz de su área): no se
+    // pide otra vez. De la última no se sabe, y ésa sí se pide.
+    const padreConocido = (id) => {
+        const lista = [...vistos.values()].find((a) => a?.ancestros?.includes(id))?.ancestros ?? [];
+        return lista[lista.indexOf(id) + 1];
     };
 
     const abrir = async (id) => {
@@ -412,6 +428,8 @@ export const driveParaMostrar = (obtener, { heicEnVista = false } = {}) => {
                 if (params.alt === 'media') return responder(hacer, () => abrir(params.fileId));
                 if (!pideMetadatos(params)) return directo(hacer);
                 return responder(hacer, async () => {
+                    const padre = params.fields === CAMPOS_DEL_PADRE && padreConocido(params.fileId);
+                    if (padre) return { status: 200, data: { id: params.fileId, parents: [padre], deCopia: true, indice: copiaDel } };
                     const archivo = await metadatos(params.fileId);
                     return { status: 200, data: { ...comoDrive(archivo), deCopia: true, indice: copiaDel } };
                 });

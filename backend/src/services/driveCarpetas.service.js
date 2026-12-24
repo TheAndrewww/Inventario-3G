@@ -299,10 +299,17 @@ export const obtenerArchivo = async ({
 
     if (permitido === false) return null;
 
-    const respuesta = await drive.files.get(
-        { fileId: archivoId, alt: 'media', supportsAllDrives: true },
-        { responseType: 'stream' }
-    );
+    let respuesta;
+    try {
+        respuesta = await drive.files.get(
+            { fileId: archivoId, alt: 'media', supportsAllDrives: true },
+            { responseType: 'stream' }
+        );
+    } catch (error) {
+        // 24-dic-2026 · Con COPIA_DRIVE, un archivo que no está (o del que no se guardó copia) es «no disponible», no una falla.
+        if (modoCopiaDrive() && codigoDeError(error) === 404) return null;
+        throw error;
+    }
 
     return {
         nombre: permitido.nombre,
