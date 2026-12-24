@@ -41,7 +41,8 @@ import { firmarCabeceras, rutaDeObjeto, hashDe, HASH_VACIO, codificar, consultaC
 import { leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
 // 11-dic-2026 · La revisión mixta recupera la carpeta histórica usando la búsqueda de siempre.
 import {
-    authenticate, clasificarArchivosPDF, clasificarNombrePDF, guardarClasificacion, anioYMesDeLaObra, buscarCarpetaProyecto
+    authenticate, clasificarArchivosPDF, clasificarNombrePDF, guardarClasificacion, anioYMesDeLaObra, buscarCarpetaProyecto,
+    carpetaSePuedeListar
 } from './googleDrive.service.js';
 import { esExcluido as esExcluidoProduccion, categorizar, listarArchivosProduccion } from './driveProduccion.service.js';
 // 10-dic-2026 · Los documentos nuevos de cualquier obra usan B2 desde el corte.
@@ -400,7 +401,7 @@ export const carpetaDriveViva = async (carpetaId, { aceptar404 = false, signal }
  */
 export const sincronizarObraB2 = async (proyecto, {
     env = process.env, cliente = null, clasificarDrive = clasificarArchivosPDF, revisarCarpeta = carpetaDriveViva,
-    guardar = guardarClasificacion
+    guardar = guardarClasificacion, sePuedeListar = carpetaSePuedeListar
 } = {}) => {
     const alFinalDeLaFila = async (respuesta) => {
         try { await proyecto.update({ drive_sync_at: new Date() }); } catch { /* la siguiente vuelta lo intenta otra vez */ }
@@ -426,10 +427,23 @@ export const sincronizarObraB2 = async (proyecto, {
     let nombre = 'B2';
     // 10-dic-2026 · Se aplica la misma marca al listado fresco y a la copia guardada.
     const vigente = a => a.almacen !== 'b2' && !reemplazosDrive?.has(a.id);
+    const yaRegistradoDeDrive = () => {
+        const manufactura = (proyecto.archivos_manufactura || []).filter(vigente);
+        const herreria = (proyecto.archivos_herreria || []).filter(vigente);
+        const tickets = (proyecto.archivos_ticket || []).filter(a => !leerIdB2(a.id));
+        return {
+            tieneManufactura: manufactura.length > 0, tieneHerreria: herreria.length > 0,
+            archivos: { manufactura, herreria, tickets }
+        };
+    };
+    // 23-dic-2026 · COPIA_DRIVE: sin comprobar que la carpeta de Drive está viva, sus ligas se quedan. En `solo` ni se revisa.
+    const copia = modoCopiaDrive(env);
     // 11-dic-2026 · Si la liga histórica falta, está en papelera o da 404, se busca en su año y mes antes de guardar.
     const buscarHistorico = taller2027SinDrive(env) && !esObraDe2027(proyecto);
     let carpetaId = proyecto.drive_folder_id || null;
-    if (carpetaId || buscarHistorico) {
+    if (copia === 'solo') {
+        clasificacion = juntarClasificaciones(yaRegistradoDeDrive(), clasificacion);
+    } else if (carpetaId || buscarHistorico) {
         try {
             let viva = carpetaId ? await revisarCarpeta(carpetaId, { aceptar404: buscarHistorico }) : null;
             let carpetaLeida = carpetaId;
@@ -439,8 +453,13 @@ export const sincronizarObraB2 = async (proyecto, {
                 carpetaLeida = viva?.id || null;
             }
             if (viva) {
-                const historico = await clasificarDrive(carpetaLeida);
-                if (reemplazosDrive?.size) {
+                let historico = await clasificarDrive(carpetaLeida);
+                const previo = yaRegistradoDeDrive();
+                if (copia && Object.values(historico.archivos).every((l) => !l.length) && Object.values(previo.archivos).some((l) => l.length)
+                    && !await sePuedeListar(carpetaLeida)) {
+                    historico = previo;
+                    carpetaLeida = carpetaId;
+                } else if (reemplazosDrive?.size) {
                     historico.archivos.manufactura = historico.archivos.manufactura.filter(vigente);
                     historico.archivos.herreria = historico.archivos.herreria.filter(vigente);
                     historico.tieneManufactura = historico.archivos.manufactura.length > 0;
@@ -448,6 +467,9 @@ export const sincronizarObraB2 = async (proyecto, {
                 }
                 clasificacion = juntarClasificaciones(historico, clasificacion);
                 nombre = viva.name;
+            } else if (copia) {
+                clasificacion = juntarClasificaciones(yaRegistradoDeDrive(), clasificacion);
+                carpetaLeida = carpetaId;
             }
             // 11-dic-2026 · La liga y sus archivos se actualizan juntos si la lectura pudo terminar.
             carpetaId = carpetaLeida;
@@ -458,13 +480,7 @@ export const sincronizarObraB2 = async (proyecto, {
             }
             // 10-dic-2026 · Se actualiza B2 sin perder los planos históricos ya registrados.
             console.warn('⚠️ [Producción B2] No se pudo revisar la carpeta histórica de Drive.');
-            const manufactura = (proyecto.archivos_manufactura || []).filter(vigente);
-            const herreria = (proyecto.archivos_herreria || []).filter(vigente);
-            const tickets = (proyecto.archivos_ticket || []).filter(a => !leerIdB2(a.id));
-            clasificacion = juntarClasificaciones({
-                tieneManufactura: manufactura.length > 0, tieneHerreria: herreria.length > 0,
-                archivos: { manufactura, herreria, tickets }
-            }, clasificacion);
+            clasificacion = juntarClasificaciones(yaRegistradoDeDrive(), clasificacion);
         }
     }
     const guardadas = [...(proyecto.archivos_manufactura || []), ...(proyecto.archivos_herreria || [])];
