@@ -11,7 +11,16 @@ import { palabrasObra } from '../routes/sistemas/salidas.js';
 const clave = (t) => [...palabrasObra(t)].sort().join(' ');
 const cache = new Map(); // `${id}|${modo}` → { datos, paginas }
 
-/** Los tickets de obra más recientes; con `proyecto`, solo los de esa obra (mismo nombre). `db` para las pruebas. */
+/** Folios de los tickets que ya están en la carpeta de esa obra («Ticket-PED-051226-0340-01.pdf»). */
+async function foliosDeCarpeta(proyecto, db) {
+  const filas = await db.query('SELECT archivos_ticket FROM produccion_proyectos WHERE nombre = :proyecto',
+    { replacements: { proyecto }, type: QueryTypes.SELECT });
+  return new Set(filas.flatMap((f) => (Array.isArray(f.archivos_ticket) ? f.archivos_ticket : []))
+    .map((a) => /PED-\d{6}-\d{4}-\d+/i.exec(a?.nombre || '')?.[0].toUpperCase()).filter(Boolean));
+}
+
+/** Los tickets de obra más recientes; con `proyecto`, solo los de esa obra: mismo nombre o (24-dic-2026) su PDF está en la
+ *  carpeta de la obra, porque el ticket puede traer el nombre escrito distinto (caso VILLASANTE & FREYMAN). `db` para las pruebas. */
 export async function ticketsRecientes({ proyecto = null, limite = 30 } = {}, db = sequelize) {
   const filas = await db.query(`SELECT m.id, m.ticket_id AS folio, m.proyecto, m.created_at AS fecha, m.estado,
         COALESCE(SUM(d.cantidad), 0)::float AS piezas, COUNT(d.id)::int AS renglones
@@ -20,8 +29,9 @@ export async function ticketsRecientes({ proyecto = null, limite = 30 } = {}, db
        AND m.created_at > NOW() - INTERVAL '18 months' ${proyecto ? '' : "AND m.tipo_pedido = 'proyecto'"}
      GROUP BY m.id ORDER BY m.created_at DESC LIMIT ${proyecto ? 3000 : Math.min(60, Math.max(1, limite))}`, { type: QueryTypes.SELECT });
   const suya = proyecto ? clave(proyecto) : null;
+  const folios = proyecto ? await foliosDeCarpeta(proyecto, db) : new Set();
   return {
-    tickets: filas.filter((t) => !suya || clave(t.proyecto) === suya).slice(0, Math.min(60, Math.max(1, limite)))
+    tickets: filas.filter((t) => !suya || clave(t.proyecto) === suya || folios.has(String(t.folio).toUpperCase())).slice(0, Math.min(60, Math.max(1, limite)))
       .map((t) => ({ id: Number(t.id), folio: t.folio, proyecto: t.proyecto ?? null, fecha: new Date(t.fecha).toISOString(), estado: t.estado, piezas: Number(t.piezas), renglones: Number(t.renglones) })),
   };
 }
