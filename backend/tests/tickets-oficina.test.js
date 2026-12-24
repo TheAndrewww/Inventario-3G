@@ -23,6 +23,20 @@ test('los de una obra son los de ese nombre; sin obra, los recientes', async () 
     assert.equal((await ticketsRecientes({}, db)).tickets.length, 2);
 });
 
+test('un ticket con el nombre escrito distinto sale si su PDF está en la carpeta de la obra', async () => {
+    const filas = [{ id: 5155, folio: 'PED-051226-0340-01', proyecto: 'VILLASANTE & FREYMAN / JOSE IVAN MARTINEZ GOMEZ', fecha: new Date('2026-12-05T10:00:00Z'), estado: 'pendiente', piezas: 4, renglones: 1 },
+        { id: 9, folio: 'PED-051226-0340-02', proyecto: 'OTRA OBRA', fecha: new Date('2026-12-05T10:00:00Z'), estado: 'pendiente', piezas: 4, renglones: 1 }];
+    const db = { query: async (sql) => (/archivos_ticket/.test(sql) ? [{ archivos_ticket: [{ nombre: 'Ticket-PED-051226-0340-01.pdf' }] }] : filas) };
+    const r = await ticketsRecientes({ proyecto: 'VILLASANTE & FREYMAN | IVAN MARTINEZ' }, db);
+    assert.deepEqual(r.tickets.map((t) => t.id), [5155]);
+});
+
+test('Almacén no ve cotizaciones ni pedidos en la carpeta de producción', async () => {
+    const { esExcluido } = await import('../src/services/driveProduccion.service.js');
+    for (const n of ['COT SR JOEL ARREDONDO.pdf', 'CAFFENIO_COTIZACION.pdf', 'OTRO 2026-12-21 4FE112.pdf', 'PEDIDO_CAF-1005.pdf', 'X_PEDIDO.pdf']) assert.equal(esExcluido(n), true, n);
+    for (const n of ['Toldos.pdf', 'Herrería.pdf', 'Ticket-PED-051226-0340-01.pdf', 'COTA GENERAL.pdf', 'Membrana Tensilada.pdf']) assert.equal(esExcluido(n), false, n);
+});
+
 test('la miniatura es la parte de arriba del ticket; la vista, completo', async () => {
     const s = { cargar: async (id) => (id === 7 ? { ticket_id: 'PED-1' } : null), generar: pdf };
     const mini = await paginaTicket({ id: 7, modo: 'miniatura' }, s);

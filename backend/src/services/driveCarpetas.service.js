@@ -21,7 +21,9 @@ import { modoCopiaDrive, codigoDeError, MS_MEMORIA_COPIA } from './copiaDrive.se
 /** El pedido y todo lo que trae importes. Almacén no ve dinero. */
 export const PATRONES_DINERO = [
     /\bPEDIDO/,
-    /\bCOTIZA/,          // COTIZACION, COTIZACIÓN, COTIZ
+    /\bCOTIZ/,           // COTIZACION, COTIZACIÓN, COTIZ
+    /\bCOT\b/,           // 24-dic-2026 · «COT SR JOEL….pdf», como las nombra el asesor
+    /^OTRO \d{4}-\d{2}-\d{2}\b/, // copia de lo subido como «Otro» en Ventas: puede ser una cotización (caso CAFFENIO)
     /\bPRECIO/,
     /\bANTICIPO/,
     /\bCONTRATO/,
@@ -59,8 +61,9 @@ export const normalizar = (texto = '') =>
  * @returns {(nombre: string) => boolean}
  */
 export const crearFiltro = (patrones) => (nombre = '') => {
-    const norm = normalizar(nombre);
-    return patrones.some(p => p.test(norm));
+    // 24-dic-2026 · «X_COTIZACION.pdf»: el guion bajo pegaba las palabras y no se reconocía.
+    const norm = normalizar(nombre), suelto = normalizar(String(nombre).replace(/_/g, ' '));
+    return patrones.some(p => p.test(norm) || p.test(suelto));
 };
 
 // ---------------------------------------------------------------------------
