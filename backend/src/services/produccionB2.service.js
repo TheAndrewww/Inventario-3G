@@ -576,7 +576,8 @@ export const listarCarpetaB2 = async (proyecto, {
         }
     }
     const aviso = fallaB2 ? 'No se pudo leer lo guardado de 2027 (B2): por ahora solo se ve lo de la carpeta de Drive.' : avisoDrive;
-    return { archivos, ocultos, ...(aviso ? { aviso } : {}), ...(copiaDel ? { copiaDel } : {}) };
+    // `avisoDrive` va aparte porque la ventana de la obra sí lo enseña.
+    return { archivos, ocultos, ...(aviso ? { aviso } : {}), ...(avisoDrive ? { avisoDrive } : {}), ...(copiaDel ? { copiaDel } : {}) };
 };
 
 const buscarObra = async (id) => {

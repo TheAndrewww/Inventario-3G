@@ -36,9 +36,9 @@ export async function carpetaDeObra({ id }, controlador = obtenerCarpetaProducci
     .filter((a) => CATEGORIAS.includes(a.categoria) && /^(application\/pdf|image\/(jpeg|png|webp))$/.test(a.mimeType || ''))
     .map((a) => ({ id: String(a.id), nombre: a.nombre, categoria: a.categoria, mimeType: a.mimeType, modificado: a.modificado || a.creado || null }))
     .sort((a, b) => CATEGORIAS.indexOf(a.categoria) - CATEGORIAS.indexOf(b.categoria) || String(b.modificado).localeCompare(String(a.modificado)));
-  // 23-dic-2026 · Una lista que salió de la copia de Drive (COPIA_DRIVE) se recuerda 30 s y dice de cuándo es.
-  const { copiaDel } = r.body.data || {};
-  lista.set(Number(id), { hasta: Date.now() + (copiaDel ? MS_MEMORIA_COPIA : 10 * 60000), archivos });
+  // 23-dic-2026 · Una lista que salió de la copia de Drive (COPIA_DRIVE) dice de cuándo es. Esa, o una incompleta, solo 30 s.
+  const { copiaDel, avisoDrive } = r.body.data || {};
+  lista.set(Number(id), { hasta: Date.now() + (copiaDel || avisoDrive ? MS_MEMORIA_COPIA : 10 * 60000), archivos });
   if (lista.size > 200) lista.delete(lista.keys().next().value);
   return { archivos, mensaje: r.body.data?.mensaje || r.body.data?.aviso || null, ...(copiaDel ? { copiaDel } : {}) };
 }

@@ -69,6 +69,13 @@ export default function VistaCarpeta({
             {datos.avisoVentas}
           </p>
         )}
+        {/* 23-dic-2026 · Con COPIA_DRIVE: la lista está incompleta, o es de la copia de ese día. */}
+        {datos?.avisoDrive && (
+          <p className="r2-nota r2-prod-ocultos" role="status">
+            <AlertCircle size={14} aria-hidden="true" />
+            {datos.avisoDrive}
+          </p>
+        )}
         {avisoCopia && <p className="r2-nota r2-prod-ocultos">{avisoCopia}</p>}
         {datos?.ocultos > 0 && (
           <p className="r2-nota r2-prod-ocultos">

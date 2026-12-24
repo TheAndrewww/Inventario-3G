@@ -53,7 +53,8 @@ const ProyectoVentasModal = ({ isOpen, onClose, proyecto, mes, dia }) => {
       archivos: [...archivos, ...deProduccion],
       ocultos: (ventas.ocultos || 0) + (produccion?.ocultos || 0),
       carpetaProduccion: produccion?.carpeta || null,
-      copiaDel: ventas.copiaDel || produccion?.copiaDel
+      copiaDel: ventas.copiaDel || produccion?.copiaDel,
+      avisoDrive: produccion?.avisoDrive
     };
   }, [nombreProyecto, mes]);
 

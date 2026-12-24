@@ -511,10 +511,10 @@ test('la lista de Dirección: con la copia dice su fecha y se vuelve a pedir a l
     let ahora = Date.now();
     t.mock.method(Date, 'now', () => ahora);
     const data = { archivos: [{ id: PLANO, nombre: 'Membrana.pdf', categoria: 'manufactura', mimeType: 'application/pdf' }] };
-    for (const [id, extra, veces] of [[901, { copiaDel: INDICE }, 2], [902, {}, 1]]) {
+    for (const [id, extra, veces] of [[901, { copiaDel: INDICE }, 2], [902, {}, 1], [903, { avisoDrive: 'Lista incompleta' }, 2]]) {
         let pedidas = 0;
         const carpeta = async (req, res) => { pedidas++; return res.status(200).json({ success: true, data: { ...data, ...extra } }); };
-        assert.deepEqual(Object.keys(await carpetaDeObra({ id }, carpeta)), ['archivos', 'mensaje', ...Object.keys(extra)]);
+        assert.deepEqual(Object.keys(await carpetaDeObra({ id }, carpeta)), ['archivos', 'mensaje', ...(extra.copiaDel ? ['copiaDel'] : [])]);
         ahora += C.MS_MEMORIA_COPIA + 1;
         assert.equal(await paginaDeArchivo({ id, archivo: 'otro' }, { carpeta }), null);
         assert.equal(pedidas, veces);
@@ -541,8 +541,10 @@ test('obra con archivos de B2: lo de la copia dice su fecha; si la parte de Driv
         const parcial = await listar({ COPIA_DRIVE }, caido);
         assert.equal(parcial.archivos.length, 1);
         assert.match(parcial.aviso, /archivos anteriores/);
+        assert.equal(parcial.avisoDrive, parcial.aviso);
         const r = await listar({ COPIA_DRIVE }, async () => ({ archivos: [], ocultos: 0, copiaDel: INDICE }));
         assert.deepEqual([r.copiaDel, r.archivos.length, 'aviso' in r], [INDICE, 1, false]);
+        assert.ok(!('avisoDrive' in r));
     }
 });
 

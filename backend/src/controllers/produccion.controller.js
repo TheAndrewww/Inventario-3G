@@ -1404,7 +1404,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         if (enB2) {
             // Lo de B2 con la misma forma que lo de Drive (y lo de Drive primero, si Operación le ligó carpeta)
-            const { archivos, ocultos, aviso, copiaDel } = await listarCarpetaB2(proyecto);
+            const { archivos, ocultos, aviso, avisoDrive, copiaDel } = await listarCarpetaB2(proyecto);
             return res.json({
                 success: true,
                 data: await conVentasDelTablero({
@@ -1418,6 +1418,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     archivos,
                     ocultos,
                     ...(aviso ? { aviso } : {}),
+                    ...(avisoDrive ? { avisoDrive } : {}),
                     ...(copiaDel ? { copiaDel } : {})
                 }, promesaVentas)
             });
@@ -1504,7 +1505,7 @@ export const verPlanoTerminal = async (req, res) => {
         if (deDrive) res.setHeader('X-Content-Type-Options', 'nosniff');
         cuidarRespuestaDeCopia(res, archivo);
         archivo.stream.on('error', (error) => {
-            console.error('Error al transmitir un plano a la terminal:', error.message);
+            console.error(`Error al transmitir un plano de ${deDrive ? 'Drive' : 'B2'} a la terminal:`, error.message);
             if (!res.headersSent) res.status(500).end();
             else res.end();
         });
