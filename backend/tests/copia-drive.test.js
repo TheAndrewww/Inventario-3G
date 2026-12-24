@@ -5,6 +5,7 @@
  */
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import express from 'express';
 import { servir } from './_servidorPrueba.js';
@@ -25,6 +26,7 @@ const { carpetaDeObra, paginaDeArchivo } = await import('../src/services/carpeta
 const { ProduccionProyecto } = await import('../src/models/index.js');
 const produccion = await import('../src/controllers/produccion.controller.js');
 const calendario = await import('../src/controllers/calendario.controller.js');
+const { cuerpoSalud } = await import('../src/utils/revisarConfig.js');
 
 const CARPETA = 'application/vnd.google-apps.folder';
 const OBRA = 'carpetaobra0001';
@@ -542,4 +544,144 @@ test('obra con archivos de B2: lo de la copia dice su fecha; si la parte de Driv
         const r = await listar({ COPIA_DRIVE }, async () => ({ archivos: [], ocultos: 0, copiaDel: INDICE }));
         assert.deepEqual([r.copiaDel, r.archivos.length, 'aviso' in r], [INDICE, 1, false]);
     }
+});
+
+// ---------- La terminal del taller ----------
+
+const PROPIO = { tipo: 'propio', area: 'manufactura', valido: true };
+const DE_B2 = { id: 'b2_7_0123456789abcdef01234567', nombre: 'MANUFACTURA - B2.pdf', almacen: 'b2', link: null, linkDescarga: null };
+const deDrive = (id, nombre, mas = {}) => ({ id, nombre, link: `https://drive.ejemplo.invalid/${id}/view`, linkDescarga: `https://drive.ejemplo.invalid/${id}`, ...mas });
+const obraDeTerminal = (mas = {}) => {
+    const datos = {
+        id: 7, nombre: 'OBRA DE PRUEBA', drive_folder_id: OBRA, spreadsheet_row_id: 'MARZO_3', fecha_entrada: '2026-03-01',
+        tiene_manufactura: true, tiene_herreria: true, archivos_ticket: [],
+        archivos_manufactura: [deDrive(PLANO, 'Membrana.pdf'), deDrive(FOTO, 'Frente.heic'), DE_B2,
+            deDrive('accesodirecto01', 'Acceso directo.pdf', { linkDescarga: undefined }), deDrive(PEDIDO, 'PEDIDO 12.pdf')],
+        archivos_herreria: [deDrive('herrajeprueba01', 'HERRERIA.pdf')], ...mas
+    };
+    return { ...datos, toJSON: () => datos, getDiasRestantes: () => 1, getPorcentajeAvance: () => 1, getEstadoSubEtapas: () => ({}) };
+};
+const respuestaJson = async (funcion, req) => {
+    let salida;
+    const res = { status: () => res, json: (x) => { salida = JSON.parse(JSON.stringify(x)); return res; } };
+    await funcion(req, res);
+    return salida;
+};
+const servidorTerminal = async (t, terminal) => {
+    const app = express();
+    app.get('/terminal/:id/plano', (req, res, next) => { req.terminal = terminal.actual; next(); }, produccion.verPlanoTerminal);
+    const local = await servir(app, 'copia-terminal');
+    t.after(local.cerrar);
+    return (id, obra = 7) => local.pedir('GET', `/terminal/${obra}/plano?archivo=${id}`);
+};
+
+test('terminal: con la bandera y el código propio del área, sus planos de Drive van marcados; la marca no llega a la base', async () => {
+    const obra = obraDeTerminal();
+    const antes = JSON.stringify(obra);
+    ProduccionProyecto.findByPk = async () => obra;
+    ProduccionProyecto.findAll = async () => [obra];
+    const pedirListas = async (terminal) => {
+        const ficha = (await respuestaJson(produccion.obtenerArchivosDrive, { params: { id: '7' }, terminal })).data.archivos;
+        const area = (await respuestaJson(produccion.obtenerPorArea, { params: { area: 'manufactura' }, terminal })).data.proyectos[0];
+        return [ficha, { manufactura: area.archivos_manufactura, herreria: area.archivos_herreria }];
+    };
+    const hoy = await pedirListas(PROPIO);
+    const marcados = (l) => l.filter((a) => a.porServidor).map((a) => a.id);
+    for (const modo of ['respaldo', 'solo']) {
+        poner(modo);
+        for (const lista of await pedirListas(PROPIO)) {
+            // Un acceso directo o uno que se oculta por su nombre conserva su liga: el servidor no lo podría servir
+            assert.deepEqual([marcados(lista.manufactura), marcados(lista.herreria)], [[PLANO, FOTO], []]);
+            assert.equal(lista.manufactura[0].link, obra.archivos_manufactura[0].link);
+        }
+        for (const lista of await pedirListas({ ...PROPIO, area: 'herreria' })) assert.deepEqual([marcados(lista.manufactura), marcados(lista.herreria)], [[], ['herrajeprueba01']]);
+        // Código de fábrica, de un área que no ve planos, incorrecto o sin pasar por la terminal: lo de hoy
+        for (const terminal of [undefined, { ...PROPIO, tipo: 'de_fabrica' }, { ...PROPIO, area: 'diseno' }, { ...PROPIO, valido: false }]) {
+            assert.deepEqual(await pedirListas(terminal), hoy);
+        }
+    }
+    assert.equal(JSON.stringify(obra), antes, 'la obra no cambió');
+    // Una lista que todavía no existe sigue igual
+    ProduccionProyecto.findAll = async () => [obraDeTerminal({ archivos_manufactura: null })];
+    assert.equal((await respuestaJson(produccion.obtenerPorArea, { params: { area: 'manufactura' }, terminal: PROPIO })).data.proyectos[0].archivos_manufactura, null);
+});
+
+test('terminal: abre un plano de Drive solo con el código propio, de su área, de esa obra y de su lista', async (t) => {
+    ProduccionProyecto.findByPk = async (id) => (Number(id) === 7 ? obraDeTerminal() : Number(id) === 8 ? obraDeTerminal({ id: 8, archivos_manufactura: [] }) : null);
+    const terminal = { actual: PROPIO };
+    const pedir = await servidorTerminal(t, terminal);
+
+    poner('solo');
+    const plano = await pedir(PLANO);
+    assert.deepEqual([plano.status, plano.texto, plano.headers['content-type'], plano.headers['x-content-type-options']],
+        [200, `original:${PLANO}`, 'application/pdf', 'nosniff']);
+    const foto = await pedir(FOTO);
+    assert.deepEqual([foto.texto, foto.headers['content-type']], [`vista:${FOTO}`, 'image/jpeg'], 'una foto HEIC sale en JPEG');
+
+    // Otra área, otra obra, obra que no existe, id fuera de la lista, uno que se oculta y uno de B2 con B2 apagado: 404
+    for (const [id, obra] of [['herrajeprueba01', 7], [PLANO, 8], [PLANO, 99], [HOJA, 7], [PEDIDO, 7], [DE_B2.id, 7], ['', 7]]) {
+        const r = await pedir(id, obra);
+        assert.deepEqual([r.status, r.json], [404, { success: false, message: 'Plano no disponible' }], `${id} en ${obra}`);
+    }
+    for (const otro of [undefined, { ...PROPIO, tipo: 'de_fabrica' }, { ...PROPIO, area: 'diseno' }, { tipo: 'incorrecto', valido: false }]) {
+        terminal.actual = otro;
+        const r = await pedir(PLANO);
+        assert.deepEqual([r.status, r.json.codigo], [403, 'PLANO_SIN_CODIGO']);
+    }
+    terminal.actual = PROPIO;
+
+    // En respaldo, con Drive sano, sale de Drive (un PDF sin tipo se abre como PDF) y la copia ni se toca
+    poner('respaldo');
+    limpiarCache();
+    copia.pedidos.length = 0;
+    _ponerDriveParaPrueba(crearDrive((tipo, p) => ({ data: p.alt === 'media' ? Readable.from(['de drive'])
+        : { id: PLANO, name: 'Membrana.pdf', mimeType: 'application/octet-stream', parents: [PRODUCCION_FOLDER_ID] } })));
+    const sano = await pedir(PLANO);
+    assert.deepEqual([sano.texto, sano.headers['content-type'], sano.headers['x-content-type-options'], sano.headers['cache-control']],
+        ['de drive', 'application/pdf', 'nosniff', 'private, max-age=300']);
+    assert.equal(copia.pedidos.length, 0);
+
+    // Drive y la copia caídos: error, no «no existe»
+    limpiarCache();
+    _ponerDriveParaPrueba(driveCaido());
+    copia.responder = () => falla(502, 'almacen');
+    assert.equal((await pedir(PLANO)).status, 500);
+
+    // Apagada: la ruta no existe, como hoy; y con solo B2 encendido, un id de Drive no se abre
+    delete process.env.COPIA_DRIVE;
+    assert.deepEqual((await pedir(PLANO)).json, { success: false, message: 'No existe' });
+    process.env.TALLER_PRODUCCION_B2 = '1';
+    assert.deepEqual((await pedir(PLANO)).json, { success: false, message: 'Plano no disponible' });
+});
+
+// ---------- Salud ----------
+
+test('salud: vacía es idéntica; encendida dice el modo y qué falta, sin direcciones ni llaves', async () => {
+    const leer = async () => { const { version, revisado, ...r } = await cuerpoSalud({ detalle: true }); return r; };
+    const sinNada = await leer();
+    process.env.COPIA_DRIVE = '  ';
+    assert.deepEqual(await leer(), sinNada);
+    assert.ok(!('copiaDrive' in sinNada) && !JSON.stringify(sinNada).includes('COPIA_DRIVE'));
+
+    const casos = [
+        ['respaldo', { ...ENV_COPIA }, { modo: 'respaldo', malEscrita: false, faltan: [] }, 'ok', /Configurada/, true],
+        ['solo', {}, { modo: 'solo', malEscrita: false, faltan: ['OPERACION_URL', 'LLAVE_HACIA_OPERACION'] }, 'aviso', /Falta OPERACION_URL, LLAVE/, true],
+        ['primero', { ...ENV_COPIA }, { modo: 'apagada', malEscrita: true, faltan: [] }, 'aviso', /sigue apagada/, false]
+    ];
+    for (const [valor, env, estado, color, mensaje, encendida] of casos) {
+        for (const v of Object.keys(ENV_COPIA)) delete process.env[v];
+        Object.assign(process.env, env, { COPIA_DRIVE: valor });
+        const r = await leer();
+        assert.deepEqual(r.copiaDrive, estado);
+        const pieza = r.piezas.find((p) => p.id === 'copia-drive');
+        assert.equal(pieza.estado, color);
+        assert.match(pieza.mensaje, mensaje);
+        assert.deepEqual(r.banderas.find((b) => b.nombre === 'COPIA_DRIVE'), { nombre: 'COPIA_DRIVE', encendida });
+        assert.ok(!JSON.stringify(r).includes(ENV_COPIA.LLAVE_HACIA_OPERACION) && !JSON.stringify(r).includes('operacion.ejemplo'));
+        const publica = await cuerpoSalud();
+        assert.ok(!JSON.stringify(publica).includes('COPIA_DRIVE'), 'sin sesión no se dice qué falta');
+    }
+    process.env.COPIA_DRIVE = 'no';
+    const apagada = await leer();
+    assert.deepEqual([apagada.copiaDrive.modo, apagada.piezas.some((p) => p.id === 'copia-drive')], ['apagada', false]);
 });

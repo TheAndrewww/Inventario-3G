@@ -426,8 +426,17 @@ export const cuidarRespuestaDeCopia = (res, archivo) => {
     res.once('close', () => archivo.stream.destroy());
 };
 
-/** Para /salud: { modo, malEscrita, faltan } o null si la variable está vacía. Nunca el valor mal escrito. */
+/** Para /salud: { modo, malEscrita, faltan } o null si la variable está vacía. Solo nombres de variables, nunca su valor. */
 export const estadoCopiaDrive = async (env = process.env) => {
     if (!valorDe(env)) return null;
     return { modo: modoCopiaDrive(env) || 'apagada', malEscrita: copiaDriveMalEscrita(env), faltan: (await conexion(env)).faltan };
+};
+
+/** La pieza de /salud, si está encendida o mal escrita. */
+export const piezaCopiaDrive = ({ modo, malEscrita, faltan }) => {
+    if (modo === 'apagada' && !malEscrita) return null;
+    const mensaje = malEscrita ? 'COPIA_DRIVE solo puede ser «respaldo» o «solo»: sigue apagada'
+        : faltan.length ? `Falta ${faltan.join(', ')}: no se puede leer la copia`
+            : 'Configurada';
+    return { id: 'copia-drive', nombre: 'Copia de Drive', estado: mensaje === 'Configurada' ? 'ok' : 'aviso', mensaje };
 };
