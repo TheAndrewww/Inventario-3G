@@ -1,6 +1,7 @@
 import { leerTablero } from './produccion.js';
 import { mesCivil } from './calendario.js';
 import { Op, col, fn } from 'sequelize';
+import ConteoCicloExtra from '../models/ConteoCicloExtra.js';
 import { Articulo, Usuario, Movimiento, OrdenCompra, ConteoCiclico, ConteoArticulo, Proveedor, DetalleOrdenCompra, Camioneta, SolicitudCompra, AvisoWhatsApp } from '../models/index.js';
 import { crearMovimientoRapido } from '../controllers/movimientos.controller.js';
 import { completarOrdenManualmente, crearSolicitudCompraManual } from '../controllers/ordenesCompra.controller.js';
@@ -12,7 +13,7 @@ import { listarPedidosPendientes } from '../controllers/pedidos.controller.js';
 import { listarPedidosEncargados, responderPedidoEncargado } from '../controllers/pedidosEncargados.controller.js';
 import { marcarPedidoEntregadoDirecto } from '../controllers/pedidos.controller.js';
 import { recibirDesdeOficina } from '../services/recibirOficina.service.js';
-import { getArticulosPendientes, getConteoHoy, registrarConteo, idsEnRotacion, ARTICULOS_CONTEO_DIA } from '../controllers/conteosCiclicos.controller.js';
+import { getArticulosPendientes, getConteoHoy, registrarConteo, idsEnRotacion, idsAgregadosAlCiclo, ARTICULOS_CONTEO_DIA } from '../controllers/conteosCiclicos.controller.js';
 import { obtenerCalendarioMes } from '../controllers/calendario.controller.js';
 import { getAllData } from '../controllers/campanaControlController.js';
 import { Rechazo } from './rechazo.js';
@@ -330,7 +331,10 @@ export const serviciosPlanta = {
     // Igual que getConteoHoy, pero sin abrir jornadas ni cerrar las anteriores al consultar.
     const fecha = new Date().toISOString().slice(0, 10);
     const c = await ConteoCiclico.findOne({ where: { fecha }, order: [['secuencia', 'DESC']] });
-    if (!c) return { id: null, total: 0, hechos: 0, items: [], contados: [] };
+    // 23-dic-2026 · Qué artículos están en el ciclo y cuáles agregó Almacén (para proponer los que faltan).
+    const [rotacion, agregados] = await Promise.all([idsEnRotacion(), idsAgregadosAlCiclo()]);
+    const ciclo = { ids: rotacion, agregados };
+    if (!c) return { id: null, total: 0, hechos: 0, items: [], contados: [], ciclo };
     const restantes = Math.max(0, c.total_asignados - c.articulos_contados);
     const items =
       restantes && c.estado === 'pendiente'
@@ -345,6 +349,7 @@ export const serviciosPlanta = {
     });
     const lugar = (a) => a.ubicacion?.codigo || '\uffff';
     return {
+      ciclo,
       id: c.id,
       total: c.total_asignados,
       hechos: c.articulos_contados,
@@ -489,6 +494,20 @@ export const serviciosPlanta = {
       await sesion.decrement('total_asignados');
       throw e;
     }
+    return serviciosPlanta.conteo();
+  },
+  // 23-dic-2026 (el dueño: «el chiste sería de los que no están dentro del conteo cíclico, para irlo agrandando») ·
+  // Agregar un artículo al ciclo: desde hoy entra en la rotación diaria. Quitar solo saca los que se agregaron aquí.
+  async agregarAlCiclo({ articulo_id }, usuario) {
+    const articulo = await Articulo.findOne({ where: { id: articulo_id, activo: true }, attributes: ['id'] });
+    if (!articulo) throw new Rechazo('Ese artículo no existe o está dado de baja.');
+    if ((await idsEnRotacion()).includes(articulo_id)) throw new Rechazo('Ese artículo ya está en el conteo cíclico.');
+    await ConteoCicloExtra.findOrCreate({ where: { articulo_id }, defaults: { articulo_id, agregado_por: usuario?.id ?? null } });
+    return serviciosPlanta.conteo();
+  },
+  async quitarDelCiclo({ articulo_id }) {
+    const borrados = await ConteoCicloExtra.destroy({ where: { articulo_id } });
+    if (!borrados) throw new Rechazo('Ese artículo no se agregó desde el panel; no se puede quitar aquí.');
     return serviciosPlanta.conteo();
   },
   // 23-dic-2026 (el dueño: «Recepciones, mismo formato que Susana») · Lo recibido de los últimos 90 días, sin precios.

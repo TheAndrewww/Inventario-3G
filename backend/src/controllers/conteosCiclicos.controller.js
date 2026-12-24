@@ -1,6 +1,7 @@
 import { ConteoCiclico, ConteoArticulo, Articulo, Categoria, Ubicacion, Movimiento, DetalleMovimiento, Almacen, Seccion } from '../models/index.js';
 import { Op } from 'sequelize';
 import { sequelize } from '../config/database.js';
+import ConteoCicloExtra from '../models/ConteoCicloExtra.js';
 
 // Cuotas del conteo diario por (almacén, sección).
 // Si una sección/almacén no existe en BD o no tiene artículos elegibles, esa cuota se SALTA
@@ -53,8 +54,29 @@ const obtenerIdsElegiblesParaCuota = async (cuota) => {
     return arts.map(a => a.id);
 };
 
+// 23-dic-2026 · Los que Almacén agregó al ciclo desde su panel (solo los activos). Si la tabla aún no existe, ninguno.
+export const idsAgregadosAlCiclo = async () => {
+    try {
+        const filas = await ConteoCicloExtra.findAll({ attributes: ['articulo_id'] });
+        if (!filas.length) return [];
+        const activos = await Articulo.findAll({ where: { id: { [Op.in]: filas.map(f => f.articulo_id) }, activo: true }, attributes: ['id'], order: [['id', 'ASC']] });
+        return activos.map(a => a.id);
+    } catch (e) {
+        console.warn('⚠️ Conteo cíclico: no se pudieron leer los agregados al ciclo —', e.message);
+        return [];
+    }
+};
+
+// Elegibles de cada cuota; los agregados desde el panel entran en la primera (comparten sus artículos por día).
+const elegiblesPorCuota = async () => {
+    const pools = await Promise.all(CUOTAS_CONTEO.map(obtenerIdsElegiblesParaCuota));
+    const extras = await idsAgregadosAlCiclo();
+    if (pools.length && extras.length) pools[0] = [...new Set([...pools[0], ...extras])];
+    return pools;
+};
+
 // 23-dic-2026 · Los artículos que entran en la rotación del conteo (para contar vueltas desde el panel de Almacén).
-export const idsEnRotacion = async () => [...new Set((await Promise.all(CUOTAS_CONTEO.map(obtenerIdsElegiblesParaCuota))).flat())];
+export const idsEnRotacion = async () => [...new Set((await elegiblesPorCuota()).flat())];
 export const ARTICULOS_CONTEO_DIA = ARTICULOS_POR_DIA;
 
 // Seleccionar artículos para un nuevo conteo, aplicando cuotas por (almacén, sección).
@@ -74,8 +96,9 @@ const seleccionarArticulosParaConteo = async (idsExcluir = []) => {
     const seleccionadosTotal = [];
 
     // Tomar por cuota: nunca contados primero, luego los de último conteo más antiguo
-    for (const cuota of CUOTAS_CONTEO) {
-        const idsElegibles = await obtenerIdsElegiblesParaCuota(cuota);
+    const pools = await elegiblesPorCuota();
+    for (const [i, cuota] of CUOTAS_CONTEO.entries()) {
+        const idsElegibles = pools[i];
 
         const nuncaContados = [];
         const yaContados = [];

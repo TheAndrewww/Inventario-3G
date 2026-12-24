@@ -1396,6 +1396,15 @@ const startServer = async () => {
             console.error('⚠️ Error verificando las tablas de envío a proveedores:', envioErr.message);
         }
 
+        // 23-dic-2026: artículos que Almacén agregó al conteo cíclico (su propio sync: crea si no existe; nunca alter)
+        try {
+            const { default: ConteoCicloExtra } = await import('./src/models/ConteoCicloExtra.js');
+            await ConteoCicloExtra.sync();
+            console.log('✅ Tabla conteo_ciclo_extras verificada');
+        } catch (cicloErr) {
+            console.error('⚠️ Error verificando la tabla conteo_ciclo_extras:', cicloErr.message);
+        }
+
         // D1 · PLA-15: último latido de la línea del contable (su propio sync: crea si no existe; nunca alter)
         try {
             const { default: LatidoSistema } = await import('./src/models/LatidoSistema.js');

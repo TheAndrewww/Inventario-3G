@@ -43,6 +43,8 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
       paginaTicket: async ({ id }) => (id === 5 ? { datos: Buffer.from('TICKET'), paginas: 1 } : null),
       contarExtra: async (b, u) => ({ ...b, extra: true, quien: u.id }),
       conteoHistorial: async () => ({ total: 2 }),
+      agregarAlCiclo: async (b, u) => ({ ...b, agregado: true, quien: u.id }),
+      quitarDelCiclo: async (b) => ({ ...b, quitado: true }),
       recibidasAlmacen: async () => [{ id: 1 }],
       requisiciones: async () => [{ id: 2 }],
       pedirCompra: async (b, u) => ({ ...b, quien: u.id }),
@@ -118,6 +120,11 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
     { articulo_id: 4, cantidad: 1, prioridad: 'alta', motivo: 'x' }, { articulo_id: 4, cantidad: 1, prioridad: 'alta', motivo: 'obra', precio: 5 }])
     assert.equal((await enviar({ accion: 'pedirCompra', datos: malo })).status, 400, JSON.stringify(malo));
   assert.equal((await enviar({ accion: 'conteoHistorial', datos: { x: 1 } })).status, 400);
+  // 23-dic-2026 · Hacer crecer el conteo cíclico: agregar o quitar un artículo de la rotación.
+  assert.deepEqual(await dato('agregarAlCiclo', { articulo_id: 9 }), [200, { articulo_id: 9, agregado: true, quien: 7 }]);
+  assert.deepEqual(await dato('quitarDelCiclo', { articulo_id: 9 }), [200, { articulo_id: 9, quitado: true }]);
+  for (const malo of [{ articulo_id: 0 }, { articulo_id: '9' }, { articulo_id: 9, cantidad: 1 }, {}])
+    for (const accion of ['agregarAlCiclo', 'quitarDelCiclo']) assert.equal((await enviar({ accion, datos: malo })).status, 400, accion + JSON.stringify(malo));
   assert.deepEqual(await dato('contarExtra', { articulo_id: 9, cantidad: 3 }), [200, { articulo_id: 9, cantidad: 3, nota: null, extra: true, quien: 7 }]);
   for (const malo of [{ articulo_id: 9, cantidad: -1 }, { articulo_id: 0, cantidad: 1 }, { articulo_id: 9, cantidad: 1, otro: 1 }])
     assert.equal((await enviar({ accion: 'contarExtra', datos: malo })).status, 400, JSON.stringify(malo));
@@ -211,6 +218,9 @@ test('Firma específica, perfil de Dirección activo y solo consulta', async (t)
 
 test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer datos del proveedor', async (t) => {
   const { serviciosPlanta: s } = await import('../src/panelAlmacen/planta.js');
+  const ConteoCicloExtra = (await import('../src/models/ConteoCicloExtra.js')).default;
+  let extras = [];
+  t.mock.method(ConteoCicloExtra, 'findAll', async () => extras.map((articulo_id) => ({ articulo_id })));
   const { OrdenCompra, Movimiento, ProduccionProyecto, ConteoCiclico, ConteoArticulo, Articulo, Almacen, Ubicacion, Seccion } =
     await import('../src/models/index.js');
   const articulo = {
@@ -255,6 +265,10 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
   t.mock.method(Articulo, 'findOne', async () => articulo);
   const inventario = await s.inventario('SKU', 1, false);
   assert.equal(inventario.items[0].stock, 15.5);
+  t.mock.method(Almacen, 'findOne', async () => ({ id: 1 }));
+  t.mock.method(Seccion, 'findOne', async () => ({ id: 1 }));
+  t.mock.method(Ubicacion, 'findAll', async () => [{ id: 1 }]);
+  t.mock.method(Articulo, 'findAll', async () => []);
   t.mock.method(ConteoCiclico, 'findOne', async () => null);
   assert.equal((await s.conteo()).id, null);
   // 22-dic-2026 · Con conteo: pendientes por ubicación y lo ya contado con su diferencia.
@@ -273,6 +287,8 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
   ]);
   const conteo = await s.conteo();
   assert.deepEqual(conteo.items.map((a) => a.id), [3, 2]);
+  // 23-dic-2026 · El panel sabe qué está en el ciclo (Principal / Stock + lo agregado por Almacén).
+  assert.deepEqual(conteo.ciclo, { ids: [2, 3], agregados: [] });
   assert.deepEqual(conteo.contados, [{ id: 9, nombre: 'Lona', unidad: 'm', sistema: 10, fisico: 8, diferencia: -2, nota: '', hora: '2026-12-22T15:00Z' }]);
   await assert.rejects(s.contarConteo({ articulo_id: 9, cantidad: 1 }, { id: 7 }), /ya se contó/);
   // 23-dic-2026 · Contar otro artículo: lo ya contado no se repite; si Planta lo rechaza, los asignados vuelven a como estaban.
@@ -284,6 +300,24 @@ test('Lecturas de Planta con modelos simulados, sin abrir jornadas ni exponer da
   assert.deepEqual([sesion.sube, sesion.baja], [1, 1]);
   t.mock.method(Articulo, 'findOne', async () => null);
   await assert.rejects(s.contarExtra({ articulo_id: 51, cantidad: 2 }, { id: 7 }), /no existe/);
+  t.mock.method(Articulo, 'findOne', async () => articulo);
+  // 23-dic-2026 (el dueño: «para irlo agrandando») · Agregar al ciclo: lo que ya está se rechaza; lo nuevo se guarda una vez
+  // y entra a la rotación; quitar solo saca lo agregado desde el panel.
+  await assert.rejects(s.agregarAlCiclo({ articulo_id: 3 }, { id: 7 }), /ya está en el conteo cíclico/);
+  const guardados = [];
+  t.mock.method(ConteoCicloExtra, 'findOrCreate', async ({ where, defaults }) => { guardados.push({ where, defaults }); extras.push(where.articulo_id); return [{}, true]; });
+  t.mock.method(Articulo, 'findOne', async () => ({ id: 40 }));
+  t.mock.method(Articulo, 'findAll', async ({ where }) =>
+    where.id?.[Object.getOwnPropertySymbols(where.id)[0]] ? extras.map((id) => ({ id })) : [{ id: 2, nombre: 'Tornillo', unidad: 'pza', stock_actual: '5', ubicacion: { codigo: 'B-2' }, codigo_ean13: 'X2' }, { id: 3, nombre: 'Cable', unidad: 'm', stock_actual: '7', ubicacion: { codigo: 'A-10' }, codigo_ean13: 'X3' }]);
+  const tras = await s.agregarAlCiclo({ articulo_id: 40 }, { id: 7 });
+  assert.deepEqual(guardados, [{ where: { articulo_id: 40 }, defaults: { articulo_id: 40, agregado_por: 7 } }]);
+  assert.deepEqual(tras.ciclo.agregados, [40]);
+  assert(tras.ciclo.ids.includes(40) && tras.ciclo.ids.includes(2), 'la rotación crece: ' + JSON.stringify(tras.ciclo.ids));
+  t.mock.method(Articulo, 'findOne', async () => null);
+  await assert.rejects(s.agregarAlCiclo({ articulo_id: 41 }, { id: 7 }), /no existe/);
+  t.mock.method(ConteoCicloExtra, 'destroy', async ({ where }) => { const antes = extras.length; extras = extras.filter((x) => x !== where.articulo_id); return antes - extras.length; });
+  await assert.rejects(s.quitarDelCiclo({ articulo_id: 2 }), /no se agregó desde el panel/);
+  assert.deepEqual((await s.quitarDelCiclo({ articulo_id: 40 })).ciclo.agregados, []);
   t.mock.method(Articulo, 'findOne', async () => articulo);
   // 23-dic-2026 · Requisiciones y lo recibido: sin precios; pedir compra de un artículo dado de baja se rechaza.
   const { SolicitudCompra } = await import('../src/models/index.js');
