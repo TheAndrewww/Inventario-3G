@@ -1088,6 +1088,8 @@ import {
     permitirArchivosVentas
 } from '../services/archivosVentas.service.js';
 import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
+// 23-dic-2026 · Archivos viejos de Drive desde la copia (COPIA_DRIVE, vacía = como siempre).
+import { modoCopiaDrive, cuidarRespuestaDeCopia } from '../services/copiaDrive.service.js';
 
 // 11-dic-2026 · Las ventanas dan un segundo a la comprobación extra de la liga histórica.
 const faltaCarpetaHistorica = async (proyecto) => {
@@ -1133,7 +1135,7 @@ export const obtenerArchivosDrive = async (req, res) => {
         // Drive; sus listas las guarda la revisión de cada 10 minutos (y la subida, en el momento).
         // 11-dic-2026 · Los PDF guardados siguen visibles mientras se intenta recuperar la liga histórica.
         const enB2 = vaAB2(proyecto);
-        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto);
+        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto) && modoCopiaDrive() !== 'solo';
         if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
             const resultado = await googleDriveService.sincronizarProyecto(proyecto);
             if (!resultado.success && !enB2) {
@@ -1353,7 +1355,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         // Si todavía no se le conoce carpeta, se intenta ubicar en Drive.
         // 11-dic-2026 · Una obra antigua puede mostrar Drive y B2 aunque su liga se haya perdido.
-        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto);
+        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto) && modoCopiaDrive() !== 'solo';
         if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
             const resultado = await googleDriveService.sincronizarProyecto(proyecto);
             if (resultado.success) await proyecto.reload();
@@ -1381,7 +1383,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         if (enB2) {
             // Lo de B2 con la misma forma que lo de Drive (y lo de Drive primero, si Operación le ligó carpeta)
-            const { archivos, ocultos, aviso } = await listarCarpetaB2(proyecto);
+            const { archivos, ocultos, aviso, copiaDel } = await listarCarpetaB2(proyecto);
             return res.json({
                 success: true,
                 data: await conVentasDelTablero({
@@ -1394,7 +1396,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     },
                     archivos,
                     ocultos,
-                    ...(aviso ? { aviso } : {})
+                    ...(aviso ? { aviso } : {}),
+                    ...(copiaDel ? { copiaDel } : {})
                 }, promesaVentas)
             });
         }
@@ -1412,7 +1415,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             });
         }
 
-        const { archivos, ocultos } = await listarArchivosProduccion(proyecto.drive_folder_id);
+        const { archivos, ocultos, copiaDel } = await listarArchivosProduccion(proyecto.drive_folder_id);
 
         res.json({
             success: true,
@@ -1424,7 +1427,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     link: `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}`
                 },
                 archivos,
-                ocultos
+                ocultos,
+                ...(copiaDel ? { copiaDel } : {})
             }, promesaVentas)
         });
     } catch (error) {
@@ -1512,6 +1516,7 @@ export const obtenerArchivoCarpetaProduccion = async (req, res) => {
             `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`
         );
         res.setHeader('Cache-Control', 'private, max-age=300');
+        cuidarRespuestaDeCopia(res, archivo);
 
         archivo.stream.on('error', (error) => {
             console.error('Error al transmitir archivo de producción:', error);

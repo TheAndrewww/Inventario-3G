@@ -14,6 +14,8 @@ import { conVocabulario } from '../utils/vocabularioCalendario.js';
 import { anioProbableDelMes, anioValido, hoyMexicoDe, mesOperativoDe, MESES, fuenteDelMes } from '../utils/aniosTaller.js';
 // 10-dic-2026 · El servidor resuelve «hoy» para todas las pantallas con una sola bandera.
 import { taller2027SinDrive } from '../config/taller2027.js';
+// 23-dic-2026 · Con COPIA_DRIVE, la ventana dice de cuándo es la copia que enseña.
+import { cuidarRespuestaDeCopia } from '../services/copiaDrive.service.js';
 // TAL-06 (10-dic): en las obras nuevas, los archivos también pueden venir de Ventas.
 import {
   archivosVentasEncendida, esObraDe2027Calendario, anioDeObra, listarArchivosObraVentas,
@@ -329,7 +331,8 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
           link: carpeta.link
         },
         archivos: listado.archivos,
-        ocultos: listado.ocultos
+        ocultos: listado.ocultos,
+        ...(listado.copiaDel ? { copiaDel: listado.copiaDel } : {})
       }
       : {
         proyecto: datosProyecto,
@@ -391,6 +394,7 @@ export const obtenerArchivoCarpetaVentas = async (req, res) => {
       `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`
     );
     res.setHeader('Cache-Control', 'private, max-age=300');
+    cuidarRespuestaDeCopia(res, archivo);
 
     archivo.stream.on('error', (error) => {
       console.error('Error al transmitir archivo de ventas:', error);

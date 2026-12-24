@@ -1,0 +1,433 @@
+/**
+ * Copia de Drive (23-dic-2026). Las pantallas pueden abrir los archivos viejos de Drive desde la copia que se hace cada
+ * noche. Operación la entrega por su puerta entre sistemas; aquí no se conoce el almacén ni su llave.
+ *
+ * COPIA_DRIVE (se lee en cada petición):
+ *   - vacía (también 0, no, off, apagada): todo como siempre, ni una consulta de más;
+ *   - `respaldo`: Drive como siempre; la copia solo entra si Drive FALLA. Lo que Drive contesta (vacío, 404) se respeta;
+ *   - `solo`: las pantallas ya no le preguntan a Drive, solo a la copia;
+ *   - otro valor: apagada, con aviso en /salud.
+ *
+ * Un error nunca se vuelve lista vacía ni «no existe», y no se recuerda. Lo que salió de la copia (deCopia, indice) se
+ * recuerda 30 s como mucho. Esto solo lee: las escrituras y la revisión de cada 10 minutos usan el Drive de siempre.
+ * Usa OPERACION_URL y LLAVE_HACIA_OPERACION. Al registro solo van el código, el motivo y cuánto tardó.
+ */
+import { Readable } from 'node:stream';
+import { setTimeout as esperar } from 'node:timers/promises';
+
+export const BANDERA_COPIA_DRIVE = 'COPIA_DRIVE';
+const APAGADA = new Set(['', '0', 'no', 'off', 'apagada']);
+const MODOS = new Set(['respaldo', 'solo']);
+const valorDe = (env) => String(env[BANDERA_COPIA_DRIVE] ?? '').trim().toLowerCase();
+
+/** '' (apagada), 'respaldo' o 'solo'. */
+export const modoCopiaDrive = (env = process.env) => (MODOS.has(valorDe(env)) ? valorDe(env) : '');
+export const copiaDriveMalEscrita = (env = process.env) => !APAGADA.has(valorDe(env)) && !MODOS.has(valorDe(env));
+
+/** Lo más que se recuerda algo que salió de la copia. */
+export const MS_MEMORIA_COPIA = 30 * 1000;
+const PAUSA_DRIVE_MS = 30 * 1000;
+const PAUSA_COPIA_MS = 15 * 1000;
+const TIEMPOS = { drive: 8000, lista: 4000, cabeceras: 20000, sinDatos: 60000, cola: 20000, reintento: 5000 };
+let tiempos = TIEMPOS;
+
+const memoriaCarpetas = new Map(); // id → { hasta, indice, hijos } (solo búsquedas de carpetas)
+let pausaDrive = null; // { hasta, error }
+let pausaCopia = 0;
+
+/** Solo para pruebas: olvida pausas y memoria; `ajustes` acorta las esperas. */
+export const _reiniciarCopiaDrive = (ajustes = {}) => {
+    memoriaCarpetas.clear();
+    pausaDrive = null;
+    pausaCopia = 0;
+    tiempos = { ...TIEMPOS, ...ajustes };
+};
+
+// ---------- La puerta de Operación ----------
+
+const RUTA = '/api/sistemas/v1/copia-drive';
+const ES_ID = /^[A-Za-z0-9_-]{10,120}$/;
+const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+/** La copia contestó que no lo tiene: el mismo 404 que daría Drive, para que quien lee siga su camino. */
+const noEsta = () => Object.assign(new Error('No está en la copia de Drive'), { code: 404, status: 404 });
+/** La copia no se pudo leer: es pasajero, no quiere decir que no exista. `estado` es lo que contestó la puerta. */
+const noContesta = (estado = null, motivo = null) => Object.assign(
+    new Error('La copia de Drive no está disponible por ahora'),
+    { code: 503, status: 503, temporal: true, estado, motivo }
+);
+
+// Se carga hasta que hace falta: obrasOperacion trae los modelos y este archivo lo usan los lectores de Drive.
+const conexion = async (env = process.env) => {
+    const { configObrasOperacion } = await import('./obrasOperacion.service.js');
+    const { url, llave } = configObrasOperacion(env);
+    return { url, llave, faltan: [...(url ? [] : ['OPERACION_URL']), ...(llave ? [] : ['LLAVE_HACIA_OPERACION'])] };
+};
+
+/**
+ * Una petición a la puerta, con un solo reintento si pide esperar 5 s o menos. `leer` recibe la respuesta buena; el
+ * reloj corre hasta que termina. → lo que regresa `leer`, o lanza noEsta / noContesta.
+ */
+const pedir = async (ruta, { cuerpo, cabeceras = {}, tope, leer }) => {
+    if (pausaCopia > Date.now()) throw noContesta(null, 'en pausa');
+    const { url, llave, faltan } = await conexion();
+    if (faltan.length) throw noContesta(null, 'sin configurar');
+    const operacion = ruta.split('?')[0].slice(1);
+
+    for (let intento = 1; ; intento++) {
+        const inicio = Date.now();
+        const control = new AbortController();
+        const reloj = setTimeout(() => control.abort(), tope);
+        let estado = null;
+        let motivo = 'sin respuesta';
+        let demora = null;
+        try {
+            const res = await globalThis.fetch(`${url}${RUTA}${ruta}`, {
+                method: cuerpo ? 'POST' : 'GET',
+                redirect: 'error',
+                headers: {
+                    Authorization: `Bearer ${llave}`, 'X-3G-Origen': 'planta',
+                    ...(cuerpo ? { 'Content-Type': 'application/json' } : {}), ...cabeceras
+                },
+                body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+                signal: control.signal
+            });
+            estado = res.status;
+            if (res.ok) {
+                motivo = 'respuesta inválida';
+                const leido = await leer(res, control);
+                if (leido) return leido;
+                control.abort();
+            } else {
+                const espera = res.headers.get('Retry-After') ?? '';
+                if (/^\d+$/.test(espera)) demora = Number(espera) * 1000;
+                const dicho = (await res.json().catch(() => null))?.motivo;
+                motivo = typeof dicho === 'string' ? dicho.replace(/[^a-z0-9-]/gi, '').slice(0, 30) : '';
+            }
+        } catch {
+            control.abort();
+        } finally {
+            clearTimeout(reloj);
+        }
+        if ((estado === 404 && motivo === 'no-esta') || (estado === 409 && motivo === 'sin-copia')) throw noEsta();
+        if (intento === 1 && [429, 503].includes(estado) && demora !== null && demora <= tiempos.reintento) {
+            await esperar(demora);
+            continue;
+        }
+        console.warn(`[Copia de Drive] ${operacion}: ${estado ?? ''} ${motivo} (${Date.now() - inicio} ms)`);
+        // Sin red, 429 o 5xx: 15 s sin preguntarle. Una respuesta de otro tipo (permiso, tamaño) no la pausa.
+        if (estado === null || estado === 200 || estado === 429 || estado >= 500) pausaCopia = Date.now() + PAUSA_COPIA_MS;
+        throw noContesta(estado, motivo);
+    }
+};
+
+const pedirLista = (ruta, cuerpo, clave) => pedir(ruta, {
+    cuerpo,
+    tope: tiempos.lista,
+    leer: async (res) => {
+        const datos = await res.json();
+        return ES_FECHA.test(datos?.indice) && datos[clave] && typeof datos[clave] === 'object' ? datos : null;
+    }
+});
+
+/** Lo que hay en una o varias carpetas (hasta 40): { indice, carpetas: { id: { estado, hijos } } }. */
+export const hijosDeCopia = async (carpetas, { niveles = 1, soloCarpetas = false } = {}) => {
+    try {
+        return await pedirLista('/hijos', { carpetas, niveles, soloCarpetas }, 'carpetas');
+    } catch (error) {
+        // Demasiados elementos: se pide otra vez con un solo nivel.
+        if (error.estado !== 413 || niveles === 1) throw error;
+        return pedirLista('/hijos', { carpetas, niveles: 1, soloCarpetas }, 'carpetas');
+    }
+};
+
+/** Los datos de hasta 100 archivos o carpetas: { indice, archivos: { id: archivo } }. Los que no están no vienen. */
+export const metadatosDeCopia = (ids) => pedirLista('/metadatos', { ids }, 'archivos');
+
+// Hasta 3 archivos a la vez; el lugar se suelta cuando el archivo termina o se cierra.
+const EN_PARALELO = 3;
+let abiertos = 0;
+const fila = new Set();
+const soltarLugar = () => {
+    const siguiente = fila.values().next().value;
+    if (siguiente) siguiente();
+    else abiertos--;
+};
+const tomarLugar = async () => {
+    if (abiertos < EN_PARALELO) { abiertos++; return; }
+    await new Promise((resolver, rechazar) => {
+        const turno = () => { clearTimeout(reloj); fila.delete(turno); resolver(); };
+        const reloj = setTimeout(() => { fila.delete(turno); rechazar(noContesta(null, 'ocupado')); }, tiempos.cola);
+        fila.add(turno);
+    });
+};
+
+/** Abre un archivo de la copia: { stream, status, headers, mimeType }. `como`: original, vista o miniatura. */
+export const abrirDeCopia = async (id, { como = 'original', rango = null } = {}) => {
+    if (!ES_ID.test(id)) throw noEsta();
+    const { sinDatos } = tiempos;
+    await tomarLugar();
+    let stream = null;
+    try {
+        return await pedir(`/archivo?${new URLSearchParams({ id, como })}`, {
+            cabeceras: rango ? { Range: rango } : {},
+            tope: tiempos.cabeceras,
+            leer: async (res, control) => {
+                if (!res.body) return null;
+                stream = Readable.fromWeb(res.body);
+                stream.pause();
+                let reloj;
+                const renovar = () => {
+                    clearTimeout(reloj);
+                    reloj = setTimeout(() => stream.destroy(noContesta(null, 'sin datos')), sinDatos);
+                };
+                stream.on('data', renovar);
+                stream.on('error', () => { /* Lo atiende quien lo sirve; aquí solo se evita que tire el proceso. */ });
+                stream.once('close', () => {
+                    clearTimeout(reloj);
+                    if (!stream.readableEnded) control.abort();
+                    soltarLugar();
+                });
+                renovar();
+                const mimeType = res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() || null;
+                return { stream, status: res.status, headers: res.headers, mimeType };
+            }
+        });
+    } finally {
+        if (!stream) soltarLugar();
+    }
+};
+
+// ---------- La forma de Drive ----------
+
+const CARPETA = 'application/vnd.google-apps.folder';
+// Lo que el navegador podría ejecutar (SVG, HTML, XML) nunca se entrega con su tipo.
+const tipoDeCopia = (a) => (!a.mimeCopia || /(\+xml|\/xml|html|javascript)$/i.test(a.mimeCopia) ? 'application/octet-stream' : a.mimeCopia);
+const nombreDeCopia = (a) => {
+    const final = a.extension ? `.${a.extension}` : '';
+    return a.nombre.toLowerCase().endsWith(final.toLowerCase()) ? a.nombre : a.nombre + final;
+};
+
+/** Un archivo de la copia como lo daría Drive. Un documento de Google sale con el tipo y la extensión de su copia. */
+const comoDrive = (a) => ({
+    id: a.id,
+    name: a.esCarpeta ? a.nombre : nombreDeCopia(a),
+    mimeType: a.esCarpeta ? CARPETA : tipoDeCopia(a),
+    size: a.bytes == null ? undefined : String(a.bytes),
+    createdTime: a.creado ?? undefined,
+    modifiedTime: a.modificado ?? undefined,
+    parents: a.padreId ? [a.padreId] : undefined,
+    trashed: false,
+    thumbnailLink: null,
+    capabilities: { canDownload: a.disponible === true, canListChildren: a.esCarpeta === true }
+});
+
+// El orden de listarHijos: carpetas primero y por nombre.
+const porCarpetaYNombre = (a, b) => (b.esCarpeta === true) - (a.esCarpeta === true)
+    || a.nombre.localeCompare(b.nombre, 'es') || a.id.localeCompare(b.id);
+
+/** { indice, hijos } de una carpeta. La búsqueda de carpetas pide tres niveles de una vez y los recuerda 30 s. */
+const carpetaDeCopia = async (id, soloCarpetas) => {
+    if (!ES_ID.test(id)) throw noEsta();
+    const ahora = Date.now();
+    const guardada = soloCarpetas ? memoriaCarpetas.get(id) : null;
+    if (guardada?.hasta > ahora) return guardada;
+
+    const { indice, carpetas } = await hijosDeCopia([id], soloCarpetas ? { niveles: 3, soloCarpetas } : {});
+    const leer = (c) => (['ok', 'parcial'].includes(c?.estado) && Array.isArray(c.hijos) ? { indice, hijos: c.hijos } : null);
+    if (soloCarpetas) {
+        for (const [clave, { hasta }] of memoriaCarpetas) if (hasta <= ahora) memoriaCarpetas.delete(clave);
+        for (const [clave, c] of Object.entries(carpetas)) {
+            const leida = leer(c);
+            if (leida) memoriaCarpetas.set(clave, { ...leida, hasta: ahora + MS_MEMORIA_COPIA });
+        }
+    }
+    if (carpetas[id]?.estado === 'no-esta') return { indice, hijos: null };
+    const pedida = leer(carpetas[id]);
+    if (!pedida) throw noContesta(200, 'respuesta inválida');
+    return pedida;
+};
+
+// ---------- Drive para las pantallas ----------
+
+/** El código HTTP de un error de Drive o de la copia, o null si no traía (sin red, sin credenciales, sin respuesta). */
+export const codigoDeError = (error) => {
+    const n = Number(error?.response?.status ?? error?.status ?? error?.code);
+    return Number.isInteger(n) && n >= 100 && n < 600 ? n : null;
+};
+
+const causas = (error) => [error, error?.cause, error?.cause?.cause].filter(Boolean);
+const permisoRevocado = (error) => error?.response?.data?.error === 'invalid_grant' || /invalid_grant/.test(error?.message ?? '');
+const descargaProhibida = (error) => [error?.errors, error?.response?.data?.error?.errors]
+    .some((lista) => Array.isArray(lista) && lista.some((e) => e?.reason === 'cannotDownloadFile'));
+
+/** ¿Drive falló? Un 404, otro 400 y una descarga prohibida son respuestas de Drive y se respetan. */
+export const esFallaDeDrive = (error) => {
+    if (permisoRevocado(error)) return true;
+    if (descargaProhibida(error)) return false;
+    const codigo = codigoDeError(error);
+    return codigo === null || [401, 403, 408, 429].includes(codigo) || codigo >= 500;
+};
+
+const SIN_RED = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ENETUNREACH', 'ENETDOWN', 'EHOSTUNREACH']);
+// Una espera agotada no pausa a los demás: puede ser solo esa carpeta.
+const pausaATodos = (error) => permisoRevocado(error) || codigoDeError(error) === 401
+    || causas(error).some((e) => SIN_RED.has(e.code));
+
+const CONSULTA_HIJOS = /^'([^'\\]+)' in parents and trashed = false\s*(and mimeType = 'application\/vnd\.google-apps\.folder')?\s*$/;
+const CAMPOS = new Set(['id', 'name', 'mimeType', 'parents', 'trashed', 'size', 'createdTime', 'modifiedTime', 'capabilities']);
+const pideMetadatos = ({ alt, fields }) => !alt && String(fields ?? '').replace(/\([^)]*\)/g, '').split(',')
+    .every((campo) => CAMPOS.has(campo.trim()));
+
+/**
+ * El cliente de Drive para una pantalla. `obtener` es la función de siempre que da el cliente. Con COPIA_DRIVE vacía es
+ * `obtener()` tal cual. Encendida, `files.list` y `files.get` siguen el modo (ver arriba) y el objeto dice además:
+ *   copiaDel      la fecha de la copia si algo salió de ella ('AAAA-MM-DD'); si no, null
+ *   errorDeDrive  el error de Drive que la copia suplió; si no, null
+ * heicEnVista: una foto HEIC de la copia se pide ya convertida a JPEG.
+ */
+export const driveParaMostrar = (obtener, { heicEnVista = false } = {}) => {
+    const modo = modoCopiaDrive();
+    if (!modo) return obtener();
+
+    let copiaDel = null;
+    let errorDeDrive = null;
+    let cliente = null;
+    let copiaPrimero = false;
+
+    const conseguir = () => {
+        if (!cliente) {
+            const intento = Promise.resolve().then(obtener);
+            cliente = intento;
+            intento.catch(() => { if (cliente === intento) cliente = null; });
+        }
+        return cliente;
+    };
+
+    // El reloj cubre también conseguir el cliente y se quita en cuanto Drive contesta: no corta un archivo que ya baja.
+    const preguntarADrive = async (hacer) => {
+        const control = new AbortController();
+        let reloj;
+        const tope = new Promise((_, rechazar) => {
+            reloj = setTimeout(() => {
+                rechazar(Object.assign(new Error('Drive no contestó a tiempo'), { agotada: true }));
+                control.abort();
+                cliente = null;
+            }, tiempos.drive);
+        });
+        const respuesta = conseguir().then((drive) => (control.signal.aborted ? null : hacer(drive, { signal: control.signal, retry: false })));
+        // Si contesta tarde, nadie va a leer ese archivo.
+        respuesta.then((r) => { if (control.signal.aborted) r?.data?.destroy?.(); }, () => {});
+        try {
+            return await Promise.race([respuesta, tope]);
+        } finally {
+            clearTimeout(reloj);
+        }
+    };
+
+    const suplir = async (leerCopia, error) => {
+        const r = await leerCopia();
+        if (!errorDeDrive) console.warn(`[Copia de Drive] Drive falló (${codigoDeError(error) ?? error?.code ?? 'sin respuesta'}): se usa la copia`);
+        errorDeDrive = error;
+        return r;
+    };
+
+    const responder = async (hacer, leerCopia) => {
+        if (modo === 'solo') return leerCopia();
+        const conocido = pausaDrive?.hasta > Date.now() ? pausaDrive.error : copiaPrimero && errorDeDrive;
+        if (conocido) {
+            try { return await suplir(leerCopia, conocido); } catch { /* No la tiene: se le pregunta a Drive. */ }
+        }
+        try {
+            return await preguntarADrive(hacer);
+        } catch (error) {
+            if (!esFallaDeDrive(error)) throw error;
+            if (pausaATodos(error)) pausaDrive = { hasta: Date.now() + PAUSA_DRIVE_MS, error };
+            if (conocido) throw error;
+            let r;
+            try { r = await suplir(leerCopia, error); } catch { throw error; }
+            // Sin cliente o con Drive lento, lo que falta de esta misma lectura empieza por la copia (no 8 s por carpeta).
+            if (!cliente || error.agotada) copiaPrimero = true;
+            return r;
+        }
+    };
+
+    // Otra consulta (hoy ninguna pantalla la hace) va a Drive tal cual; en `solo` no se le pregunta nada.
+    const directo = async (hacer) => {
+        if (modo === 'solo') throw noContesta(null, 'consulta sin copia');
+        return hacer(await conseguir());
+    };
+
+    const vistos = new Map(); // id → archivo de la copia, o null si no está
+    const metadatos = async (id) => {
+        if (!ES_ID.test(id)) throw noEsta();
+        if (!vistos.has(id)) {
+            // Al subir por los padres ya se sabe cuáles siguen: se piden juntos.
+            const padres = [...vistos.values()].find((a) => a?.ancestros?.includes(id))?.ancestros ?? [];
+            const ids = [...new Set([id, ...padres])].filter((x) => !vistos.has(x) && ES_ID.test(x)).slice(0, 100);
+            const { indice, archivos } = await metadatosDeCopia(ids);
+            copiaDel = indice;
+            for (const x of ids) vistos.set(x, archivos[x] ?? null);
+        }
+        const archivo = vistos.get(id);
+        if (!archivo) throw noEsta();
+        return archivo;
+    };
+
+    const abrir = async (id) => {
+        const archivo = await metadatos(id);
+        const comun = { deCopia: true, indice: copiaDel };
+        if (heicEnVista && /^image\/hei[cf]$/i.test(archivo.mimeCopia ?? '')) {
+            try {
+                const { stream, status, headers, mimeType } = await abrirDeCopia(id, { como: 'vista' });
+                return { data: stream, status, headers, ...comun, nombre: `${archivo.nombre}.jpg`, mimeType: mimeType || 'image/jpeg' };
+            } catch (error) {
+                if (error.estado !== 415) throw error; // sin vista: se manda el original
+            }
+        }
+        const { stream, status, headers } = await abrirDeCopia(id);
+        return { data: stream, status, headers, ...comun, nombre: nombreDeCopia(archivo), mimeType: tipoDeCopia(archivo) };
+    };
+
+    return {
+        get copiaDel() { return copiaDel; },
+        get errorDeDrive() { return errorDeDrive; },
+        files: {
+            list: (params, opciones) => {
+                const hacer = (drive, extra) => drive.files.list(params, extra ? { ...opciones, ...extra } : opciones);
+                const consulta = params.pageToken ? null : CONSULTA_HIJOS.exec(params.q ?? '');
+                if (!consulta) return directo(hacer);
+                return responder(hacer, async () => {
+                    const { indice, hijos } = await carpetaDeCopia(consulta[1], Boolean(consulta[2]));
+                    copiaDel = indice;
+                    if (!hijos) throw noEsta();
+                    const files = [...hijos].sort(porCarpetaYNombre).map(comoDrive);
+                    return { status: 200, data: { files, deCopia: true, indice } };
+                });
+            },
+            get: (params, opciones) => {
+                const hacer = (drive, extra) => drive.files.get(params, extra ? { ...opciones, ...extra } : opciones);
+                if (params.alt === 'media') return responder(hacer, () => abrir(params.fileId));
+                if (!pideMetadatos(params)) return directo(hacer);
+                return responder(hacer, async () => {
+                    const archivo = await metadatos(params.fileId);
+                    return { status: 200, data: { ...comoDrive(archivo), deCopia: true, indice: copiaDel } };
+                });
+            }
+        }
+    };
+};
+
+/** Al servir un archivo de la copia: no se adivina su tipo, no se guarda más de 30 s y se suelta si cierran la ventana. */
+export const cuidarRespuestaDeCopia = (res, archivo) => {
+    if (!archivo.deCopia) return;
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', `private, max-age=${MS_MEMORIA_COPIA / 1000}`);
+    res.once('close', () => archivo.stream.destroy());
+};
+
+/** Para /salud: { modo, malEscrita, faltan } o null si la variable está vacía. Nunca el valor mal escrito. */
+export const estadoCopiaDrive = async (env = process.env) => {
+    if (!valorDe(env)) return null;
+    return { modo: modoCopiaDrive(env) || 'apagada', malEscrita: copiaDriveMalEscrita(env), faltan: (await conexion(env)).faltan };
+};

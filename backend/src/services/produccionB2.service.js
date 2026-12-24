@@ -46,6 +46,8 @@ import {
 import { esExcluido as esExcluidoProduccion, categorizar, listarArchivosProduccion } from './driveProduccion.service.js';
 // 10-dic-2026 · Los documentos nuevos de cualquier obra usan B2 desde el corte.
 import { taller2027SinDrive } from '../config/taller2027.js';
+// 23-dic-2026 · COPIA_DRIVE vacía = como siempre.
+import { modoCopiaDrive, codigoDeError } from './copiaDrive.service.js';
 
 const SI = new Set(['1', 'true', 'si', 'sí', 'on', 'encendida']);
 
@@ -524,6 +526,8 @@ export const listarCarpetaB2 = async (proyecto, {
     const { sueltos = [], anteriores = [] } = deB2 || {};
     let archivos = [];
     let ocultos = 0;
+    let copiaDel = null;
+    let avisoDrive = null;
     if (proyecto.drive_folder_id) {
         try {
             const deDrive = await listarDrive(proyecto.drive_folder_id);
@@ -535,11 +539,17 @@ export const listarCarpetaB2 = async (proyecto, {
                     : { ...a, reemplazable: !esObraDe2027(proyecto) && !a.subcarpeta });
             }
             ocultos = Number(deDrive?.ocultos) || 0;
+            copiaDel = deDrive?.copiaDel;
         } catch (error) {
             // 10-dic-2026 · Si B2 respondió, el fallo histórico solo se avisa en el registro.
             if (!taller2027SinDrive(env)) throw error;
             console.warn('⚠️ [Producción B2] No se pudo listar la carpeta histórica de Drive.');
             if (fallaB2) throw fallaB2;
+            // 23-dic-2026 · Con COPIA_DRIVE, una falla pasajera no se enseña como carpeta vacía; si hay algo de B2, se avisa.
+            if (modoCopiaDrive(env) && codigoDeError(error) !== 404) {
+                if (!sueltos.length && !anteriores.length) throw error;
+                avisoDrive = 'No se pudieron leer los archivos anteriores de esta obra. Intenta en un momento.';
+            }
         }
     }
     const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
@@ -549,9 +559,8 @@ export const listarCarpetaB2 = async (proyecto, {
             archivos.push(archivoDeVentana(proyecto, o, subcarpeta));
         }
     }
-    return fallaB2
-        ? { archivos, ocultos, aviso: 'No se pudo leer lo guardado de 2027 (B2): por ahora solo se ve lo de la carpeta de Drive.' }
-        : { archivos, ocultos };
+    const aviso = fallaB2 ? 'No se pudo leer lo guardado de 2027 (B2): por ahora solo se ve lo de la carpeta de Drive.' : avisoDrive;
+    return { archivos, ocultos, ...(aviso ? { aviso } : {}), ...(copiaDel ? { copiaDel } : {}) };
 };
 
 const buscarObra = async (id) => {

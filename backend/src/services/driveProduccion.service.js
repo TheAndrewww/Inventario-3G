@@ -11,6 +11,8 @@
  */
 import { authenticate } from './googleDrive.service.js';
 import { todosLosIds } from '../utils/aniosTaller.js';
+// 23-dic-2026 · COPIA_DRIVE vacía = authenticate() de siempre.
+import { driveParaMostrar } from './copiaDrive.service.js';
 import {
     PATRONES_DINERO,
     PATRONES_CIERRE,
@@ -54,7 +56,7 @@ export const categorizar = (nombre = '') => {
  * @returns {Promise<{archivos: Array, ocultos: number}>}
  */
 export const listarArchivosProduccion = async (carpetaId) => {
-    const drive = await authenticate();
+    const drive = await driveParaMostrar(authenticate);
     return listarArchivos({
         drive,
         carpetaId,
@@ -69,10 +71,11 @@ export const listarArchivosProduccion = async (carpetaId) => {
  * Entregar un archivo de la carpeta de producción para servirlo desde el
  * backend (almacén no tiene acceso a Drive).
  * @param {string} archivoId
+ * @param {{ heicEnVista?: boolean }} [opciones] - Para la terminal: una foto HEIC de la copia sale como JPEG
  * @returns {Promise<Object|null>}
  */
-export const obtenerArchivoProduccion = async (archivoId) => {
-    const drive = await authenticate();
+export const obtenerArchivoProduccion = async (archivoId, { heicEnVista = false } = {}) => {
+    const drive = await driveParaMostrar(authenticate, { heicEnVista });
     return obtenerArchivo({
         drive,
         archivoId,
