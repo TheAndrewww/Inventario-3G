@@ -126,6 +126,12 @@ export async function consultar(accion, b, s, usuario) {
       exigir(b.nota == null || (typeof b.nota === 'string' && b.nota.length <= 300));
       return s[accion === 'contarExtra' ? 'contarExtra' : 'contarConteo']({ articulo_id: b.articulo_id, cantidad, nota: b.nota?.trim() || null }, usuario);
     }
+    // 23-dic-2026 · Hacer crecer el conteo cíclico: agregar (o quitar lo agregado) un artículo a la rotación.
+    case 'agregarAlCiclo':
+    case 'quitarDelCiclo':
+      campos(b, 'articulo_id');
+      exigir(positivo(b.articulo_id));
+      return s[accion]({ articulo_id: b.articulo_id }, usuario);
     // 23-dic-2026 · Requisición desde el panel (Almacén y Dirección): Planta revisa el rol y la avisa en Compras.
     case 'pedirCompra': {
       campos(b, 'articulo_id cantidad prioridad motivo');
