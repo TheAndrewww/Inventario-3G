@@ -5,6 +5,7 @@ import {
 } from '../services/googleSheets.service.js';
 import {
   buscarCarpetaVentas,
+  driveDeUnaConsulta,
   listarArchivosVentas,
   obtenerArchivoVentas
 } from '../services/driveVentas.service.js';
@@ -15,7 +16,7 @@ import { anioProbableDelMes, anioValido, hoyMexicoDe, mesOperativoDe, MESES, fue
 // 10-dic-2026 · El servidor resuelve «hoy» para todas las pantallas con una sola bandera.
 import { taller2027SinDrive } from '../config/taller2027.js';
 // 23-dic-2026 · Con COPIA_DRIVE, la ventana dice de cuándo es la copia que enseña.
-import { cuidarRespuestaDeCopia } from '../services/copiaDrive.service.js';
+import { cerrarAMedias, cuidarRespuestaDeCopia } from '../services/copiaDrive.service.js';
 // TAL-06 (10-dic): en las obras nuevas, los archivos también pueden venir de Ventas.
 import {
   archivosVentasEncendida, esObraDe2027Calendario, anioDeObra, listarArchivosObraVentas,
@@ -256,10 +257,11 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
 
     // El año del mes del calendario (frente 03): primero la VENTAS de ese año y luego la del anterior. En 2026 da la
     // misma búsqueda de siempre (2025 no está configurado).
-    const carpetaPendiente = buscarCarpetaVentas(nombre, mesHint, mesHint ? { anio: anioDeLaConsulta(req, mesHint) } : {});
+    const drive = driveDeUnaConsulta();
+    const carpetaPendiente = buscarCarpetaVentas(nombre, mesHint, { ...(mesHint ? { anio: anioDeLaConsulta(req, mesHint) } : {}), drive });
     // TAL-06 (10-dic-2026): con la bandera encendida, Drive puede listar en cuanto encuentra carpeta.
     const listadoPendiente = promesaVentas
-      ? carpetaPendiente.then((carpeta) => carpeta ? listarArchivosVentas(carpeta.id) : null)
+      ? carpetaPendiente.then((carpeta) => carpeta ? listarArchivosVentas(carpeta.id, { drive }) : null)
       : null;
     listadoPendiente?.catch(() => { /* El fallo se decide donde se arma la respuesta. */ });
 
@@ -311,7 +313,7 @@ export const obtenerCarpetaVentasProyecto = async (req, res) => {
       : null;
 
     // TAL-06 (10-dic-2026): el listado de Drive también corre en paralelo y solo espera a Ventas si falla.
-    const listado = carpeta ? await (listadoPendiente ?? listarArchivosVentas(carpeta.id)).catch((error) => {
+    const listado = carpeta ? await (listadoPendiente ?? listarArchivosVentas(carpeta.id, { drive })).catch((error) => {
       if (!promesaVentas) throw error;
       return promesaVentas.then((ventas) => {
         if (!ventas?.archivos.length) throw error;
@@ -399,7 +401,7 @@ export const obtenerArchivoCarpetaVentas = async (req, res) => {
     archivo.stream.on('error', (error) => {
       console.error('Error al transmitir archivo de ventas:', error);
       if (!res.headersSent) res.status(500).end();
-      else res.end();
+      else cerrarAMedias(res);
     });
 
     archivo.stream.pipe(res);

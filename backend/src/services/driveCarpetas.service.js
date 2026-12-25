@@ -107,7 +107,10 @@ const CAMPOS = 'files(id, name, mimeType, webViewLink, webContentLink, iconLink,
  * @param {string} parentId
  * @param {boolean} soloCarpetas
  */
-export const listarHijos = async (drive, parentId, soloCarpetas = false) => {
+export const listarHijos = async (drive, parentId, soloCarpetas = false) =>
+    (await pedirHijos(drive, parentId, soloCarpetas)).files || [];
+
+const pedirHijos = async (drive, parentId, soloCarpetas) => {
     const filtroTipo = soloCarpetas
         ? "and mimeType = 'application/vnd.google-apps.folder'"
         : '';
@@ -121,7 +124,7 @@ export const listarHijos = async (drive, parentId, soloCarpetas = false) => {
         includeItemsFromAllDrives: true
     });
 
-    return response.data.files || [];
+    return response.data;
 };
 
 export const tipoDeArchivo = (archivo) => {
@@ -135,7 +138,7 @@ export const tipoDeArchivo = (archivo) => {
     return 'otro';
 };
 
-const mapearArchivo = (archivo, carpetaNombre = null) => {
+export const mapearArchivo = (archivo, carpetaNombre = null) => {
     const id = archivo.shortcutDetails?.targetId || archivo.id;
     return {
         id,
@@ -181,9 +184,11 @@ export const listarArchivos = async ({
 
     const archivos = [];
     let ocultos = 0;
+    let copiaDel = null; // 24-dic-2026 · la de ESTA lista: el mismo cliente puede haber usado la copia para otra cosa
 
     const recorrer = async (id, nombreCarpeta, profundidad) => {
-        const hijos = await listarHijos(drive, id, false);
+        const { files: hijos = [], deCopia, indice } = await pedirHijos(drive, id, false);
+        if (deCopia) copiaDel = indice;
 
         for (const hijo of hijos) {
             const esCarpeta = hijo.mimeType === 'application/vnd.google-apps.folder';
@@ -210,8 +215,8 @@ export const listarArchivos = async ({
 
     archivos.sort((a, b) => (PESO_TIPO[a.tipo] - PESO_TIPO[b.tipo]) || a.nombre.localeCompare(b.nombre, 'es'));
 
-    const resultado = { archivos, ocultos, ...(drive.copiaDel ? { copiaDel: drive.copiaDel } : {}) };
-    setCache(claveCache, resultado, msParaRecordar(drive));
+    const resultado = { archivos, ocultos, ...(copiaDel ? { copiaDel } : {}) };
+    setCache(claveCache, resultado, msParaRecordar({ copiaDel }));
     return resultado;
 };
 

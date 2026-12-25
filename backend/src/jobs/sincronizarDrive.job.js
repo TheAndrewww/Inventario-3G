@@ -5,7 +5,7 @@
 
 import { ProduccionProyecto } from '../models/index.js';
 import { Op } from 'sequelize';
-import googleDriveService from '../services/googleDrive.service.js';
+import googleDriveService, { intentosSinRevisar } from '../services/googleDrive.service.js';
 import { avisarArchivosNuevos, avisarTicketSubido } from '../services/avisosProduccion.service.js';
 import { anotarCorrida } from '../utils/agendaPlanta.js';
 import { subirProduccionEncendida, subidaEnCurso, empezarRevision } from '../services/subirProduccion.service.js';
@@ -43,14 +43,21 @@ export const sincronizarProyectosConDrive = async (options = {}) => {
             where.drive_folder_id = { [Op.or]: [null, ''] };
         }
 
-        const proyectos = await ProduccionProyecto.findAll({
+        // 24-dic-2026 · Con COPIA_DRIVE puede haber obras sin fecha que ya se intentaron (intentosSinRevisar): se forman por ese
+        // intento. Si no, irían siempre primero y las demás no tendrían turno.
+        const porIntento = intentosSinRevisar.size > 0;
+        let proyectos = await ProduccionProyecto.findAll({
             where,
-            limit: limite,
+            ...(porIntento ? {} : { limit: limite }),
             order: [
                 ['drive_sync_at', 'ASC NULLS FIRST'], // Primero los que nunca se sincronizaron
                 ['updated_at', 'DESC'] // Luego los más recientemente actualizados
             ]
         });
+        if (porIntento) {
+            const turno = (p) => new Date(p.drive_sync_at ?? intentosSinRevisar.get(p.id) ?? 0).getTime();
+            proyectos = proyectos.sort((a, b) => turno(a) - turno(b)).slice(0, limite);
+        }
 
         console.log(`📊 Proyectos a sincronizar: ${proyectos.length}`);
 

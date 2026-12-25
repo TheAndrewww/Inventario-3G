@@ -12,7 +12,7 @@
 import { authenticate } from './googleDrive.service.js';
 import { todosLosIds } from '../utils/aniosTaller.js';
 // 23-dic-2026 · COPIA_DRIVE vacía = authenticate() de siempre.
-import { driveParaMostrar } from './copiaDrive.service.js';
+import { driveParaMostrar, modoCopiaDrive } from './copiaDrive.service.js';
 import {
     PATRONES_DINERO,
     PATRONES_CIERRE,
@@ -50,15 +50,18 @@ export const categorizar = (nombre = '') => {
     return 'manufactura';
 };
 
+/** 24-dic-2026 · Un solo cliente para todo un ZIP (ver driveParaMostrar). Con COPIA_DRIVE vacía, null: como siempre. */
+export const driveDelZip = () => (modoCopiaDrive() ? driveParaMostrar(authenticate, { delZip: true }) : null);
+
 /**
  * Listar los archivos de la carpeta de producción de un proyecto.
  * @param {string} carpetaId - drive_folder_id del proyecto
+ * @param {{ drive?: Object|null }} [opciones] - El cliente del ZIP (driveDelZip); sin él, uno propio
  * @returns {Promise<{archivos: Array, ocultos: number}>}
  */
-export const listarArchivosProduccion = async (carpetaId) => {
-    const drive = await driveParaMostrar(authenticate);
+export const listarArchivosProduccion = async (carpetaId, { drive = null } = {}) => {
     return listarArchivos({
-        drive,
+        drive: drive ?? await driveParaMostrar(authenticate),
         carpetaId,
         esExcluido,
         categorizar,
@@ -71,13 +74,13 @@ export const listarArchivosProduccion = async (carpetaId) => {
  * Entregar un archivo de la carpeta de producción para servirlo desde el
  * backend (almacén no tiene acceso a Drive).
  * @param {string} archivoId
- * @param {{ heicEnVista?: boolean }} [opciones] - Para la terminal: una foto HEIC de la copia sale como JPEG
+ * @param {{ heicEnVista?: boolean, drive?: Object|null }} [opciones] - heicEnVista, para la terminal: una foto HEIC de la
+ *   copia sale como JPEG; drive: el cliente del ZIP
  * @returns {Promise<Object|null>}
  */
-export const obtenerArchivoProduccion = async (archivoId, { heicEnVista = false } = {}) => {
-    const drive = await driveParaMostrar(authenticate, { heicEnVista });
+export const obtenerArchivoProduccion = async (archivoId, { heicEnVista = false, drive = null } = {}) => {
     return obtenerArchivo({
-        drive,
+        drive: drive ?? await driveParaMostrar(authenticate, { heicEnVista }),
         archivoId,
         // Cualquier PRODUCCION configurada (frente 03: TALLER_PRODUCCION_POR_ANIO). Con solo 2026, la de siempre; sin esto,
         // la ventana de la obra y Carla no abrirían los PDF de 2027/PRODUCCION.

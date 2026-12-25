@@ -38,6 +38,7 @@ const PEDIDO = 'pedidoprueba001';
 const AJENO = 'archivoajeno001';
 const SIN_COPIA = 'sincopiaprueba1';
 const VENTAS = 'raizventasprueba';
+const VENTAS_2027 = 'raizventas2027a';
 const MES = 'carpetames00001';
 const CLIENTE = 'carpetacliente1';
 const ARBOL = {
@@ -77,12 +78,14 @@ const crearDrive = (alPedir) => {
     return { pedidos, files: { list: contestar('list'), get: contestar('get') } };
 };
 const driveCaido = (error = conCodigo(500)) => crearDrive(() => { throw error; });
+const driveColgado = () => crearDrive(() => new Promise(() => {}));
 
 let copia;
 let registros;
 const originales = [[globalThis, 'fetch'], [console, 'log'], [console, 'warn'], [console, 'error'],
     [ProduccionProyecto, 'findByPk'], [ProduccionProyecto, 'findAll']].map(([o, k]) => [o, k, o[k]]);
-const VARIABLES = ['COPIA_DRIVE', ...Object.keys(ENV_COPIA), 'TALLER_PRODUCCION_B2', 'TALLER_2027_SIN_DRIVE', 'TALLER_ARCHIVOS_VENTAS'];
+const VARIABLES = ['COPIA_DRIVE', ...Object.keys(ENV_COPIA), 'TALLER_PRODUCCION_B2', 'TALLER_2027_SIN_DRIVE', 'TALLER_ARCHIVOS_VENTAS',
+    'TALLER_VENTAS_POR_ANIO'];
 const poner = (modo) => Object.assign(process.env, ENV_COPIA, { COPIA_DRIVE: modo });
 
 beforeEach(() => {
@@ -185,12 +188,41 @@ test('respaldo con Drive sano: las listas y los datos van con reloj y sin reinte
     assert.ok(drive.pedidos[0].opciones.signal instanceof AbortSignal);
 });
 
+test('respaldo: una falla de un instante al listar (429 o 5xx) se intenta otra vez, dentro del mismo límite, antes de ir a la copia', async () => {
+    poner('respaldo');
+    C._reiniciarCopiaDrive({ otraVez: 5, drive: 60 });
+    const datos = { data: { files: [] } };
+    const enOrden = (...respuestas) => crearDrive(() => { const r = respuestas.shift(); if (r instanceof Error) throw r; return r; });
+    for (const n of [429, 500, 503]) {
+        const drive = enOrden(conCodigo(n), datos);
+        assert.equal(await C.driveParaMostrar(async () => drive).files.list(consulta(OBRA)), datos, String(n));
+        assert.equal(drive.pedidos.length, 2);
+    }
+    assert.equal(copia.pedidos.length, 0, 'la copia no se toca');
+    // Otra falla, o la de un archivo, no se repite; y si vuelve a fallar, la copia
+    for (const [error, pedir, veces] of [
+        [conCodigo(403), (d) => d.files.list(consulta(OBRA)), 1],
+        [conCodigo(500), (d) => d.files.get({ fileId: PLANO, fields: DATOS }), 1],
+        [conCodigo(500), (d) => d.files.list(consulta(OBRA)), 2]
+    ]) {
+        const drive = driveCaido(error);
+        assert.equal((await pedir(C.driveParaMostrar(async () => drive))).data.deCopia, true);
+        assert.equal(drive.pedidos.length, veces);
+    }
+    // El segundo intento no alarga la espera
+    let veces = 0;
+    const despuesCuelga = crearDrive(() => { if (++veces === 1) throw conCodigo(500); return new Promise(() => {}); });
+    const inicio = Date.now();
+    assert.equal((await C.driveParaMostrar(async () => despuesCuelga).files.list(consulta(OBRA))).data.deCopia, true);
+    assert.ok(veces === 2 && Date.now() - inicio < 110, `${Date.now() - inicio} ms`);
+});
+
 test('respaldo cuando Drive falla: contesta la copia con la forma de Drive', async () => {
     poner('respaldo');
     const obtener = { 'sin credenciales': async () => { throw new Error('No hay credenciales de Google'); } };
     for (const [nombre, crear] of Object.entries(FALLAS)) obtener[nombre] = async () => driveCaido(crear());
     for (const [nombre, f] of Object.entries(obtener)) {
-        C._reiniciarCopiaDrive();
+        C._reiniciarCopiaDrive({ otraVez: 0 });
         const d = C.driveParaMostrar(f);
         const { data } = await d.files.list(consulta(OBRA));
         assert.deepEqual(data.files.map((x) => x.name), ['Frente.heic', 'Lista de cortes.xlsx', 'Membrana.pdf', 'PEDIDO 12.pdf', 'Pesado.pdf'], nombre);
@@ -220,7 +252,7 @@ test('respaldo: si Drive falla y la copia no lo tiene o también falla, sale el 
     };
     for (const [nombre, responder] of Object.entries(casos)) {
         poner('respaldo');
-        C._reiniciarCopiaDrive();
+        C._reiniciarCopiaDrive({ otraVez: 0 });
         copia.responder = responder;
         const error = conCodigo(500);
         const d = C.driveParaMostrar(async () => driveCaido(error));
@@ -230,7 +262,7 @@ test('respaldo: si Drive falla y la copia no lo tiene o también falla, sale el 
         assert.equal(d.errorDeDrive, null, nombre);
     }
     // Sin las variables de la conexión
-    C._reiniciarCopiaDrive();
+    C._reiniciarCopiaDrive({ otraVez: 0 });
     delete process.env.OPERACION_URL;
     const error = conCodigo(500);
     copia.pedidos.length = 0;
@@ -299,15 +331,19 @@ test('pausas: Drive descansa 30 s por falta de red o permiso, no por una espera 
     await leer(lento);
     assert.equal(lento.pedidos.length, 2);
     assert.ok(lento.pedidos[0].opciones.signal.aborted, 'la petición lenta se corta');
-    // También si lo lento es conseguir el cliente, y esa promesa no se recuerda
+    // También si lo lento es conseguir el cliente. En la misma lectura no se le vuelve a esperar; en otra, sí (esa promesa no
+    // se recuerda)
     let veces = 0;
-    const d = C.driveParaMostrar(() => { veces++; return new Promise(() => {}); });
+    const abrir = () => C.driveParaMostrar(() => { veces++; return new Promise(() => {}); });
+    const d = abrir();
     assert.equal((await d.files.list(consulta(OBRA))).data.files.length, 5);
     await assert.rejects(d.files.list(consulta('noestaenlacopia')), /no contestó a tiempo/);
+    assert.equal(veces, 1);
+    await abrir().files.list(consulta(OBRA));
     assert.equal(veces, 2);
 
     // La copia: tras una falla, 15 s sin preguntarle
-    C._reiniciarCopiaDrive();
+    C._reiniciarCopiaDrive({ otraVez: 0 });
     copia.pedidos.length = 0;
     copia.responder = () => falla(502, 'almacen');
     const error = conCodigo(500);
@@ -342,6 +378,28 @@ test('pausa de la copia: lo que dijo la puerta, con tope de 15 s; quien puede es
         process.env.COPIA_DRIVE = '';
         assert.equal(C.esperaDeCopia(), 0, 'apagada nunca se espera');
         process.env.COPIA_DRIVE = 'solo';
+    }
+});
+
+test('dos pausas: si no se pueden abrir archivos (almacén u ocupado), las listas siguen; un 429 o una falla de red detiene todo', async () => {
+    poner('solo');
+    const listar = () => C.driveParaMostrar(() => { throw new Error('no'); }).files.list(consulta(OBRA));
+    for (const [caso, responder, siguenLasListas, motivo] of [
+        ['almacén', () => falla(502, 'almacen'), true, 'en pausa'],
+        ['ocupado', () => falla(503, 'ocupado', { 'Retry-After': '8' }), true, 'ocupado'],
+        ['429', () => falla(429, null, { 'Retry-After': '8' }), false, 'en pausa'],
+        ['sin red', () => { throw new Error('fetch failed'); }, false, 'en pausa']
+    ]) {
+        C._reiniciarCopiaDrive();
+        copia.responder = responder;
+        await assert.rejects(C.abrirDeCopia(PLANO), (e) => e.temporal === true);
+        copia.responder = () => null;
+        copia.pedidos.length = 0;
+        await assert.rejects(C.abrirDeCopia(PLANO), (e) => e.motivo === motivo, caso);
+        assert.ok(C.esperaDeCopia() > 7000, caso);
+        if (siguenLasListas) assert.equal((await listar()).data.files.length, 5, caso);
+        else await assert.rejects(listar(), (e) => e.motivo === 'en pausa', caso);
+        assert.equal(copia.pedidos.length, siguenLasListas ? 1 : 0, caso);
     }
 });
 
@@ -393,21 +451,41 @@ test('carpetas: tres niveles en una sola petición, 30 s en memoria y con 413 un
     assert.deepEqual(copia.pedidos.map((p) => p.cuerpo.niveles), [3, 1]);
 });
 
-test('abrir un archivo: tres a la vez, el lugar se suelta al cerrar y el que se queda sin turno lo dice', async () => {
+test('abrir un archivo: seis a la vez, el lugar se suelta al cerrar y el que se queda sin turno lo dice', async () => {
     poner('solo');
     C._reiniciarCopiaDrive({ cola: 40 });
-    const abiertos = await Promise.all([1, 2, 3].map(() => C.abrirDeCopia(PLANO)));
-    await assert.rejects(C.abrirDeCopia(PLANO), (e) => e.temporal === true);
-    assert.equal(copia.de('archivo').length, 3);
-    const cuarto = C.abrirDeCopia(PLANO);
+    const abiertos = await Promise.all([1, 2, 3, 4, 5, 6].map(() => C.abrirDeCopia(PLANO)));
+    await assert.rejects(C.abrirDeCopia(PLANO), (e) => e.temporal === true && e.motivo === 'ocupado');
+    assert.equal(copia.de('archivo').length, 6);
+    const septimo = C.abrirDeCopia(PLANO);
     abiertos[0].stream.destroy();
-    assert.equal(await text((await cuarto).stream), `original:${PLANO}`);
+    assert.equal(await text((await septimo).stream), `original:${PLANO}`);
     for (const a of abiertos) a.stream.destroy();
     // Un archivo que no se pudo abrir también suelta su lugar
     for (let i = 0; i < 5; i++) await assert.rejects(C.abrirDeCopia(SIN_COPIA), (e) => e.code === 404);
     const { stream } = await C.abrirDeCopia(PLANO, { rango: 'bytes=0-3' });
     assert.equal(copia.pedidos.at(-1).opciones.headers.Range, 'bytes=0-3');
     stream.destroy();
+});
+
+test('abrir un archivo: el ZIP ocupa tres lugares como mucho; los demás quedan para las pantallas', async () => {
+    poner('solo');
+    C._reiniciarCopiaDrive({ cola: 40 });
+    const abrir = (delZip) => C.abrirDeCopia(PLANO, { delZip });
+    const delZip = await Promise.all([abrir(true), abrir(true), abrir(true)]);
+    await assert.rejects(abrir(true), (e) => e.motivo === 'ocupado');
+    const pantallas = await Promise.all([abrir(false), abrir(false), abrir(false)]);
+    await assert.rejects(abrir(false), (e) => e.motivo === 'ocupado');
+    // Se suelta uno de una pantalla: pasa la pantalla que esperaba, aunque el ZIP se haya formado antes
+    const otroDelZip = abrir(true).then((a) => a, (e) => e);
+    const otraPantalla = abrir(false);
+    pantallas[0].stream.destroy();
+    const suyo = await otraPantalla;
+    assert.equal((await otroDelZip).motivo, 'ocupado');
+    // Se suelta uno del ZIP: ahora sí
+    const siguiente = abrir(true);
+    delZip[0].stream.destroy();
+    for (const a of [...delZip, ...pantallas, suyo, await siguiente]) a.stream.destroy();
 });
 
 test('abrir un archivo: si deja de llegar, se corta y se suelta', async () => {
@@ -537,14 +615,14 @@ const conLimite = (cuantas) => {
         return ++cuenta > cuantas ? falla(429, null, { 'Retry-After': '1' }) : null;
     };
 };
-const armarZip = async (obras, opciones = {}) => {
+const armarZip = async (obras, { planos = 1, ...opciones } = {}) => {
     const cuenta = {};
     const nombres = [];
     const inicio = Date.now();
     const proyectos = Array.from({ length: obras }, (_, i) => ({ id: i + 1, nombre: `OBRA ${i + 1}`, drive_folder_id: `carpetadelzip${i + 1}` }));
     for (const p of proyectos) {
         copia.arbol[p.drive_folder_id] = { nombre: p.nombre, esCarpeta: true, padreId: PRODUCCION_FOLDER_ID };
-        copia.arbol[`planodelzip${p.id}`] = { nombre: 'Membrana.pdf', padreId: p.drive_folder_id };
+        for (let i = 1; i <= planos; i++) copia.arbol[`planodelzip${p.id}_${i}`] = { nombre: `Membrana ${i}.pdf`, padreId: p.drive_folder_id };
     }
     for await (const e of entradasDelZip({ proyectos, areas: ['manufactura'], cuenta, ...opciones })) nombres.push(e.nombre);
     return { cuenta, nombres, ms: Date.now() - inicio };
@@ -555,7 +633,7 @@ test('ZIP: si la puerta pide esperar, espera y sale completo (en solo y con Driv
         poner(modo);
         limpiarCache();
         _ponerDriveParaPrueba(driveCaido());
-        C._reiniciarCopiaDrive({ reintento: 0 }); // el segundo que pide la puerta cuenta como «más de lo que espera una pantalla»
+        C._reiniciarCopiaDrive({ reintento: 0, otraVez: 0, pasoZip: 0 }); // el segundo que pide la puerta cuenta como «más de lo que espera una pantalla»
         copia.responder = conLimite(8);
         const { cuenta } = await armarZip(5);
         assert.deepEqual([cuenta.pdf, cuenta.faltaron], [5, 0], modo);
@@ -566,6 +644,7 @@ test('ZIP: si la puerta pide esperar, espera y sale completo (en solo y con Driv
 
 test('ZIP: con la copia caída espera una vez hasta su tope, termina y dice qué faltó; si quien lo pidió se va, deja de esperar', async () => {
     poner('solo');
+    C._reiniciarCopiaDrive({ pasoZip: 50 }); // en pausa no sale nada: tampoco se espera su paso
     copia.responder = () => falla(502, 'almacen'); // pausa de 15 s
     const caida = await armarZip(30, { topes: { espera: 300 } });
     assert.deepEqual([caida.cuenta.pdf, caida.cuenta.faltaron], [0, 30]);
@@ -589,6 +668,75 @@ test('ZIP: con la copia caída espera una vez hasta su tope, termina y dice qué
     const apagada = await armarZip(4);
     assert.deepEqual([apagada.cuenta.faltaron, drive.pedidos.length], [4, 8]);
     assert.ok(apagada.ms < 1000, `${apagada.ms} ms`);
+});
+
+test('ZIP: los datos de sus planos se piden juntos y va a su paso', async () => {
+    for (const modo of ['solo', 'respaldo']) {
+        poner(modo);
+        limpiarCache();
+        C._reiniciarCopiaDrive({ otraVez: 0, pasoZip: 10 });
+        _ponerDriveParaPrueba(driveCaido());
+        copia.pedidos.length = 0;
+        const { cuenta, ms } = await armarZip(12, { planos: 5 });
+        assert.deepEqual([cuenta.pdf, cuenta.faltaron], [60, 0], modo);
+        const [listas, datos, archivos] = ['hijos', 'metadatos', 'archivo'].map((x) => copia.de(x).length);
+        assert.deepEqual([listas, archivos], [12, 60], modo);
+        assert.ok(datos <= 12, `${modo}: ${datos} peticiones de datos para 60 planos`);
+        assert.deepEqual([...new Set(copia.de('metadatos').flatMap((p) => p.cuerpo.ids))].length, 60, 'cada plano, una vez');
+        assert.ok(ms >= (listas + datos + archivos - 1) * 10 * 0.9, `${modo}: no va más rápido que su paso (${ms} ms)`);
+    }
+    // Con Drive sano no hay paso ni una petición a la copia
+    poner('respaldo');
+    limpiarCache();
+    C._reiniciarCopiaDrive({ pasoZip: 5000 });
+    copia.pedidos.length = 0;
+    _ponerDriveParaPrueba(crearDrive((tipo, p) => (tipo === 'list' ? { data: { files: [{ id: `plano${p.q.slice(1, 16)}`, name: 'Membrana.pdf', mimeType: 'application/pdf' }] } }
+        : { data: p.alt === 'media' ? Readable.from([Buffer.from('de drive')]) : { id: p.fileId, name: 'Membrana.pdf', mimeType: 'application/pdf', parents: [PRODUCCION_FOLDER_ID] } })));
+    const sano = await armarZip(5);
+    assert.deepEqual([sano.cuenta.pdf, copia.pedidos.length], [5, 0]);
+    assert.ok(sano.ms < 1000, `${sano.ms} ms`);
+});
+
+test('ZIP: si Drive no contesta se le espera una vez, no por cada plano', async () => {
+    poner('respaldo');
+    C._reiniciarCopiaDrive({ drive: 80, pasoZip: 0 });
+    const drive = driveColgado();
+    _ponerDriveParaPrueba(drive);
+    const { cuenta, ms } = await armarZip(8, { planos: 3 });
+    assert.deepEqual([cuenta.pdf, cuenta.faltaron], [24, 0]);
+    assert.ok(drive.pedidos.length <= 3, `${drive.pedidos.length} peticiones a Drive (las tres primeras carpetas van a la vez)`);
+    assert.ok(ms < 400, `${ms} ms`);
+});
+
+test('ZIP: «ocupado» es esperar su lugar, no una falla; pasado su tope termina y dice qué faltó', async () => {
+    for (const modo of ['solo', 'respaldo']) {
+        poner(modo);
+        limpiarCache();
+        _ponerDriveParaPrueba(driveCaido());
+        C._reiniciarCopiaDrive({ cola: 20, otraVez: 0, pasoZip: 0 });
+        // Seis descargas lentas de otras personas ocupan todos los lugares; al rato terminan
+        const lentas = await Promise.all([1, 2, 3, 4, 5, 6].map(() => C.abrirDeCopia(PLANO)));
+        setTimeout(() => { for (const a of lentas) a.stream.destroy(); }, 300);
+        const { cuenta } = await armarZip(3);
+        assert.deepEqual([cuenta.pdf, cuenta.faltaron], [3, 0], modo);
+    }
+    // La puerta de Operación dice «ocupado»
+    poner('solo');
+    limpiarCache();
+    C._reiniciarCopiaDrive({ reintento: 0, pasoZip: 0 });
+    let veces = 0;
+    copia.responder = (op) => (op === 'archivo' && ++veces <= 3 ? falla(503, 'ocupado', { 'Retry-After': '1' }) : null);
+    const puerta = await armarZip(3, { topes: { espera: 0 } });
+    assert.deepEqual([puerta.cuenta.pdf, puerta.cuenta.faltaron], [3, 0], 'no gasta el tiempo de «copia caída»');
+    // Nadie suelta su lugar
+    C._reiniciarCopiaDrive({ cola: 20, pasoZip: 0 });
+    copia.responder = () => null;
+    limpiarCache();
+    const lentas = await Promise.all([1, 2, 3, 4, 5, 6].map(() => C.abrirDeCopia(PLANO)));
+    const llena = await armarZip(6, { topes: { lugar: 100 } });
+    for (const a of lentas) a.stream.destroy();
+    assert.deepEqual([llena.cuenta.pdf, llena.cuenta.faltaron], [0, 6]);
+    assert.ok(llena.ms < 3000, `${llena.ms} ms`);
 });
 
 test('un dibujo (SVG) o un tipo desconocido nunca salen con un tipo que el navegador ejecute; una foto HEIC puede salir en JPEG', async () => {
@@ -635,6 +783,85 @@ test('ventas: la búsqueda por nombre usa la copia; sin encontrar nada, en respa
     C._reiniciarCopiaDrive();
     copia.responder = () => null;
     assert.equal((await V.buscarCarpetaVentas('CLIENTE INVENTADO', 'MARZO')).id, CLIENTE);
+});
+
+test('ventas: que falle la carpeta de un año no impide encontrar la obra en la del año anterior', async () => {
+    process.env.TALLER_VENTAS_POR_ANIO = `2027=${VENTAS_2027}`;
+    copia.arbol[VENTAS_2027] = { nombre: 'VENTAS', esCarpeta: true };
+    copia.arbol.carpetaenero27a = { nombre: 'ENERO', esCarpeta: true, padreId: VENTAS_2027 };
+    const buscar = (nombre) => { limpiarCache(); V.limpiarCacheVentas(); return V.buscarCarpetaVentas(nombre, 'MARZO', { anio: 2027 }); };
+    for (const nombre of ['sin red', 'sin permiso (invalid_grant con 400)', '403', '500']) {
+        poner('respaldo');
+        C._reiniciarCopiaDrive({ otraVez: 0 });
+        const error = FALLAS[nombre]();
+        _ponerDriveParaPrueba(driveCaido(error));
+        assert.equal((await buscar('CLIENTE INVENTADO'))?.id, CLIENTE, nombre);
+        // En ninguno de los dos años: sale la falla, nunca «no existe»
+        await assert.rejects(buscar('NADIE CON ESE NOMBRE'), nombre);
+    }
+    // En solo, si la carpeta del año nuevo todavía no está en la copia, también
+    poner('solo');
+    C._reiniciarCopiaDrive();
+    delete copia.arbol[VENTAS_2027];
+    delete copia.arbol.carpetaenero27a;
+    assert.equal((await buscar('CLIENTE INVENTADO')).id, CLIENTE);
+    // Apagada, como hoy: la primera que falla
+    delete process.env.COPIA_DRIVE;
+    const drive = crearDrive((tipo, p) => { if (p.q?.includes(VENTAS_2027)) throw conCodigo(500); return { data: { files: [], capabilities: { canListChildren: true } } }; });
+    _ponerDriveParaPrueba(drive);
+    await assert.rejects(buscar('CLIENTE INVENTADO'));
+    assert.equal(drive.pedidos.filter((p) => p.tipo === 'list').length, 1);
+});
+
+test('calendario: buscar la carpeta y listar sus archivos esperan una sola vez a un Drive que no contesta', async (t) => {
+    ProduccionProyecto.findAll = async () => [];
+    const app = express();
+    app.get('/ventas', calendario.obtenerCarpetaVentasProyecto);
+    const { pedir, cerrar } = await servir(app, 'copia-calendario');
+    t.after(cerrar);
+    for (const conVentas of ['', '1']) {
+        poner('respaldo');
+        process.env.TALLER_ARCHIVOS_VENTAS = conVentas;
+        limpiarCache();
+        V.limpiarCacheVentas();
+        C._reiniciarCopiaDrive({ drive: 150 });
+        _ponerDriveParaPrueba(driveColgado());
+        const inicio = Date.now();
+        const r = await pedir('GET', `/ventas?${new URLSearchParams({ nombre: 'CLIENTE INVENTADO', mes: 'MARZO', anio: '2026' })}`);
+        const ms = Date.now() - inicio;
+        assert.deepEqual([r.status, r.json.data.archivos.map((a) => a.nombre), r.json.data.copiaDel], [200, ['Diseño.pdf'], INDICE]);
+        assert.ok(ms >= 140 && ms < 290, `${ms} ms`);
+    }
+});
+
+test('un archivo que se corta a la mitad se corta también para el navegador; apagada, como hoy', async (t) => {
+    ProduccionProyecto.findByPk = async () => obraDeTerminal();
+    const app = express();
+    app.get('/archivo/:archivoId', produccion.obtenerArchivoCarpetaProduccion);
+    app.get('/ventas/archivo/:archivoId', calendario.obtenerArchivoCarpetaVentas);
+    app.get('/terminal/:id/plano', (req, res, next) => { req.terminal = PROPIO; next(); }, produccion.verPlanoTerminal);
+    const { pedir, cerrar } = await servir(app, 'copia-cortada');
+    t.after(cerrar);
+    const aMedias = async function* () { yield 'la mitad'; await new Promise((r) => setTimeout(r, 20)); throw new Error('se cortó'); };
+    copia.responder = (op) => (op === 'archivo' ? new Response(Readable.toWeb(Readable.from(aMedias())), { headers: { 'Content-Type': 'application/pdf' } }) : null);
+    const rutas = [`/archivo/${PLANO}`, '/ventas/archivo/disenocliente01', `/terminal/7/plano?archivo=${PLANO}`];
+    for (const modo of ['solo', 'respaldo']) {
+        poner(modo);
+        limpiarCache();
+        _ponerDriveParaPrueba(driveCaido());
+        for (const ruta of rutas) {
+            const r = await pedir('GET', ruta);
+            assert.deepEqual([r.status, r.texto, r.cortada], [200, 'la mitad', true], `${modo} · ${ruta}`);
+        }
+    }
+    delete process.env.COPIA_DRIVE;
+    limpiarCache();
+    _ponerDriveParaPrueba(crearDrive((tipo, p) => ({ data: p.alt === 'media' ? Readable.from(aMedias())
+        : { id: p.fileId, name: 'Membrana.pdf', mimeType: 'application/pdf', parents: [p.fileId === PLANO ? PRODUCCION_FOLDER_ID : VENTAS], capabilities: { canListChildren: true } } })));
+    for (const ruta of rutas.slice(0, 2)) {
+        const r = await pedir('GET', ruta);
+        assert.deepEqual([r.status, r.texto, r.cortada], [200, 'la mitad', undefined], ruta);
+    }
 });
 
 test('las ventanas de la obra y del calendario dicen de cuándo es la copia; al servir un archivo, tipo protegido y sin guardarlo', async (t) => {
@@ -834,6 +1061,67 @@ test('terminal: abre un plano de Drive solo con el código propio, de su área, 
     assert.deepEqual((await pedir(PLANO)).json, { success: false, message: 'No existe' });
     process.env.TALLER_PRODUCCION_B2 = '1';
     assert.deepEqual((await pedir(PLANO)).json, { success: false, message: 'Plano no disponible' });
+});
+
+/** Una obra con planos guardados y sin carpeta ligada; anota lo que se le guarda. */
+const obraSinLiga = (mas = {}) => {
+    const o = Object.assign(obraDeTerminal(), { drive_folder_id: null, drive_sync_at: new Date('2026-12-01'), tipo_proyecto: 'A', cambios: [], ...mas });
+    return Object.assign(o, { reload: async () => o, update: async (c) => { o.cambios.push(c); Object.assign(o, c); } });
+};
+
+test('obra con planos guardados y sin carpeta ligada: si no se pudo revisar, la terminal y la ventana enseñan lo guardado', async () => {
+    let obra;
+    ProduccionProyecto.findByPk = async () => obra;
+    const pedir = async (funcion, mas = {}) => {
+        limpiarCache();
+        obra = obraSinLiga(mas);
+        return (await respuestaJson(funcion, { params: { id: '7' }, query: {}, terminal: PROPIO })).data;
+    };
+    const SIN_PLANOS = { archivos_manufactura: [], archivos_herreria: [] };
+    for (const [modo, drive] of [['solo', driveCaido()], ['respaldo', driveCaido()], ['respaldo', driveCaido(conCodigo(403))],
+        ['respaldo', driveCaido(FALLAS['sin red']())], ['respaldo', driveColgado()]]) {
+        poner(modo);
+        C._reiniciarCopiaDrive({ drive: 80 });
+        _ponerDriveParaPrueba(drive);
+        const inicio = Date.now();
+        const terminal = await pedir(produccion.obtenerArchivosDrive);
+        assert.deepEqual([terminal.archivos.manufactura.length, terminal.archivos.herreria.length, terminal.tieneManufactura, terminal.mensaje], [5, 1, true, undefined], modo);
+        assert.equal(terminal.archivos.manufactura[0].porServidor, true, 'los abre por el servidor');
+        const ventana = await pedir(produccion.obtenerCarpetaProduccion);
+        assert.ok(Date.now() - inicio < 400, 'cada una espera a Drive una vez, hasta su límite');
+        // Ni el pedido ni los de B2; con la misma forma que los de Drive
+        assert.deepEqual(ventana.archivos.map((a) => [a.id, a.categoria]), [[PLANO, 'manufactura'], [FOTO, 'manufactura'], ['accesodirecto01', 'manufactura'], ['herrajeprueba01', 'herreria']], modo);
+        assert.deepEqual([ventana.archivos[0].tipo, ventana.archivos[0].nombre, ventana.archivos[0].link], ['pdf', 'Membrana.pdf', `https://drive.ejemplo.invalid/${PLANO}/view`]);
+        assert.deepEqual([ventana.carpeta, /planos que ya estaban registrados/.test(ventana.mensaje)], [null, true]);
+        assert.equal(obra.archivos_manufactura.length, 5, 'no se le quitó nada');
+        // Sin nada guardado, como siempre
+        assert.match((await pedir(produccion.obtenerArchivosDrive, SIN_PLANOS)).mensaje, /No se encontró carpeta/);
+        assert.match((await pedir(produccion.obtenerCarpetaProduccion, SIN_PLANOS)).mensaje, /todavía no tiene carpeta/);
+    }
+    // Apagada, como hoy
+    delete process.env.COPIA_DRIVE;
+    _ponerDriveParaPrueba(driveCaido());
+    const hoy = await pedir(produccion.obtenerArchivosDrive);
+    assert.deepEqual([hoy.archivos, hoy.mensaje], [{ manufactura: [], herreria: [] }, 'No se encontró carpeta en Drive para este proyecto']);
+    assert.deepEqual((await pedir(produccion.obtenerCarpetaProduccion)).archivos, []);
+});
+
+test('terminal: un número de obra que no es un entero válido es 404', async (t) => {
+    // Como Postgres: lo que no cabe en un entero es un error
+    ProduccionProyecto.findByPk = async (id) => {
+        if (!/^\d+$/.test(id) || Number(id) > 0x7fffffff) throw new Error('invalid input syntax for type integer');
+        return Number(id) === 7 ? obraDeTerminal() : null;
+    };
+    const pedir = await servidorTerminal(t, { actual: PROPIO });
+    for (const modo of ['solo', 'respaldo']) {
+        poner(modo);
+        _ponerDriveParaPrueba(driveCaido());
+        for (const obra of ['abc', '0', '-7', '7.5', '7a', '2147483648', '99999999999999999999', '%20']) {
+            const r = await pedir(PLANO, obra);
+            assert.deepEqual([r.status, r.json], [404, { success: false, message: 'Plano no disponible' }], `${modo} · ${obra}`);
+        }
+        assert.equal((await pedir(PLANO)).status, 200);
+    }
 });
 
 // ---------- Salud ----------

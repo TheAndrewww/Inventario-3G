@@ -21,6 +21,8 @@ limpiar();
 const G = await import('../src/services/googleDrive.service.js');
 const B = await import('../src/services/produccionB2.service.js');
 const { BANDERA_TALLER_2027 } = await import('../src/config/taller2027.js');
+const { sincronizarProyectosConDrive } = await import('../src/jobs/sincronizarDrive.job.js');
+const { ProduccionProyecto } = await import('../src/models/index.js');
 
 beforeEach(limpiar);
 afterEach(() => { limpiar(); G._ponerDriveParaPrueba(null); });
@@ -84,11 +86,9 @@ for (const modo of ['respaldo', 'solo']) {
                 const etiqueta = `${caso} · ${tipo}`;
                 assert.equal(r.success, false, etiqueta);
                 assert.deepEqual([o.drive_folder_id, o.archivos_manufactura, o.tiene_manufactura], [GUARDADA, [PDF], true], etiqueta);
-                if (modo === 'respaldo') assert.deepEqual(o.cambios, [], etiqueta);
-                else {
-                    assert.deepEqual(o.cambios.map((c) => Object.keys(c)), [['drive_sync_at']], 'solo pasa al final de la fila');
-                    assert.deepEqual(pedidos, [], 'en solo no se le pregunta a Drive');
-                }
+                assert.deepEqual(o.cambios.map((c) => Object.keys(c)), [['drive_sync_at']], `solo pasa al final de la fila · ${etiqueta}`);
+                assert.ok(o.drive_sync_at > new Date('2026-12-02'), etiqueta);
+                if (modo === 'solo') assert.deepEqual(pedidos, [], 'en solo no se le pregunta a Drive');
             }
         }
     });
@@ -134,7 +134,7 @@ test('respaldo: no encontrar la carpeta solo le quita sus planos si de verdad se
     const revisar = async (datos, o) => {
         const pedidos = ponerDrive(datos);
         const r = await G.sincronizarProyecto(o);
-        return { mensaje: r.message, planos: o.archivos_manufactura.length, cambios: o.cambios.length, comprobadas: pedidos.filter((p) => /capabilities/.test(p[2])).map((p) => p[1]) };
+        return { mensaje: r.message, planos: o.archivos_manufactura.length, cambios: o.cambios.flatMap((c) => Object.keys(c)).length, comprobadas: pedidos.filter((p) => /capabilities/.test(p[2])).map((p) => p[1]) };
     };
 
     process.env.COPIA_DRIVE = 'respaldo';
@@ -147,7 +147,7 @@ test('respaldo: no encontrar la carpeta solo le quita sus planos si de verdad se
         ['su año no tiene PRODUCCION configurada', {}, { spreadsheet_row_id: '2031-DICIEMBRE_4' }]
     ]) {
         const r = await revisar(datos, sinLiga(extra));
-        assert.deepEqual([r.mensaje, r.planos, r.cambios], ['No se pudo revisar su carpeta (no se pudo buscar en PRODUCCION)', 1, 0], caso);
+        assert.deepEqual([r.mensaje, r.planos, r.cambios], ['No se pudo revisar su carpeta (no se pudo buscar en PRODUCCION)', 1, 1], caso);
     }
     // Se buscó de verdad y no está: como siempre
     for (const [caso, hijos, comprobadas] of [
@@ -155,13 +155,13 @@ test('respaldo: no encontrar la carpeta solo le quita sus planos si de verdad se
         ['mes vacío de verdad', conMes, [G.PRODUCCION_FOLDER_ID, MES]],
         ['MANTENIMIENTO vacía de verdad', conMto, [G.PRODUCCION_FOLDER_ID, MTO]]
     ]) {
-        assert.deepEqual(await revisar({ hijos }, sinLiga()), { mensaje: 'Carpeta no encontrada', planos: 0, cambios: 1, comprobadas }, caso);
+        assert.deepEqual(await revisar({ hijos }, sinLiga()), { mensaje: 'Carpeta no encontrada', planos: 0, cambios: 7, comprobadas }, caso);
     }
     // Sin planos no hay nada que cuidar ni que comprobar
     assert.deepEqual((await revisar({ meta: SIN_PERMISO }, sinLiga({ archivos_manufactura: [] }))).comprobadas, []);
     // Apagada, lo de hoy: los pierde, sin una comprobación de más
     process.env.COPIA_DRIVE = '';
-    assert.deepEqual(await revisar({ meta: SIN_PERMISO }, sinLiga()), { mensaje: 'Carpeta no encontrada', planos: 0, cambios: 1, comprobadas: [] });
+    assert.deepEqual(await revisar({ meta: SIN_PERMISO }, sinLiga()), { mensaje: 'Carpeta no encontrada', planos: 0, cambios: 7, comprobadas: [] });
 });
 
 test('apagada: lo de hoy (la obra pierde su carpeta y sale de las TV)', async () => {
@@ -181,12 +181,59 @@ test('apagada: lo de hoy (la obra pierde su carpeta y sale de las TV)', async ()
     }
 });
 
-test('solo: una obra con carpeta que nunca se ha revisado no queda como revisada', async () => {
-    process.env.COPIA_DRIVE = 'solo';
-    ponerDrive();
-    const nueva = obra({ drive_sync_at: null });
-    await G.sincronizarProyecto(nueva);
-    assert.deepEqual(nueva.cambios, []);
+test('una obra con carpeta que nunca se ha revisado no queda como revisada; una sin carpeta sí pasa al final', async () => {
+    for (const modo of ['respaldo', 'solo']) {
+        process.env.COPIA_DRIVE = modo;
+        ponerDrive({ meta: lanza(new Error('Drive caído')) });
+        const nueva = obra({ drive_sync_at: null });
+        await G.sincronizarProyecto(nueva);
+        assert.deepEqual(nueva.cambios, [], modo);
+        const sinCarpeta = obra({ drive_sync_at: null, drive_folder_id: null });
+        await G.sincronizarProyecto(sinCarpeta);
+        assert.deepEqual([sinCarpeta.cambios.map((c) => Object.keys(c)), sinCarpeta.archivos_manufactura], [[['drive_sync_at']], [PDF]], modo);
+    }
+    // Cuando Drive vuelve, sigue contando como primera vez: no se avisa de los planos que ya estaban
+    process.env.COPIA_DRIVE = 'respaldo';
+    ponerDrive({ hijos: { [GUARDADA]: [{ id: 'planoviejo00001', name: 'HERRERIA.pdf', mimeType: 'application/pdf', createdTime: '2026-01-05T00:00:00Z' }] } });
+    const r = await G.sincronizarProyecto(obra({ drive_sync_at: null }));
+    assert.deepEqual([r.success, r.nuevos.herreria], [true, []]);
+});
+
+test('la fila de la revisión avanza: las que no se pudieron revisar no se repiten antes que las demás', async (t) => {
+    const esperar = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (f, ms, ...x) => esperar(f, ms === 500 ? 0 : ms, ...x)); // la pausa entre obra y obra
+    const deLaBase = (obras) => async ({ limit, order }) => {
+        assert.deepEqual(order[0], ['drive_sync_at', 'ASC NULLS FIRST']);
+        return [...obras].sort((a, b) => (a.drive_sync_at ?? 0) - (b.drive_sync_at ?? 0)).slice(0, limit);
+    };
+    for (const modo of ['respaldo', 'solo']) {
+        for (const drive_sync_at of [new Date('2026-11-01'), null]) {
+            process.env.COPIA_DRIVE = modo;
+            G.intentosSinRevisar.clear();
+            ponerDrive({ meta: lanza(new Error('sin permiso')) });
+            const vistas = [];
+            // Tres que no se pueden revisar y dos detrás de ellas
+            const obras = [1, 2, 3, 4, 5].map((id) => {
+                const o = obra({ id, drive_sync_at: id > 3 ? new Date('2026-12-01') : drive_sync_at });
+                return new Proxy(o, { get: (x, k) => { if (k === 'tipo_proyecto') vistas.push(id); return x[k]; } });
+            });
+            const buscar = t.mock.method(ProduccionProyecto, 'findAll', deLaBase(obras));
+            for (let vuelta = 0; vuelta < 3; vuelta++) await sincronizarProyectosConDrive({ limite: 2 });
+            buscar.mock.restore();
+            assert.deepEqual(vistas, [1, 2, 3, 4, 5, 1], `${modo} · ${drive_sync_at ? 'ya revisadas' : 'nunca revisadas'}`);
+            assert.ok(obras.every((o) => o.drive_folder_id === GUARDADA && o.archivos_manufactura.length === 1));
+            assert.equal(obras.filter((o) => !o.drive_sync_at).length, drive_sync_at ? 0 : 3, 'a la que nunca se ha revisado no se le pone fecha');
+        }
+    }
+    // Apagada: la consulta y el orden de siempre
+    process.env.COPIA_DRIVE = '';
+    G.intentosSinRevisar.clear();
+    const atorada = obra({ id: 9, drive_sync_at: null, spreadsheet_row_id: 'OPE_prueba_1' });
+    ponerDrive({ meta: lanza(new Error('Drive caído')) });
+    const buscar = t.mock.method(ProduccionProyecto, 'findAll', async () => [atorada]);
+    await sincronizarProyectosConDrive({ limite: 1 });
+    await sincronizarProyectosConDrive({ limite: 1 });
+    assert.deepEqual([buscar.mock.calls.map((c) => c.arguments[0].limit), atorada.cambios, G.intentosSinRevisar.size], [[1, 1], [], 0]);
 });
 
 // ---------- Obras con PDF en B2 ----------

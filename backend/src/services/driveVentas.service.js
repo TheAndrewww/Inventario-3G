@@ -34,7 +34,7 @@ import {
     msParaRecordar
 } from './driveCarpetas.service.js';
 // 23-dic-2026 · COPIA_DRIVE vacía = obtenerDrive() de siempre.
-import { driveParaMostrar } from './copiaDrive.service.js';
+import { driveParaMostrar, modoCopiaDrive } from './copiaDrive.service.js';
 import { idDelAnio, todosLosIds, avisarSinConfigurar, ANIO_BASE } from '../utils/aniosTaller.js';
 
 // ID de la carpeta raíz de VENTAS en Drive (Mi unidad / 2026 / VENTAS).
@@ -106,6 +106,12 @@ const obtenerDrive = async () => {
 };
 
 /**
+ * 24-dic-2026 · Buscar la carpeta de una obra y listar sus archivos es una sola consulta: con el mismo cliente, a un Drive que
+ * no contesta se le espera una vez. Con COPIA_DRIVE vacía, null: cada paso pide el suyo, como siempre.
+ */
+export const driveDeUnaConsulta = () => (modoCopiaDrive() ? driveParaMostrar(obtenerDrive) : null);
+
+/**
  * Qué se oculta en la carpeta de ventas: el pedido y el dinero, los formatos de
  * cierre y también los tickets (esos se consultan en el dashboard de producción,
  * no aquí).
@@ -148,23 +154,32 @@ const generarVariantes = (nombreProyecto) => {
  *
  * @param {string} nombreProyecto - Nombre tal como viene del calendario
  * @param {string|null} mesHint - Mes del calendario (ej. "AGOSTO")
+ * @param {{ anio?: number|null, drive?: Object|null }} [opciones] - drive: el cliente de la consulta (driveDeUnaConsulta)
  * @returns {Promise<Object|null>} - { id, name, ruta } o null
  */
-export const buscarCarpetaVentas = async (nombreProyecto, mesHint = null, { anio = null } = {}) => {
+export const buscarCarpetaVentas = async (nombreProyecto, mesHint = null, { anio = null, drive = driveDeUnaConsulta() } = {}) => {
     // Sin año, la raíz de siempre (2026). Con año (el del mes del calendario), primero la VENTAS de ese año y luego la del
     // año anterior: una obra que se instala en enero de 2027 casi siempre se vendió en 2026. Un año sin configurar se salta
     // (nunca se busca en otro año que no sea esos dos).
-    if (!anio) return buscarEnRaizVentas(nombreProyecto, mesHint, VENTAS_FOLDER_ID);
+    if (!anio) return buscarEnRaizVentas(nombreProyecto, mesHint, VENTAS_FOLDER_ID, drive);
     if (!idDelAnio('ventas', anio)) avisarSinConfigurar('ventas', Number(anio));
     const raices = [Number(anio), Number(anio) - 1].map((a) => idDelAnio('ventas', a)).filter(Boolean);
+    let falla = null;
     for (const raiz of [...new Set(raices)]) {
-        const carpeta = await buscarEnRaizVentas(nombreProyecto, mesHint, raiz);
-        if (carpeta) return carpeta;
+        try {
+            const carpeta = await buscarEnRaizVentas(nombreProyecto, mesHint, raiz, drive);
+            if (carpeta) return carpeta;
+        } catch (error) {
+            // 24-dic-2026 · Con COPIA_DRIVE, que falle un año no impide encontrarla en el otro.
+            if (!modoCopiaDrive()) throw error;
+            falla ??= error;
+        }
     }
+    if (falla) throw falla;
     return null;
 };
 
-const buscarEnRaizVentas = async (nombreProyecto, mesHint, raizVentas) => {
+const buscarEnRaizVentas = async (nombreProyecto, mesHint, raizVentas, deLaConsulta) => {
     if (!raizVentas) {
         throw new Error(
             'La carpeta de VENTAS no está configurada. Define VENTAS_FOLDER_ID ' +
@@ -176,7 +191,7 @@ const buscarEnRaizVentas = async (nombreProyecto, mesHint, raizVentas) => {
     const enCache = getCache(claveCache);
     if (enCache !== undefined) return enCache;
 
-    const drive = await driveParaMostrar(obtenerDrive);
+    const drive = deLaConsulta ?? await driveParaMostrar(obtenerDrive);
     const variantes = generarVariantes(nombreProyecto);
     if (variantes.length === 0) return null;
 
@@ -298,12 +313,12 @@ const buscarEnRaizVentas = async (nombreProyecto, mesHint, raizVentas) => {
 /**
  * Listar los archivos visibles de una carpeta de ventas.
  * @param {string} carpetaId
+ * @param {{ drive?: Object|null }} [opciones] - El cliente con que se buscó la carpeta (driveDeUnaConsulta)
  * @returns {Promise<{archivos: Array, ocultos: number}>}
  */
-export const listarArchivosVentas = async (carpetaId) => {
-    const drive = await driveParaMostrar(obtenerDrive);
+export const listarArchivosVentas = async (carpetaId, { drive = null } = {}) => {
     return listarArchivos({
-        drive,
+        drive: drive ?? await driveParaMostrar(obtenerDrive),
         carpetaId,
         esExcluido,
         maxProfundidad: MAX_PROFUNDIDAD_ARCHIVOS,

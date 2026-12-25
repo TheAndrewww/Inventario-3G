@@ -546,6 +546,24 @@ const tienePlanos = (proyecto) => [proyecto.archivos_manufactura, proyecto.archi
 
 const noSeReviso = (proyecto, motivo) => ({ success: false, message: `No se pudo revisar su carpeta (${motivo})`, proyecto: proyecto.nombre });
 
+/** ¿Se revisó? No haber encontrado su carpeta también es una respuesta. */
+export const seReviso = (resultado) => resultado.success || resultado.message === 'Carpeta no encontrada';
+
+/**
+ * 24-dic-2026 · Con COPIA_DRIVE, la obra que no se pudo revisar pasa al final de la fila de la revisión programada, para que
+ * las demás tengan su turno; sus ligas no se tocan. A la que tiene carpeta y nunca se ha revisado no se le pone fecha
+ * (quedaría como «ya revisada» y después se avisaría de todos sus planos como nuevos): de ésa se anota aquí cuándo se
+ * intentó (id → ms) y la revisión la forma con eso.
+ */
+export const intentosSinRevisar = new Map();
+const pasarAlFinal = async (proyecto) => {
+    if (proyecto.drive_folder_id && !proyecto.drive_sync_at) {
+        intentosSinRevisar.set(proyecto.id, Date.now());
+        return;
+    }
+    try { await proyecto.update({ drive_sync_at: new Date() }); } catch { /* la siguiente vuelta lo intenta otra vez */ }
+};
+
 /**
  * Lee la carpeta de la obra, compara con lo guardado y guarda lo nuevo (lo de siempre de sincronizarProyecto, aparte para
  * que lo usen también las obras de Operación, frente 03).
@@ -711,6 +729,14 @@ export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) =>
  * @returns {Promise<Object>} - Resultado de la sincronización
  */
 export const sincronizarProyecto = async (proyecto) => {
+    const antes = proyecto.drive_sync_at;
+    const resultado = await revisarProyecto(proyecto);
+    if (seReviso(resultado)) intentosSinRevisar.delete(proyecto.id);
+    else if (modoCopiaDrive() && proyecto.drive_sync_at === antes) await pasarAlFinal(proyecto);
+    return resultado;
+};
+
+const revisarProyecto = async (proyecto) => {
     try {
 
 
@@ -747,12 +773,8 @@ export const sincronizarProyecto = async (proyecto) => {
             if (b2.vaAB2(proyecto)) return await b2.sincronizarObraB2(proyecto);
         }
 
-        // 23-dic-2026 · COPIA_DRIVE=solo: Drive ya no manda; las ligas se quedan como están. Solo pasa al final de la fila
-        // (si eso no la vuelve «ya revisada») para que las demás obras sí tengan su turno.
-        if (modoCopiaDrive() === 'solo') {
-            if (proyecto.drive_sync_at || !proyecto.drive_folder_id) await proyecto.update({ drive_sync_at: new Date() });
-            return noSeReviso(proyecto, 'ya no se consulta Drive');
-        }
+        // 23-dic-2026 · COPIA_DRIVE=solo: Drive ya no manda; las ligas se quedan como están.
+        if (modoCopiaDrive() === 'solo') return noSeReviso(proyecto, 'ya no se consulta Drive');
 
         // Buscar la carpeta del proyecto (A, B, C y todos los MTO).
         // Usamos el mes del spreadsheet_row_id como hint para restringir la

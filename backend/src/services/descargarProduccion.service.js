@@ -14,7 +14,7 @@
  *     FALTARON.txt       solo si algo no se pudo leer o no cupo
  */
 import { setTimeout as esperar } from 'node:timers/promises';
-import { listarArchivosProduccion, obtenerArchivoProduccion } from './driveProduccion.service.js';
+import { driveDelZip, listarArchivosProduccion, obtenerArchivoProduccion } from './driveProduccion.service.js';
 import { clasificarNombrePDF } from './googleDrive.service.js';
 import { abrirArchivoB2, leerIdB2, listarCarpetaB2, produccionB2Encendida, vaAB2, CARPETA_ANTERIORES } from './produccionB2.service.js';
 import { nombreLibre } from './subirProduccion.service.js';
@@ -31,7 +31,8 @@ export const AREAS = { manufactura: 'Manufactura', herreria: 'Herrería' };
 export const MAX_OBRAS = 50;
 
 const MB = 1024 * 1024;
-const TOPES = { archivo: 60 * MB, zip: 500 * MB, ms: 90 * 1000, espera: 60 * 1000, enParalelo: 3 };
+// `lugar`: lo que un archivo espera su lugar en la copia (la ruta corta el ZIP a los 5 min sin mandar nada).
+const TOPES = { archivo: 60 * MB, zip: 500 * MB, ms: 90 * 1000, espera: 60 * 1000, lugar: 4 * 60 * 1000, enParalelo: 3 };
 const PASO_MS = 500; // cada cuánto revisa, mientras espera, si quien lo pidió ya se fue
 const RAIZ = 'Producciones 3G';
 
@@ -103,17 +104,18 @@ const conTiempo = (promesa, ms) => {
     return Promise.race([promesa, tarde]).finally(() => clearTimeout(reloj));
 };
 
+// 24-dic-2026 · `drive` es el mismo para todo el ZIP (driveDelZip): si Drive no contesta, se le espera una vez y no por plano.
 /** La carpeta de la obra como la ve la ventana del tablero; null si no tiene ninguna ligada. */
-const listarCarpeta = async (proyecto) => {
-    if (vaAB2(proyecto)) return listarCarpetaB2(proyecto);
-    return proyecto.drive_folder_id ? listarArchivosProduccion(proyecto.drive_folder_id) : null;
+const listarCarpeta = async (proyecto, drive) => {
+    if (vaAB2(proyecto)) return listarCarpetaB2(proyecto, { listarDrive: (id) => listarArchivosProduccion(id, { drive }) });
+    return proyecto.drive_folder_id ? listarArchivosProduccion(proyecto.drive_folder_id, { drive }) : null;
 };
 
 /** Revisa otra vez que el archivo cuelgue de PRODUCCION (o de la obra, en B2) y que no sea de los que se ocultan. */
-const abrirArchivo = (id) => (leerIdB2(id) && produccionB2Encendida() ? abrirArchivoB2(id) : obtenerArchivoProduccion(id));
+const abrirArchivo = (id, drive) => (leerIdB2(id) && produccionB2Encendida() ? abrirArchivoB2(id) : obtenerArchivoProduccion(id, { drive }));
 
-const leerCompleto = async (id, abrir, topes) => {
-    const archivo = await conTiempo(Promise.resolve(abrir(id)), topes.ms);
+const leerCompleto = async (id, abrir, topes, drive) => {
+    const archivo = await conTiempo(Promise.resolve(abrir(id, drive)), topes.ms);
     if (!archivo) throw new Error('no disponible');
     const reloj = setTimeout(() => archivo.stream.destroy(new Error('tardó demasiado')), topes.ms);
     try {
@@ -133,25 +135,29 @@ const leerCompleto = async (id, abrir, topes) => {
 /**
  * Dos intentos. 24-dic-2026 · Si la copia de Drive pidió esperar o está en pausa (COPIA_DRIVE), se espera eso y se vuelve a
  * intentar, hasta `topes.espera` por archivo. Si `enParalelo` archivos se quedan así sin respuesta, los demás ya no esperan:
- * con la copia caída el ZIP termina y dice qué faltó.
+ * con la copia caída el ZIP termina y dice qué faltó. Si la copia no tiene lugar («ocupado»), tampoco es una falla: el archivo
+ * se vuelve a formar, hasta `topes.lugar`.
  */
 const crearDosVeces = (topes, cancelado) => {
     let sinRespuesta = 0;
     return async (hacer) => {
+        const inicio = Date.now();
         let queda = topes.espera;
         let fallas = 0;
         for (;;) {
             try {
                 return await hacer();
             } catch (error) {
-                const falta = sinRespuesta < topes.enParalelo ? esperaDeCopia() : 0;
-                if (falta && queda <= 0) sinRespuesta++;
-                if (falta ? queda <= 0 : ++fallas > 1) throw error;
-                for (let ms = Math.min(falta, queda); ms > 0; ms -= PASO_MS) {
+                const sinLugar = error.motivo === 'ocupado';
+                const falta = sinRespuesta < topes.enParalelo ? Math.max(esperaDeCopia(), sinLugar ? PASO_MS : 0) : 0;
+                const resta = sinLugar ? inicio + topes.lugar - Date.now() : queda;
+                if (falta && resta <= 0) sinRespuesta++;
+                if (falta ? resta <= 0 : ++fallas > 1) throw error;
+                for (let ms = Math.min(falta, resta); ms > 0; ms -= PASO_MS) {
                     if (cancelado()) throw error;
                     await esperar(Math.min(ms, PASO_MS));
                 }
-                queda -= falta;
+                if (!sinLugar) queda -= falta;
             }
         }
     };
@@ -220,7 +226,12 @@ export async function* entradasDelZip({
     Object.assign(cuenta, { obras: 0, pdf: 0, bytes: 0, faltaron: 0 });
 
     const dosVeces = crearDosVeces(topes, cancelado);
-    const leerCarpeta = (p) => dosVeces(() => conTiempo(Promise.resolve(listar(p)), topes.ms));
+    const drive = driveDelZip();
+    const leerCarpeta = async (p) => {
+        const carpeta = await dosVeces(() => conTiempo(Promise.resolve(listar(p, drive)), topes.ms));
+        drive?.anunciar(pdfDeProduccion(carpeta?.archivos, areas).filter((a) => !leerIdB2(a.id)).map((a) => a.id));
+        return carpeta;
+    };
     for await (const { x: p, valor: carpeta, error } of enOrden(proyectos, leerCarpeta, topes.enParalelo)) {
         if (cancelado()) return;
         const fecha = fechaDeObra(p) || 'Sin fecha';
@@ -249,7 +260,7 @@ export async function* entradasDelZip({
 
         const leer = (a) => {
             if (Number(a.tamaño) > topes.archivo) throw new Error('pesa demasiado');
-            return dosVeces(() => leerCompleto(a.id, abrir, topes));
+            return dosVeces(() => leerCompleto(a.id, abrir, topes, drive));
         };
         for await (const { x: a, valor: datos, error: falla } of enOrden(pdfs, leer, topes.enParalelo)) {
             if (cancelado()) return;
