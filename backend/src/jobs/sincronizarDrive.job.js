@@ -55,6 +55,11 @@ export const sincronizarProyectosConDrive = async (options = {}) => {
             ]
         });
         if (porIntento) {
+            // Las que ya no vienen (se terminaron o se borraron) salen de los intentos. La vuelta de «sin carpeta» no las trae.
+            if (!soloSinCarpeta) {
+                const vienen = new Set(proyectos.map((p) => p.id));
+                for (const id of intentosSinRevisar.keys()) if (!vienen.has(id)) intentosSinRevisar.delete(id);
+            }
             const turno = (p) => new Date(p.drive_sync_at ?? intentosSinRevisar.get(p.id) ?? 0).getTime();
             proyectos = proyectos.sort((a, b) => turno(a) - turno(b)).slice(0, limite);
         }

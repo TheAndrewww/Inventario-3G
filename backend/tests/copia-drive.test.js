@@ -10,6 +10,7 @@ import { text } from 'node:stream/consumers';
 import express from 'express';
 import { servir } from './_servidorPrueba.js';
 import { crearCopiaDeMentira, falla, ENV_COPIA, INDICE } from './_copiaDeMentira.js';
+import { crearB2DeMentira, ENV_B2_DE_MENTIRA } from './_b2DeMentira.js';
 
 process.env.NODE_ENV = 'production'; // Evita que la inicialización de la base cargue un archivo local.
 process.env.DATABASE_URL = 'postgres://prueba:prueba@127.0.0.1:9/prueba_sin_base';
@@ -22,7 +23,7 @@ const V = await import('../src/services/driveVentas.service.js');
 const { limpiarCache } = await import('../src/services/driveCarpetas.service.js');
 const { _ponerDriveParaPrueba, PRODUCCION_FOLDER_ID } = await import('../src/services/googleDrive.service.js');
 const { entradasDelZip } = await import('../src/services/descargarProduccion.service.js');
-const { listarCarpetaB2 } = await import('../src/services/produccionB2.service.js');
+const { listarCarpetaB2, carpetaB2, configB2 } = await import('../src/services/produccionB2.service.js');
 const { carpetaDeObra, paginaDeArchivo } = await import('../src/services/carpetaObraOficina.service.js');
 const { ProduccionProyecto } = await import('../src/models/index.js');
 const produccion = await import('../src/controllers/produccion.controller.js');
@@ -84,7 +85,7 @@ let copia;
 let registros;
 const originales = [[globalThis, 'fetch'], [console, 'log'], [console, 'warn'], [console, 'error'],
     [ProduccionProyecto, 'findByPk'], [ProduccionProyecto, 'findAll']].map(([o, k]) => [o, k, o[k]]);
-const VARIABLES = ['COPIA_DRIVE', ...Object.keys(ENV_COPIA), 'TALLER_PRODUCCION_B2', 'TALLER_2027_SIN_DRIVE', 'TALLER_ARCHIVOS_VENTAS',
+const VARIABLES = ['COPIA_DRIVE', ...Object.keys(ENV_COPIA), ...Object.keys(ENV_B2_DE_MENTIRA), 'TALLER_2027_SIN_DRIVE', 'TALLER_ARCHIVOS_VENTAS',
     'TALLER_VENTAS_POR_ANIO'];
 const poner = (modo) => Object.assign(process.env, ENV_COPIA, { COPIA_DRIVE: modo });
 
@@ -618,14 +619,21 @@ const conLimite = (cuantas) => {
 const armarZip = async (obras, { planos = 1, ...opciones } = {}) => {
     const cuenta = {};
     const nombres = [];
+    let indice; // INDICE.csv: { obra: [la nota de cada renglón] }
     const inicio = Date.now();
     const proyectos = Array.from({ length: obras }, (_, i) => ({ id: i + 1, nombre: `OBRA ${i + 1}`, drive_folder_id: `carpetadelzip${i + 1}` }));
     for (const p of proyectos) {
         copia.arbol[p.drive_folder_id] = { nombre: p.nombre, esCarpeta: true, padreId: PRODUCCION_FOLDER_ID };
         for (let i = 1; i <= planos; i++) copia.arbol[`planodelzip${p.id}_${i}`] = { nombre: `Membrana ${i}.pdf`, padreId: p.drive_folder_id };
     }
-    for await (const e of entradasDelZip({ proyectos, areas: ['manufactura'], cuenta, ...opciones })) nombres.push(e.nombre);
-    return { cuenta, nombres, ms: Date.now() - inicio };
+    for await (const e of entradasDelZip({ proyectos, areas: ['manufactura'], cuenta, ...opciones })) {
+        nombres.push(e.nombre);
+        if (!/INDICE/.test(e.nombre)) continue;
+        const filas = e.datos.toString('utf8').trim().split('\r\n').slice(1).map((f) => f.slice(1, -1).split('","'));
+        indice = {};
+        for (const f of filas) (indice[f[1]] ??= []).push(f.at(-1));
+    }
+    return { cuenta, nombres, indice, ms: Date.now() - inicio };
 };
 
 test('ZIP: si la puerta pide esperar, espera y sale completo (en solo y con Drive caído)', async () => {
@@ -706,6 +714,64 @@ test('ZIP: si Drive no contesta se le espera una vez, no por cada plano', async 
     assert.deepEqual([cuenta.pdf, cuenta.faltaron], [24, 0]);
     assert.ok(drive.pedidos.length <= 3, `${drive.pedidos.length} peticiones a Drive (las tres primeras carpetas van a la vez)`);
     assert.ok(ms < 400, `${ms} ms`);
+});
+
+test('ZIP: tras una espera agotada usa la copia un minuto y le vuelve a preguntar a Drive; una pantalla no', async (t) => {
+    poner('respaldo');
+    let ahora = Date.now();
+    t.mock.method(Date, 'now', () => ahora);
+    for (const delZip of [true, false]) {
+        C._reiniciarCopiaDrive({ drive: 20, pasoZip: 0 });
+        let colgado = true;
+        const drive = crearDrive(() => (colgado ? new Promise(() => {}) : { data: { files: [] } }));
+        const cliente = C.driveParaMostrar(async () => drive, { delZip });
+        const deCopia = async () => (await cliente.files.list(consulta(OBRA))).data.deCopia === true;
+        assert.equal(await deCopia(), true);
+        colgado = false;
+        ahora += 59000;
+        assert.deepEqual([await deCopia(), drive.pedidos.length], [true, 1], 'dentro del minuto no se le pregunta');
+        ahora += 1001;
+        assert.deepEqual([await deCopia(), drive.pedidos.length], delZip ? [false, 2] : [true, 1]);
+        if (!delZip) continue;
+        // Si sigue sin contestar, otra espera y otro minuto con la copia
+        colgado = true;
+        assert.deepEqual([await deCopia(), await deCopia(), drive.pedidos.length], [true, true, 3]);
+    }
+});
+
+test('ZIP: «Nota» dice de qué día es la copia solo en lo que salió de ella', async () => {
+    const NOTA = 'Copia del 22 de diciembre: puede no ser la última versión';
+    poner('solo');
+    C._reiniciarCopiaDrive({ pasoZip: 0 });
+    assert.deepEqual((await armarZip(2, { planos: 2 })).indice, { 'OBRA 1': [NOTA, NOTA], 'OBRA 2': [NOTA, NOTA] });
+
+    // Drive sano, menos una lista y un archivo que no contestan: solo ésos llevan la nota, y lo demás sigue saliendo de Drive
+    poner('respaldo');
+    limpiarCache();
+    C._reiniciarCopiaDrive({ drive: 40, pasoZip: 0, zipSinDrive: 0 });
+    copia.pedidos.length = 0;
+    const drive = crearDrive((tipo, p) => {
+        const padre = p.q?.split("'")[1];
+        if (padre === 'carpetadelzip2' || (p.alt === 'media' && p.fileId === 'planodelzip4_1')) return new Promise(() => {});
+        if (tipo === 'list') return { data: { files: [1, 2].map((i) => ({ id: `${padre.replace('carpeta', 'plano')}_${i}`, name: `Membrana ${i}.pdf`, mimeType: 'application/pdf' })) } };
+        return { data: p.alt === 'media' ? Readable.from([Buffer.from('de drive')]) : { id: p.fileId, name: 'Membrana.pdf', mimeType: 'application/pdf', parents: [PRODUCCION_FOLDER_ID] } };
+    });
+    _ponerDriveParaPrueba(drive);
+    const { cuenta, indice } = await armarZip(5, { planos: 2 });
+    assert.deepEqual([cuenta.pdf, cuenta.faltaron], [10, 0]);
+    assert.deepEqual(indice, { 'OBRA 1': ['', ''], 'OBRA 2': [NOTA, NOTA], 'OBRA 3': ['', ''], 'OBRA 4': [NOTA, ''], 'OBRA 5': ['', ''] });
+    assert.deepEqual([copia.de('hijos').length, copia.de('archivo').length], [1, 1]);
+
+    // Una obra sin PDF también lo dice; un plano de B2 no sale de la copia aunque la lista de Drive de su obra sí
+    const listar = async (p) => ({ copiaDel: INDICE, archivos: p.id === 1 ? [] : [DE_B2, { id: PLANO, nombre: 'Membrana.pdf', mimeType: 'application/pdf' }] });
+    const abrir = async () => ({ stream: Readable.from([Buffer.from('pdf')]) });
+    assert.deepEqual((await armarZip(2, { listar, abrir })).indice, { 'OBRA 1': [`Sin PDF de producción en su carpeta. ${NOTA}`], 'OBRA 2': ['', NOTA] });
+
+    // Apagada, la columna queda como hoy
+    delete process.env.COPIA_DRIVE;
+    limpiarCache();
+    _ponerDriveParaPrueba(crearDrive((tipo, p) => drive.files[tipo]({ ...p, q: p.q?.replace('zip2', 'zip3') })));
+    assert.deepEqual((await armarZip(2)).indice, { 'OBRA 1': ['', ''], 'OBRA 2': ['', ''] });
 });
 
 test('ZIP: «ocupado» es esperar su lugar, no una falla; pasado su tope termina y dice qué faltó', async () => {
@@ -914,7 +980,9 @@ test('la lista de Dirección: con la copia dice su fecha y se vuelve a pedir a l
     for (const [id, extra, veces] of [[901, { copiaDel: INDICE }, 2], [902, {}, 1], [903, { avisoDrive: 'Lista incompleta' }, 2]]) {
         let pedidas = 0;
         const carpeta = async (req, res) => { pedidas++; return res.status(200).json({ success: true, data: { ...data, ...extra } }); };
-        assert.deepEqual(Object.keys(await carpetaDeObra({ id }, carpeta)), ['archivos', 'mensaje', ...(extra.copiaDel ? ['copiaDel'] : [])]);
+        const deLaObra = await carpetaDeObra({ id }, carpeta);
+        assert.deepEqual(Object.keys(deLaObra), ['archivos', 'mensaje', ...(extra.copiaDel ? ['copiaDel'] : [])]);
+        assert.equal(deLaObra.mensaje, extra.avisoDrive ?? null);
         ahora += C.MS_MEMORIA_COPIA + 1;
         assert.equal(await paginaDeArchivo({ id, archivo: 'otro' }, { carpeta }), null);
         assert.equal(pedidas, veces);
@@ -1092,7 +1160,8 @@ test('obra con planos guardados y sin carpeta ligada: si no se pudo revisar, la 
         // Ni el pedido ni los de B2; con la misma forma que los de Drive
         assert.deepEqual(ventana.archivos.map((a) => [a.id, a.categoria]), [[PLANO, 'manufactura'], [FOTO, 'manufactura'], ['accesodirecto01', 'manufactura'], ['herrajeprueba01', 'herreria']], modo);
         assert.deepEqual([ventana.archivos[0].tipo, ventana.archivos[0].nombre, ventana.archivos[0].link], ['pdf', 'Membrana.pdf', `https://drive.ejemplo.invalid/${PLANO}/view`]);
-        assert.deepEqual([ventana.carpeta, /planos que ya estaban registrados/.test(ventana.mensaje)], [null, true]);
+        // Como `avisoDrive`: la ventana del calendario no enseña `mensaje`, y la de la obra lo diría dos veces
+        assert.deepEqual([ventana.carpeta, /planos que ya estaban registrados/.test(ventana.avisoDrive), 'mensaje' in ventana], [null, true, false]);
         assert.equal(obra.archivos_manufactura.length, 5, 'no se le quitó nada');
         // Sin nada guardado, como siempre
         assert.match((await pedir(produccion.obtenerArchivosDrive, SIN_PLANOS)).mensaje, /No se encontró carpeta/);
@@ -1104,6 +1173,54 @@ test('obra con planos guardados y sin carpeta ligada: si no se pudo revisar, la 
     const hoy = await pedir(produccion.obtenerArchivosDrive);
     assert.deepEqual([hoy.archivos, hoy.mensaje], [{ manufactura: [], herreria: [] }, 'No se encontró carpeta en Drive para este proyecto']);
     assert.deepEqual((await pedir(produccion.obtenerCarpetaProduccion)).archivos, []);
+});
+
+test('obra que pasa por B2: si su carpeta anterior no se pudo buscar, la ventana enseña lo guardado de Drive y lo avisa', async () => {
+    const CORTE = { ...ENV_B2_DE_MENTIRA, TALLER_2027_SIN_DRIVE: '1' };
+    const b2 = crearB2DeMentira();
+    globalThis.fetch = (url, opciones) => (String(url).startsWith(ENV_B2_DE_MENTIRA.TALLER_B2_ENDPOINT) ? b2.pedir : copia.pedir)(url, opciones);
+    let obra;
+    ProduccionProyecto.findByPk = async () => obra;
+    const pedir = async (modo, drive, mas = {}) => {
+        poner(modo);
+        Object.assign(process.env, CORTE);
+        limpiarCache();
+        C._reiniciarCopiaDrive({ drive: 80, otraVez: 0 });
+        _ponerDriveParaPrueba(drive);
+        obra = obraSinLiga(mas);
+        b2.objetos.set(`${carpetaB2(obra, configB2(process.env))}MANUFACTURA - B2.pdf`, { pdf: Buffer.from('pdf'), tipo: 'application/pdf', modificado: '2026-12-20T00:00:00Z' });
+        return (await respuestaJson(produccion.obtenerCarpetaProduccion, { params: { id: '7' }, query: {} })).data;
+    };
+    const vista = (data) => [data.archivos.map((a) => [a.nombre, a.almacen]), /planos que ya estaban registrados/.test(data.avisoDrive)];
+    const DE_DRIVE = [['Membrana.pdf', 'drive'], ['Frente.heic', 'drive'], ['Acceso directo.pdf', 'drive'], ['HERRERIA.pdf', 'drive']];
+    const NUEVO = ['MANUFACTURA - B2.pdf', 'b2'];
+    /** Drive contesta, pero no hay ninguna carpeta con su nombre; `sePuedeListar`: si la cuenta tiene permiso en la raíz. */
+    const sinEncontrar = (sePuedeListar) => crearDrive((tipo, p) => {
+        if (tipo === 'list') return { data: { files: [] } };
+        if (p.fileId === OBRA) throw conCodigo(404);
+        return { data: { id: p.fileId, trashed: false, capabilities: { canListChildren: sePuedeListar } } };
+    });
+    for (const [caso, modo, drive, mas] of [
+        ['solo', 'solo', driveCaido(), {}],
+        ['Drive falla', 'respaldo', driveCaido(), {}],
+        ['Drive no contesta', 'respaldo', driveColgado(), {}],
+        ['sin permiso: listas vacías', 'respaldo', sinEncontrar(false), {}],
+        ['sin permiso y con una liga que ya no abre', 'respaldo', sinEncontrar(false), { drive_folder_id: OBRA }]
+    ]) {
+        assert.deepEqual(vista(await pedir(modo, drive, mas)), [[...DE_DRIVE, NUEVO], true], caso);
+        assert.equal(obra.archivos_manufactura.filter((a) => a.almacen !== 'b2').length, 4, `no se le quitó nada · ${caso}`);
+        // Sin nada de Drive guardado no hay qué avisar
+        const sin = await pedir(modo, drive, { ...mas, archivos_manufactura: [], archivos_herreria: [] });
+        assert.deepEqual([vista(sin), 'avisoDrive' in sin], [[[NUEVO], false], false], caso);
+    }
+    // Se buscó de verdad y no está: no hay aviso
+    assert.deepEqual(vista(await pedir('respaldo', sinEncontrar(true))), [[NUEVO], false]);
+    // Apagada, como hoy: ni el aviso, ni una comprobación de más, ni una petición a la copia
+    copia.pedidos.length = 0;
+    const drive = sinEncontrar(false);
+    const hoy = await pedir('', drive);
+    assert.deepEqual([vista(hoy), Object.keys(hoy)], [[[NUEVO], false], ['proyecto', 'carpeta', 'archivos', 'ocultos']]);
+    assert.deepEqual([copia.pedidos.length, drive.pedidos.filter((p) => /capabilities/.test(p.params.fields)).length], [0, 0]);
 });
 
 test('terminal: un número de obra que no es un entero válido es 404', async (t) => {

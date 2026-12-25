@@ -164,6 +164,36 @@ test('respaldo: no encontrar la carpeta solo le quita sus planos si de verdad se
     assert.deepEqual(await revisar({ meta: SIN_PERMISO }, sinLiga()), { mensaje: 'Carpeta no encontrada', planos: 0, cambios: 7, comprobadas: [] });
 });
 
+test('respaldo con Drive sano: si su carpeta se borró o está en la papelera y no hay otra, se le quita la liga como en main', async () => {
+    const sana = (estado, raiz = true) => (campos, id) => {
+        if (id !== GUARDADA) return { ...VIVA, id, capabilities: { canListChildren: raiz } };
+        if (estado === 'borrada') throw error404();
+        return { ...VIVA, trashed: true };
+    };
+    for (const estado of ['borrada', 'papelera']) {
+        for (const estable of ['', '1']) {
+            const revisar = async (modo, meta, extra = {}, hijos = {}) => {
+                Object.assign(process.env, { COPIA_DRIVE: modo, TALLER_CARPETA_ESTABLE: estable });
+                ponerDrive({ meta, hijos });
+                const o = obra(extra);
+                const r = await G.sincronizarProyecto(o);
+                return [r.success, o.drive_folder_id, o.archivos_manufactura.length, o.tiene_manufactura];
+            };
+            const etiqueta = `${estado} · ${estable ? 'carpeta estable' : 'como siempre'}`;
+            const hoy = await revisar('', sana(estado));
+            // En main, con TALLER_CARPETA_ESTABLE, un 404 de la guardada no toca nada
+            assert.deepEqual(hoy, estable && estado === 'borrada' ? [false, GUARDADA, 1, true] : [false, null, 0, false], etiqueta);
+            assert.deepEqual(await revisar('respaldo', sana(estado)), hoy, etiqueta);
+            // La raíz no se pudo listar: no se toca nada, tampoco si la obra solo tiene la liga
+            assert.deepEqual(await revisar('respaldo', sana(estado, false)), [false, GUARDADA, 1, true], etiqueta);
+            assert.deepEqual(await revisar('respaldo', sana(estado, false), { archivos_manufactura: [] }), [false, GUARDADA, 0, true], etiqueta);
+            // Hay otra con su nombre: se queda con ella
+            const hijos = { [G.PRODUCCION_FOLDER_ID]: [{ id: 'carpetamesprueba', name: 'DICIEMBRE 01-31' }], carpetamesprueba: [{ id: 'carpetanueva0001', name: NOMBRE }] };
+            assert.deepEqual((await revisar('respaldo', sana(estado), {}, hijos)).slice(0, 2), [true, 'carpetanueva0001'], etiqueta);
+        }
+    }
+});
+
 test('apagada: lo de hoy (la obra pierde su carpeta y sale de las TV)', async () => {
     for (const valor of ['', 'primero']) {
         process.env.COPIA_DRIVE = valor;
@@ -225,6 +255,17 @@ test('la fila de la revisión avanza: las que no se pudieron revisar no se repit
             assert.equal(obras.filter((o) => !o.drive_sync_at).length, drive_sync_at ? 0 : 3, 'a la que nunca se ha revisado no se le pone fecha');
         }
     }
+    // Las que ya no vienen en la consulta salen de los intentos; la vuelta de «sin carpeta» no trae a las demás y no los toca
+    process.env.COPIA_DRIVE = 'respaldo';
+    G.intentosSinRevisar.clear();
+    const quedaEsta = obra({ id: 1, drive_sync_at: null });
+    const consulta = t.mock.method(ProduccionProyecto, 'findAll', async () => [quedaEsta]);
+    for (const id of [1, 2, 3]) G.intentosSinRevisar.set(id, 1);
+    await sincronizarProyectosConDrive({ soloSinCarpeta: true, limite: 0 });
+    assert.deepEqual([...G.intentosSinRevisar.keys()], [1, 2, 3]);
+    await sincronizarProyectosConDrive({ limite: 1 });
+    assert.deepEqual([...G.intentosSinRevisar.keys()], [1]);
+    consulta.mock.restore();
     // Apagada: la consulta y el orden de siempre
     process.env.COPIA_DRIVE = '';
     G.intentosSinRevisar.clear();

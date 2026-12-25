@@ -28,8 +28,9 @@ export const copiaDriveMalEscrita = (env = process.env) => !APAGADA.has(valorDe(
 export const MS_MEMORIA_COPIA = 30 * 1000;
 const PAUSA_DRIVE_MS = 30 * 1000;
 const PAUSA_COPIA_MS = 15 * 1000;
-// `otraVez`: cuánto se espera para insistirle a Drive; `pasoZip`: cada cuánto sale una petición del ZIP (24-dic-2026).
-const TIEMPOS = { drive: 8000, otraVez: 500, lista: 4000, cabeceras: 20000, sinDatos: 60000, cola: 20000, reintento: 5000, pasoZip: 200 };
+// `otraVez`: cuánto se espera para insistirle a Drive; `pasoZip`: cada cuánto sale una petición del ZIP; `zipSinDrive`: cuánto
+// sigue el ZIP con la copia después de esperar a un Drive que no contestó (24-dic-2026).
+const TIEMPOS = { drive: 8000, otraVez: 500, lista: 4000, cabeceras: 20000, sinDatos: 60000, cola: 20000, reintento: 5000, pasoZip: 200, zipSinDrive: 60000 };
 let tiempos = TIEMPOS;
 
 const memoriaCarpetas = new Map(); // id → { hasta, indice, hijos } (solo búsquedas de carpetas)
@@ -329,8 +330,9 @@ const pideMetadatos = ({ alt, fields }) => !alt && String(fields ?? '').replace(
  *   copiaDel      la fecha de la copia si algo salió de ella ('AAAA-MM-DD'); si no, null
  *   errorDeDrive  el error de Drive que la copia suplió; si no, null
  * heicEnVista: una foto HEIC de la copia se pide ya convertida a JPEG.
- * delZip (24-dic-2026): un solo cliente para todo el ZIP, que va a su paso y ocupa menos lugares. Recuerda que Drive no
- * contestó, y `anunciar(ids)` le dice qué archivos va a abrir para pedir sus datos juntos si hay que ir a la copia.
+ * delZip (24-dic-2026): un solo cliente para todo el ZIP, que va a su paso y ocupa menos lugares. Recuerda un minuto que Drive
+ * no contestó y luego le vuelve a preguntar; `anunciar(ids)` le dice qué archivos va a abrir para pedir sus datos juntos si hay
+ * que ir a la copia.
  */
 export const driveParaMostrar = (obtener, { heicEnVista = false, delZip = false } = {}) => {
     const modo = modoCopiaDrive();
@@ -339,7 +341,7 @@ export const driveParaMostrar = (obtener, { heicEnVista = false, delZip = false 
     let copiaDel = null;
     let errorDeDrive = null;
     let cliente = null;
-    let copiaPrimero = false;
+    let copiaPrimero = 0; // hasta cuándo se empieza por la copia
 
     const conseguir = () => {
         if (!cliente) {
@@ -389,7 +391,7 @@ export const driveParaMostrar = (obtener, { heicEnVista = false, delZip = false 
 
     const responder = async (hacer, leerCopia, { insistir = false } = {}) => {
         if (modo === 'solo') return leerCopia();
-        const conocido = pausaDrive?.hasta > Date.now() ? pausaDrive.error : copiaPrimero && errorDeDrive;
+        const conocido = pausaDrive?.hasta > Date.now() ? pausaDrive.error : copiaPrimero > Date.now() && errorDeDrive;
         if (conocido) {
             try {
                 return await suplir(leerCopia, conocido);
@@ -408,8 +410,10 @@ export const driveParaMostrar = (obtener, { heicEnVista = false, delZip = false 
             let r;
             try { r = await suplir(leerCopia, error); } catch (falla) { throw delZip && falla.motivo === 'ocupado' ? falla : error; }
             // Sin cliente, con Drive lento o si ya se le insistió, lo que falta de esta misma lectura empieza por la copia (no
-            // 8 s por carpeta). El ZIP es largo: por una falla que se quita, no deja a Drive.
-            if (!cliente || error.agotada || (insistir && esPasajera(error) && !delZip)) copiaPrimero = true;
+            // 8 s por carpeta). El ZIP es largo: por una falla que se quita, no deja a Drive, y por una espera, solo un minuto.
+            if (!cliente || error.agotada || (insistir && esPasajera(error) && !delZip)) {
+                copiaPrimero = delZip ? Date.now() + tiempos.zipSinDrive : Infinity;
+            }
             return r;
         }
     };

@@ -7,7 +7,7 @@ import { idDelAnio, avisarSinConfigurar, leerLlave, ANIO_BASE } from '../utils/a
 // 10-dic-2026 · La revisión de documentos también incluye B2 en obras antiguas.
 import { taller2027SinDrive } from '../config/taller2027.js';
 // 23-dic-2026 · Con COPIA_DRIVE, una falla de Drive no borra las ligas guardadas. Vacía = como siempre.
-import { modoCopiaDrive } from './copiaDrive.service.js';
+import { modoCopiaDrive, codigoDeError } from './copiaDrive.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -542,6 +542,15 @@ export const carpetaSePuedeListar = async (carpetaId) => {
     }
 };
 
+/**
+ * 24-dic-2026 · No encontrar una carpeta solo quiere decir que no está si de verdad se pudo buscar: sin permiso, Drive no da
+ * error, da listas vacías. `vacias`: las que anotó buscarCarpetaProyecto.
+ */
+export const sePudoBuscar = async (anio, vacias, sePuedeListar = carpetaSePuedeListar) => {
+    for (const id of [idDelAnio('produccion', anio), ...vacias]) if (!id || !await sePuedeListar(id)) return false;
+    return true;
+};
+
 const tienePlanos = (proyecto) => [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket].some((l) => l?.length);
 
 const noSeReviso = (proyecto, motivo) => ({ success: false, message: `No se pudo revisar su carpeta (${motivo})`, proyecto: proyecto.nombre });
@@ -700,8 +709,7 @@ export const guardadaSigueSiendoDeLaObra = (nombreObra, nombreGuardada, encontra
  *    la encontrada (guardadaSigueSiendoDeLaObra): un cambio de nombre que conserva al cliente ya no saca la obra de las TV,
  *    y un renglón que se movió no le deja a la obra la carpeta de otro cliente;
  *  - si la guardada ya no existe, está en la papelera o ya no se parece, lo que haya encontrado la búsqueda (o nada, como hoy);
- *  - si Drive falla al revisar la guardada, no se toca nada en esta vuelta ({ noTocar }). Con COPIA_DRIVE, tampoco si está
- *    en la papelera (23-dic-2026).
+ *  - si Drive falla al revisar la guardada, no se toca nada en esta vuelta ({ noTocar }).
  * Las obras de Operación («OPE_») no pasan por aquí: su carpeta es la que Operación les liga (sincronizarObraDeOperacion).
  */
 export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) => {
@@ -714,7 +722,6 @@ export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) =>
         console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta guardada (${e.message}); se deja como estaba`);
         return { noTocar: true, mensaje: `No se pudo revisar su carpeta (${e.message})` };
     }
-    if (modoCopiaDrive() && (!data || data.trashed)) return { noTocar: true, mensaje: noSeReviso(proyecto, 'está en la papelera').message };
     if (data && !data.trashed && guardadaSigueSiendoDeLaObra(proyecto.nombre, data.name, encontrada)) {
         if (data.name !== proyecto.nombre) console.log(`📌 "${proyecto.nombre}": se queda con su carpeta "${data.name}" (TALLER_CARPETA_ESTABLE)`);
         return { carpeta: { id: data.id, name: data.name, mes: mesHint } };
@@ -804,7 +811,6 @@ const revisarProyecto = async (proyecto) => {
             try {
                 const drive = await authenticate();
                 const { data } = await drive.files.get({ fileId: proyecto.drive_folder_id, fields: 'id, name, trashed', supportsAllDrives: true });
-                if (modoCopiaDrive() && (!data || data.trashed)) return noSeReviso(proyecto, 'está en la papelera');
                 // Solo si se parece (comparte alguna palabra): una carpeta que no tiene nada que ver era un mal match viejo.
                 const palabras = (x) => new Set(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9Ñ]+/).filter(w => w.length >= 4));
                 const delProyecto = palabras(proyecto.nombre);
@@ -815,18 +821,16 @@ const revisarProyecto = async (proyecto) => {
                 }
             } catch (e) {
                 console.warn(`⚠️ "${proyecto.nombre}": no se pudo revisar su carpeta anterior (${e.message})`);
-                // 23-dic-2026 · Con COPIA_DRIVE, sin comprobarla no se le quita su carpeta.
-                if (modoCopiaDrive()) return noSeReviso(proyecto, e.message);
+                // 23-dic-2026 · Con COPIA_DRIVE, sin comprobarla no se le quita su carpeta. Un 404 sí es respuesta: se borró.
+                if (modoCopiaDrive() && codigoDeError(e) !== 404) return noSeReviso(proyecto, e.message);
             }
         }
 
         if (!carpeta) {
-            // 24-dic-2026 · Con COPIA_DRIVE, no encontrarla solo le quita sus planos si de verdad se pudo buscar: sin permiso,
-            // Drive no da error, da listas vacías.
-            if (modoCopiaDrive() && tienePlanos(proyecto)) {
-                for (const id of [idDelAnio('produccion', anioObra), ...vacias]) {
-                    if (!id || !await carpetaSePuedeListar(id)) return noSeReviso(proyecto, 'no se pudo buscar en PRODUCCION');
-                }
+            // 24-dic-2026 · Con COPIA_DRIVE, no encontrarla (o que esté borrada) solo le quita su liga y sus planos si de verdad
+            // se pudo buscar.
+            if (modoCopiaDrive() && (proyecto.drive_folder_id || tienePlanos(proyecto)) && !await sePudoBuscar(anioObra, vacias)) {
+                return noSeReviso(proyecto, 'no se pudo buscar en PRODUCCION');
             }
             // Limpiar cualquier carpeta y banderas que hayan quedado de un
             // sync anterior que hubiera matcheado mal. Así el proyecto sale

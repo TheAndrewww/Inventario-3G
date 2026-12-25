@@ -42,7 +42,7 @@ import { leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
 // 11-dic-2026 · La revisión mixta recupera la carpeta histórica usando la búsqueda de siempre.
 import {
     authenticate, clasificarArchivosPDF, clasificarNombrePDF, guardarClasificacion, anioYMesDeLaObra, buscarCarpetaProyecto,
-    carpetaSePuedeListar
+    carpetaSePuedeListar, sePudoBuscar
 } from './googleDrive.service.js';
 import { esExcluido as esExcluidoProduccion, categorizar, listarArchivosProduccion } from './driveProduccion.service.js';
 // 10-dic-2026 · Los documentos nuevos de cualquier obra usan B2 desde el corte.
@@ -441,6 +441,8 @@ export const sincronizarObraB2 = async (proyecto, {
     // 11-dic-2026 · Si la liga histórica falta, está en papelera o da 404, se busca en su año y mes antes de guardar.
     const buscarHistorico = taller2027SinDrive(env) && !esObraDe2027(proyecto);
     let carpetaId = proyecto.drive_folder_id || null;
+    // 24-dic-2026 · Con COPIA_DRIVE: su carpeta de Drive no se pudo buscar o leer, y la ventana de la obra lo dice.
+    let sinRevisar = false;
     if (copia === 'solo') {
         clasificacion = juntarClasificaciones(yaRegistradoDeDrive(), clasificacion);
     } else if (carpetaId || buscarHistorico) {
@@ -449,8 +451,12 @@ export const sincronizarObraB2 = async (proyecto, {
             let carpetaLeida = carpetaId;
             if (buscarHistorico && !viva) {
                 const { anio, mes } = anioYMesDeLaObra(proyecto);
-                viva = await buscarCarpetaProyecto(proyecto.nombre, mes, { anio });
+                const vacias = [];
+                viva = await buscarCarpetaProyecto(proyecto.nombre, mes, { anio, vacias });
                 carpetaLeida = viva?.id || null;
+                if (copia && !viva && Object.values(yaRegistradoDeDrive().archivos).some((l) => l.length)) {
+                    sinRevisar = !await sePudoBuscar(anio, vacias, sePuedeListar);
+                }
             }
             if (viva) {
                 let historico = await clasificarDrive(carpetaLeida);
@@ -459,6 +465,7 @@ export const sincronizarObraB2 = async (proyecto, {
                     && !await sePuedeListar(carpetaLeida)) {
                     historico = previo;
                     carpetaLeida = carpetaId;
+                    sinRevisar = true;
                 } else if (reemplazosDrive?.size) {
                     historico.archivos.manufactura = historico.archivos.manufactura.filter(vigente);
                     historico.archivos.herreria = historico.archivos.herreria.filter(vigente);
@@ -481,15 +488,17 @@ export const sincronizarObraB2 = async (proyecto, {
             // 10-dic-2026 · Se actualiza B2 sin perder los planos históricos ya registrados.
             console.warn('⚠️ [Producción B2] No se pudo revisar la carpeta histórica de Drive.');
             clasificacion = juntarClasificaciones(yaRegistradoDeDrive(), clasificacion);
+            sinRevisar = Boolean(copia);
         }
     }
     const guardadas = [...(proyecto.archivos_manufactura || []), ...(proyecto.archivos_herreria || [])];
     const sinB2Guardado = !guardadas.some((a) => a?.almacen === 'b2');
-    return guardar(proyecto, clasificacion, {
+    const resultado = await guardar(proyecto, clasificacion, {
         carpeta: { id: carpetaId, name: nombre, mes: null },
         primeraVez: !proyecto.drive_sync_at || guardadas.length === 0,
         primeraVezDe: sinB2Guardado ? (a) => a?.almacen === 'b2' : null
     });
+    return sinRevisar ? { ...resultado, sinRevisar } : resultado;
 };
 
 const TIPO_POR_EXTENSION = [

@@ -104,7 +104,8 @@ const conTiempo = (promesa, ms) => {
     return Promise.race([promesa, tarde]).finally(() => clearTimeout(reloj));
 };
 
-// 24-dic-2026 · `drive` es el mismo para todo el ZIP (driveDelZip): si Drive no contesta, se le espera una vez y no por plano.
+// 24-dic-2026 · `drive` es el mismo para todo el ZIP (driveDelZip): si Drive no contesta, se le espera una vez y no por plano, y
+// al minuto se le vuelve a preguntar.
 /** La carpeta de la obra como la ve la ventana del tablero; null si no tiene ninguna ligada. */
 const listarCarpeta = async (proyecto, drive) => {
     if (vaAB2(proyecto)) return listarCarpetaB2(proyecto, { listarDrive: (id) => listarArchivosProduccion(id, { drive }) });
@@ -114,6 +115,7 @@ const listarCarpeta = async (proyecto, drive) => {
 /** Revisa otra vez que el archivo cuelgue de PRODUCCION (o de la obra, en B2) y que no sea de los que se ocultan. */
 const abrirArchivo = (id, drive) => (leerIdB2(id) && produccionB2Encendida() ? abrirArchivoB2(id) : obtenerArchivoProduccion(id, { drive }));
 
+/** { datos, copiaDel }: el archivo completo y, si salió de la copia de Drive, de qué día es. */
 const leerCompleto = async (id, abrir, topes, drive) => {
     const archivo = await conTiempo(Promise.resolve(abrir(id, drive)), topes.ms);
     if (!archivo) throw new Error('no disponible');
@@ -126,7 +128,7 @@ const leerCompleto = async (id, abrir, topes, drive) => {
             if (bytes > topes.archivo) throw new Error('pesa demasiado');
             partes.push(trozo);
         }
-        return Buffer.concat(partes);
+        return { datos: Buffer.concat(partes), copiaDel: archivo.copiaDel };
     } finally {
         clearTimeout(reloj);
     }
@@ -208,6 +210,11 @@ const celda = (v) => {
 /** CSV con BOM para que Excel abra bien los acentos. */
 export const armarCsv = (filas) => Buffer.from(`\ufeff${filas.map((f) => f.map(celda).join(',')).join('\r\n')}\r\n`, 'utf8');
 
+/** 24-dic-2026 · Lo que salió de la copia de Drive lo dice en «Nota»: el taller podría cortar con un plano viejo. */
+const notaDeCopia = (dia) => (dia
+    ? `Copia del ${new Date(`${dia}T12:00:00Z`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: 'UTC' })}: puede no ser la última versión`
+    : '');
+
 const ENCABEZADO = ['Fecha', 'Obra', 'ID 3G', 'Etapa', 'Área', 'Archivo', 'Carpeta', 'Subido', 'KB', 'Nota'];
 
 /**
@@ -249,7 +256,10 @@ export async function* entradasDelZip({
         if (carpeta.aviso) falta(carpeta.aviso);
 
         const pdfs = pdfDeProduccion(carpeta.archivos, areas);
-        if (!pdfs.length) { filas.push([...deObra, '', '', '', '', '', 'Sin PDF de producción en su carpeta']); continue; }
+        if (!pdfs.length) {
+            filas.push([...deObra, '', '', '', '', '', ['Sin PDF de producción en su carpeta', notaDeCopia(carpeta.copiaDel)].filter(Boolean).join('. ')]);
+            continue;
+        }
         cuenta.obras++;
 
         let nombreCarpeta = nombreSeguro(`${fecha} ${p.nombre}`);
@@ -262,20 +272,23 @@ export async function* entradasDelZip({
             if (Number(a.tamaño) > topes.archivo) throw new Error('pesa demasiado');
             return dosVeces(() => leerCompleto(a.id, abrir, topes, drive));
         };
-        for await (const { x: a, valor: datos, error: falla } of enOrden(pdfs, leer, topes.enParalelo)) {
+        for await (const { x: a, valor: leido, error: falla } of enOrden(pdfs, leer, topes.enParalelo)) {
             if (cancelado()) return;
             if (falla) {
                 console.error(`❌ Descargar producciones: no se pudo leer un PDF de la obra ${p.id}:`, falla.message);
                 falta('No se pudo leer el PDF', a);
                 continue;
             }
+            const { datos } = leido;
             if (bytes + datos.length > topes.zip) { falta('No cupo en este ZIP: descárgalo en otro con menos obras', a); continue; }
             bytes += datos.length;
             const nombre = nombreLibre(pdfSeguro(a.nombre), usados);
             usados.push(nombre);
             const subido = new Date(a.modificado || a.creado || NaN);
             const conFecha = !Number.isNaN(subido.getTime());
-            filas.push([...deObra, AREAS[a.area], nombre, nombreCarpeta, conFecha ? enMexico(subido) : '', Math.ceil(datos.length / 1024), '']);
+            // Lo de B2 no sale de la copia, aunque la lista de Drive de su obra sí
+            const nota = notaDeCopia(leido.copiaDel || (leerIdB2(a.id) ? null : carpeta.copiaDel));
+            filas.push([...deObra, AREAS[a.area], nombre, nombreCarpeta, conFecha ? enMexico(subido) : '', Math.ceil(datos.length / 1024), nota]);
             cuenta.pdf++;
             cuenta.bytes = bytes;
             yield { nombre: `${RAIZ}/${nombreCarpeta}/${nombre}`, datos, fecha: conFecha ? subido : undefined };

@@ -1115,14 +1115,15 @@ const planosPorServidor = (proyecto, terminal) => {
 
 /**
  * 24-dic-2026 · Busca en Drive la carpeta de una obra que no la tiene ligada. Con COPIA_DRIVE la espera 8 s como mucho, y si
- * no se pudo revisar (`sinRevisar`) la obra enseña los planos que ya tenía guardados en lugar de «no tiene carpeta».
+ * no se pudo revisar (`sinRevisar`) la obra enseña los planos que ya tenía guardados en lugar de «no tiene carpeta». Una obra
+ * que pasa por B2 puede traer las dos: se guardó lo de B2, pero su carpeta de Drive no se pudo buscar.
  */
 const buscarSuCarpeta = async (proyecto) => {
     const resultado = await conLimiteDeDrive(
         googleDriveService.sincronizarProyecto(proyecto),
         { success: false, message: 'Drive no contestó a tiempo' }
     );
-    return { encontrada: resultado.success, sinRevisar: Boolean(modoCopiaDrive()) && !seReviso(resultado) };
+    return { encontrada: resultado.success, sinRevisar: Boolean(modoCopiaDrive()) && (!seReviso(resultado) || resultado.sinRevisar === true) };
 };
 
 const SOLO_LO_GUARDADO = 'No se pudo revisar su carpeta en Drive: se muestran los planos que ya estaban registrados.';
@@ -1406,7 +1407,10 @@ export const obtenerCarpetaProduccion = async (req, res) => {
         if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
             const { encontrada, sinRevisar } = await buscarSuCarpeta(proyecto);
             if (encontrada) await proyecto.reload();
-            else if (sinRevisar && !proyecto.drive_folder_id) guardados = planosGuardados(proyecto);
+            // En B2, si llegó hasta aquí con una liga, es que ya no sirve (faltaCarpetaHistorica).
+            if (sinRevisar && (enB2 || !proyecto.drive_folder_id)) guardados = planosGuardados(proyecto);
+        } else if (enB2 && !proyecto.drive_folder_id && modoCopiaDrive() === 'solo') {
+            guardados = planosGuardados(proyecto); // ya no se busca en Drive
         }
 
         const datosProyecto = {
@@ -1432,6 +1436,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
         if (enB2) {
             // Lo de B2 con la misma forma que lo de Drive (y lo de Drive primero, si Operación le ligó carpeta)
             const { archivos, ocultos, aviso, avisoDrive, copiaDel } = await listarCarpetaB2(proyecto);
+            guardados = guardados.filter((g) => !archivos.some((a) => a.id === g.id));
             return res.json({
                 success: true,
                 data: await conVentasDelTablero({
@@ -1445,7 +1450,7 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     archivos: [...guardados.map((a) => ({ ...a, almacen: 'drive' })), ...archivos],
                     ocultos,
                     ...(aviso ? { aviso } : {}),
-                    ...(avisoDrive ? { avisoDrive } : guardados.length ? { avisoDrive: SOLO_LO_GUARDADO } : {}),
+                    ...(guardados.length ? { avisoDrive: SOLO_LO_GUARDADO } : avisoDrive ? { avisoDrive } : {}),
                     ...(copiaDel ? { copiaDel } : {})
                 }, promesaVentas)
             });
@@ -1459,7 +1464,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     carpeta: null,
                     archivos: guardados,
                     ocultos: 0,
-                    mensaje: guardados.length ? SOLO_LO_GUARDADO : 'Este proyecto todavía no tiene carpeta en Drive'
+                    // `avisoDrive` lo enseñan la ventana de la obra y la del calendario; `mensaje`, solo la primera.
+                    ...(guardados.length ? { avisoDrive: SOLO_LO_GUARDADO } : { mensaje: 'Este proyecto todavía no tiene carpeta en Drive' })
                 }, promesaVentas)
             });
         }

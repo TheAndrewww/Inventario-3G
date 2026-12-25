@@ -321,7 +321,7 @@ export const obtenerArchivo = async ({
         mimeType: permitido.mimeType,
         stream: respuesta.data,
         // Un documento de Google sale de la copia como xlsx, docx o pptx: valen el nombre y el tipo de la copia.
-        ...(respuesta.deCopia ? { nombre: respuesta.nombre, mimeType: respuesta.mimeType, deCopia: true } : {})
+        ...(respuesta.deCopia ? { nombre: respuesta.nombre, mimeType: respuesta.mimeType, deCopia: true, copiaDel: respuesta.indice } : {})
     };
 };
 

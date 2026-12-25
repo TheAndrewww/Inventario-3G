@@ -40,7 +40,7 @@ export async function carpetaDeObra({ id }, controlador = obtenerCarpetaProducci
   const { copiaDel, avisoDrive } = r.body.data || {};
   lista.set(Number(id), { hasta: Date.now() + (copiaDel || avisoDrive ? MS_MEMORIA_COPIA : 10 * 60000), archivos });
   if (lista.size > 200) lista.delete(lista.keys().next().value);
-  return { archivos, mensaje: r.body.data?.mensaje || r.body.data?.aviso || null, ...(copiaDel ? { copiaDel } : {}) };
+  return { archivos, mensaje: r.body.data?.mensaje || r.body.data?.aviso || avisoDrive || null, ...(copiaDel ? { copiaDel } : {}) };
 }
 
 /** Lee el archivo completo con las mismas reglas que el tablero (B2 en obras de 2027 con la bandera; si no, Drive). */
