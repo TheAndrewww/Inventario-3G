@@ -251,8 +251,10 @@ export function nombreCortoPlano(nombreArchivo, nombreObra, nombreArea) {
  * Liga para ver el plano: la MISMA que arma hoy el visor de la terminal (PDFViewerModal). N.º 38 (junta del 5-dic): un PDF
  * de las obras de 2027 guardado en B2 (`almacen: 'b2'`, TALLER_PRODUCCION_B2) no trae liga (la lista de la terminal es
  * pública): la pantalla lo pide al servidor con su código (null aquí; ver planoParaVisor). Los de Drive, como siempre.
+ * 23-dic-2026 · Uno de Drive con `porServidor` (COPIA_DRIVE) se pide igual que uno de B2.
  */
-export const ligaPlano = (archivo) => (archivo?.almacen === 'b2'
+export const sePideAlServidor = (archivo) => archivo?.almacen === 'b2' || archivo?.porServidor === true;
+export const ligaPlano = (archivo) => (sePideAlServidor(archivo)
   ? null
   : archivo?.link
     ? archivo.link.replace('/view', '/preview')
@@ -270,10 +272,15 @@ export const TEXTO_PLANO_APARTE = 'Esta pantalla no enseña el plano aquí. Toca
 /**
  * N.º 38 · Por qué no se abrió un plano de B2 (el error de la petición), en palabras para el taller.
  * 403 = la pantalla no tiene el código nuevo de su área (TERMINAL_CODIGOS); 404 = ese plano ya no está en la lista (se
- * reemplazó); lo demás, el internet o el servidor.
+ * reemplazó); lo demás, el internet o el servidor. Los planos viejos, de Drive (`porServidor`), no son «de 2027».
  */
-export function motivoPlano(error) {
+export function motivoPlano(error, archivo) {
   const estado = error?.response?.status;
+  if (archivo?.porServidor) {
+    return estado === 403
+      ? 'Para abrir los planos, esta pantalla necesita entrar con el código de su área.'
+      : 'No se pudo abrir el plano. Intenta de nuevo.';
+  }
   if (estado === 403) return 'Para abrir los planos de 2027, esta pantalla necesita el código nuevo de su área. Avisa a administración.';
   if (estado === 404) return 'Este plano se reemplazó o ya no está. Vuelve a cargar la página para ver los planos de hoy.';
   return 'No se pudo abrir el plano. Revisa el internet y vuelve a abrirlo.';
@@ -289,7 +296,7 @@ export function motivoPlano(error) {
 export function planoParaVisor(archivo, i, { nombreObra, nombreArea, cargados = {}, pdfDentro = true } = {}) {
   const id = archivo?.id || `plano-${i}`;
   const base = { id, nombre: nombreCortoPlano(archivo?.nombre, nombreObra, nombreArea) };
-  if (archivo?.almacen !== 'b2') return { ...base, src: ligaPlano(archivo) };
+  if (!sePideAlServidor(archivo)) return { ...base, src: ligaPlano(archivo) };
   const c = cargados[id] || {};
   if (c.src) return { ...base, src: c.src, aparte: true, soloAparte: !pdfDentro, aviso: pdfDentro ? null : TEXTO_PLANO_APARTE };
   return { ...base, src: null, aviso: c.error || TEXTO_ABRIENDO_PLANO };

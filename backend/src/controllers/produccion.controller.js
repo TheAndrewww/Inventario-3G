@@ -196,6 +196,7 @@ export const obtenerPorArea = async (req, res) => {
                 info: COLORES_AREAS[area],
                 proyectos: proyectos.map(p => ({
                     ...p.toJSON(),
+                    ...planosPorServidor(p, req.terminal),
                     diasRestantes: p.getDiasRestantes(),
                     porcentaje: p.getPorcentajeAvance(),
                     estadoSubEtapas: p.getEstadoSubEtapas(),
@@ -1072,11 +1073,14 @@ export const previewProyectosSheets = async (req, res) => {
 
 // ===== ENDPOINTS DE GOOGLE DRIVE =====
 
-import googleDriveService from '../services/googleDrive.service.js';
+import googleDriveService, { seReviso } from '../services/googleDrive.service.js';
 import {
     listarArchivosProduccion,
-    obtenerArchivoProduccion
+    obtenerArchivoProduccion,
+    categorizar,
+    esExcluido as esExcluidoProduccion
 } from '../services/driveProduccion.service.js';
+import { mapearArchivo } from '../services/driveCarpetas.service.js';
 // N.º 38 (junta del 5-dic) · la producción de las obras de 2027 en B2 (TALLER_PRODUCCION_B2, apagada = como hoy)
 // 11-dic-2026 · Las dos rutas pueden comprobar la liga de Drive en obras históricas que usan B2.
 import {
@@ -1088,6 +1092,49 @@ import {
     permitirArchivosVentas
 } from '../services/archivosVentas.service.js';
 import { responderArchivoVentas } from '../utils/responderArchivoVentas.js';
+// 23-dic-2026 · Archivos viejos de Drive desde la copia (COPIA_DRIVE, vacía = como siempre).
+import { modoCopiaDrive, cuidarRespuestaDeCopia, cerrarAMedias, conLimiteDeDrive } from '../services/copiaDrive.service.js';
+
+// N.º 38 · La terminal que entró con el código propio (TERMINAL_CODIGOS) de un área que ve planos.
+const veSusPlanos = (t) => Boolean(t?.valido && t.tipo === 'propio' && AREAS_VEN_PLANOS.includes(t.area));
+
+/**
+ * 23-dic-2026 · Con COPIA_DRIVE, esa terminal pide al servidor los planos de Drive de SU área: van con `porServidor: true`,
+ * solo en la respuesta. → { archivos_<área>: lista } o {}. Conservan su liga de siempre los que el servidor no puede servir:
+ * los accesos directos (sin liga de descarga) y los que se ocultan por su nombre.
+ */
+const planosPorServidor = (proyecto, terminal) => {
+    if (!modoCopiaDrive() || !veSusPlanos(terminal)) return {};
+    const campo = `archivos_${terminal.area}`;
+    if (!proyecto[campo]) return {};
+    return {
+        [campo]: proyecto[campo].map((a) => (a.almacen !== 'b2' && a.linkDescarga && !esExcluidoProduccion(a.nombre)
+            ? { ...a, porServidor: true } : a))
+    };
+};
+
+/**
+ * 24-dic-2026 · Busca en Drive la carpeta de una obra que no la tiene ligada. Con COPIA_DRIVE la espera 8 s como mucho, y si
+ * no se pudo revisar (`sinRevisar`) la obra enseña los planos que ya tenía guardados en lugar de «no tiene carpeta». Una obra
+ * que pasa por B2 puede traer las dos: se guardó lo de B2, pero su carpeta de Drive no se pudo buscar.
+ */
+const buscarSuCarpeta = async (proyecto) => {
+    const resultado = await conLimiteDeDrive(
+        googleDriveService.sincronizarProyecto(proyecto),
+        { success: false, message: 'Drive no contestó a tiempo' }
+    );
+    return { encontrada: resultado.success, sinRevisar: Boolean(modoCopiaDrive()) && (!seReviso(resultado) || resultado.sinRevisar === true) };
+};
+
+const SOLO_LO_GUARDADO = 'No se pudo revisar su carpeta en Drive: se muestran los planos que ya estaban registrados.';
+/** Los planos de Drive guardados en la obra, con la forma de la ventana (los de B2 los lista su carpeta). */
+const planosGuardados = (proyecto) => [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket]
+    .flatMap((lista) => lista || [])
+    .filter((a) => a.almacen !== 'b2' && !leerIdB2(a.id) && !esExcluidoProduccion(a.nombre))
+    .map((a) => ({
+        ...mapearArchivo({ id: a.id, name: a.nombre, mimeType: 'application/pdf', webViewLink: a.link, size: a.tamaño, createdTime: a.creado }),
+        categoria: categorizar(a.nombre)
+    }));
 
 // 11-dic-2026 · Las ventanas dan un segundo a la comprobación extra de la liga histórica.
 const faltaCarpetaHistorica = async (proyecto) => {
@@ -1133,10 +1180,11 @@ export const obtenerArchivosDrive = async (req, res) => {
         // Drive; sus listas las guarda la revisión de cada 10 minutos (y la subida, en el momento).
         // 11-dic-2026 · Los PDF guardados siguen visibles mientras se intenta recuperar la liga histórica.
         const enB2 = vaAB2(proyecto);
-        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto);
+        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto) && modoCopiaDrive() !== 'solo';
         if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
-            const resultado = await googleDriveService.sincronizarProyecto(proyecto);
-            if (!resultado.success && !enB2) {
+            const { encontrada, sinRevisar } = await buscarSuCarpeta(proyecto);
+            const conGuardados = sinRevisar && [proyecto.archivos_manufactura, proyecto.archivos_herreria].some((l) => l?.length);
+            if (!encontrada && !enB2 && !conGuardados) {
                 return res.json({
                     success: true,
                     data: {
@@ -1147,9 +1195,10 @@ export const obtenerArchivosDrive = async (req, res) => {
                     }
                 });
             }
-            if (resultado.success) await proyecto.reload();
+            if (encontrada) await proyecto.reload();
         }
 
+        const marcados = planosPorServidor(proyecto, req.terminal);
         res.json({
             success: true,
             data: {
@@ -1158,8 +1207,8 @@ export const obtenerArchivosDrive = async (req, res) => {
                 // N.º 38: los PDF de B2 van sin liga (esta ruta es pública): la terminal los pide a /terminal/:id/plano
                 // con su código propio. Los de Drive, tal cual.
                 archivos: {
-                    manufactura: proyecto.archivos_manufactura || [],
-                    herreria: proyecto.archivos_herreria || []
+                    manufactura: marcados.archivos_manufactura || proyecto.archivos_manufactura || [],
+                    herreria: marcados.archivos_herreria || proyecto.archivos_herreria || []
                 },
                 ultimaSincronizacion: proyecto.drive_sync_at,
                 carpetaId: proyecto.drive_folder_id,
@@ -1353,10 +1402,15 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         // Si todavía no se le conoce carpeta, se intenta ubicar en Drive.
         // 11-dic-2026 · Una obra antigua puede mostrar Drive y B2 aunque su liga se haya perdido.
-        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto);
+        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto) && modoCopiaDrive() !== 'solo';
+        let guardados = [];
         if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
-            const resultado = await googleDriveService.sincronizarProyecto(proyecto);
-            if (resultado.success) await proyecto.reload();
+            const { encontrada, sinRevisar } = await buscarSuCarpeta(proyecto);
+            if (encontrada) await proyecto.reload();
+            // En B2, si llegó hasta aquí con una liga, es que ya no sirve (faltaCarpetaHistorica).
+            if (sinRevisar && (enB2 || !proyecto.drive_folder_id)) guardados = planosGuardados(proyecto);
+        } else if (enB2 && !proyecto.drive_folder_id && modoCopiaDrive() === 'solo') {
+            guardados = planosGuardados(proyecto); // ya no se busca en Drive
         }
 
         const datosProyecto = {
@@ -1381,7 +1435,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         if (enB2) {
             // Lo de B2 con la misma forma que lo de Drive (y lo de Drive primero, si Operación le ligó carpeta)
-            const { archivos, ocultos, aviso } = await listarCarpetaB2(proyecto);
+            const { archivos, ocultos, aviso, avisoDrive, copiaDel } = await listarCarpetaB2(proyecto);
+            guardados = guardados.filter((g) => !archivos.some((a) => a.id === g.id));
             return res.json({
                 success: true,
                 data: await conVentasDelTablero({
@@ -1392,9 +1447,11 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                         link: proyecto.drive_folder_id ? `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}` : null,
                         almacen: 'b2'
                     },
-                    archivos,
+                    archivos: [...guardados.map((a) => ({ ...a, almacen: 'drive' })), ...archivos],
                     ocultos,
-                    ...(aviso ? { aviso } : {})
+                    ...(aviso ? { aviso } : {}),
+                    ...(guardados.length ? { avisoDrive: SOLO_LO_GUARDADO } : avisoDrive ? { avisoDrive } : {}),
+                    ...(copiaDel ? { copiaDel } : {})
                 }, promesaVentas)
             });
         }
@@ -1405,14 +1462,15 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                 data: await conVentasDelTablero({
                     proyecto: datosProyecto,
                     carpeta: null,
-                    archivos: [],
+                    archivos: guardados,
                     ocultos: 0,
-                    mensaje: 'Este proyecto todavía no tiene carpeta en Drive'
+                    // `avisoDrive` lo enseñan la ventana de la obra y la del calendario; `mensaje`, solo la primera.
+                    ...(guardados.length ? { avisoDrive: SOLO_LO_GUARDADO } : { mensaje: 'Este proyecto todavía no tiene carpeta en Drive' })
                 }, promesaVentas)
             });
         }
 
-        const { archivos, ocultos } = await listarArchivosProduccion(proyecto.drive_folder_id);
+        const { archivos, ocultos, copiaDel } = await listarArchivosProduccion(proyecto.drive_folder_id);
 
         res.json({
             success: true,
@@ -1424,7 +1482,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     link: `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}`
                 },
                 archivos,
-                ocultos
+                ocultos,
+                ...(copiaDel ? { copiaDel } : {})
             }, promesaVentas)
         });
     } catch (error) {
@@ -1444,36 +1503,46 @@ export const obtenerCarpetaProduccion = async (req, res) => {
  * fábrica están en el repo público y no cuentan, aunque la fase A los deje pasar. Solo abre un plano que está en la lista
  * de ESA área de ESA obra (lo mismo que la terminal enseña). Se sirve desde el servidor: nunca sale una liga que abra el
  * PDF sin el código. Apagada (TALLER_PRODUCCION_B2): 404.
+ * 23-dic-2026 · Con COPIA_DRIVE también abre los planos de Drive de esa misma lista (los de `porServidor`).
  */
 export const AREAS_VEN_PLANOS = ['manufactura', 'herreria'];
+const esIdDeObra = (texto) => /^\d{1,10}$/.test(texto) && Number(texto) >= 1 && Number(texto) <= 0x7fffffff;
 export const verPlanoTerminal = async (req, res) => {
     const noEsta = () => res.status(404).json({ success: false, message: 'Plano no disponible' });
     try {
-        if (!produccionB2Encendida()) return res.status(404).json({ success: false, message: 'No existe' });
+        if (!produccionB2Encendida() && !modoCopiaDrive()) return res.status(404).json({ success: false, message: 'No existe' });
         const t = req.terminal;
-        if (!(t?.valido && t.tipo === 'propio' && AREAS_VEN_PLANOS.includes(t.area))) {
+        const archivoId = String(req.query?.archivo ?? '');
+        const id = leerIdB2(archivoId);
+        const deDrive = !id && Boolean(modoCopiaDrive());
+        if (!veSusPlanos(t)) {
             return res.status(403).json({
                 success: false,
                 codigo: 'PLANO_SIN_CODIGO',
-                message: 'Para abrir los planos de 2027, esta pantalla necesita el código nuevo de su área. Avisa a administración.'
+                message: `Para abrir los planos${deDrive ? '' : ' de 2027'}, esta pantalla necesita el código nuevo de su área. Avisa a administración.`
             });
         }
-        const archivoId = String(req.query?.archivo ?? '');
-        const id = leerIdB2(archivoId);
-        if (!id || id.proyectoId !== Number(req.params.id)) return noEsta();
-        const proyecto = await ProduccionProyecto.findByPk(id.proyectoId);
+        if (modoCopiaDrive() && !esIdDeObra(req.params.id)) return noEsta();
+        if (!deDrive && (!id || !produccionB2Encendida() || id.proyectoId !== Number(req.params.id))) return noEsta();
+        const proyecto = await ProduccionProyecto.findByPk(deDrive ? req.params.id : id.proyectoId);
         const lista = t.area === 'herreria' ? proyecto?.archivos_herreria : proyecto?.archivos_manufactura;
-        if (!proyecto || !(lista || []).some((a) => a?.almacen === 'b2' && a.id === archivoId)) return noEsta();
-        const archivo = await abrirArchivoB2(archivoId, { buscarProyecto: async () => proyecto });
+        if (!proyecto || !(lista || []).some((a) => a?.id === archivoId && (a.almacen === 'b2') !== deDrive)) return noEsta();
+        const archivo = deDrive
+            ? await obtenerArchivoProduccion(archivoId, { heicEnVista: true })
+            : await abrirArchivoB2(archivoId, { buscarProyecto: async () => proyecto });
         if (!archivo) return noEsta();
 
-        res.setHeader('Content-Type', archivo.mimeType || 'application/octet-stream');
+        // Algunos PDF están en Drive sin su tipo (los del escáner): la pantalla los abre por su nombre.
+        const esPdf = deDrive && /\.pdf$/i.test(archivo.nombre);
+        res.setHeader('Content-Type', esPdf ? 'application/pdf' : archivo.mimeType || 'application/octet-stream');
         res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`);
         res.setHeader('Cache-Control', 'private, max-age=300');
+        if (deDrive) res.setHeader('X-Content-Type-Options', 'nosniff');
+        cuidarRespuestaDeCopia(res, archivo);
         archivo.stream.on('error', (error) => {
-            console.error('Error al transmitir un plano de B2 a la terminal:', error.message);
+            console.error(`Error al transmitir un plano de ${deDrive ? 'Drive' : 'B2'} a la terminal:`, error.message);
             if (!res.headersSent) res.status(500).end();
-            else res.end();
+            else cerrarAMedias(res);
         });
         archivo.stream.pipe(res);
     } catch (error) {
@@ -1512,11 +1581,12 @@ export const obtenerArchivoCarpetaProduccion = async (req, res) => {
             `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`
         );
         res.setHeader('Cache-Control', 'private, max-age=300');
+        cuidarRespuestaDeCopia(res, archivo);
 
         archivo.stream.on('error', (error) => {
             console.error('Error al transmitir archivo de producción:', error);
             if (!res.headersSent) res.status(500).end();
-            else res.end();
+            else cerrarAMedias(res);
         });
 
         archivo.stream.pipe(res);

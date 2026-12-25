@@ -12,7 +12,7 @@ import { Cargando, Vacio, ErrorCarga } from '../fundacion/piezas/Estados';
 import { SeccionCajon } from '../fundacion/piezas/Cajon';
 import { plural } from '../fundacion/formato';
 // TAL-06 (10-dic): la carpeta y sus archivos se revisan por separado.
-import { queMostrarCarpeta } from './reglasCarpeta';
+import { queMostrarCarpeta, textoCopiaDel } from './reglasCarpeta';
 import './produccion.css';
 
 export default function VistaCarpeta({
@@ -34,6 +34,7 @@ export default function VistaCarpeta({
   } else {
     // TAL-06 (10-dic): la ventana puede mostrar archivos aunque falte la carpeta en Drive.
     const contenido = queMostrarCarpeta({ carpeta: datos?.carpeta, archivos });
+    const avisoCopia = textoCopiaDel(datos?.copiaDel);
     cuerpo = (
       <>
         {datosProyecto && (
@@ -68,6 +69,14 @@ export default function VistaCarpeta({
             {datos.avisoVentas}
           </p>
         )}
+        {/* 23-dic-2026 · Con COPIA_DRIVE: la lista está incompleta, o es de la copia de ese día. */}
+        {datos?.avisoDrive && (
+          <p className="r2-nota r2-prod-ocultos" role="status">
+            <AlertCircle size={14} aria-hidden="true" />
+            {datos.avisoDrive}
+          </p>
+        )}
+        {avisoCopia && <p className="r2-nota r2-prod-ocultos">{avisoCopia}</p>}
         {datos?.ocultos > 0 && (
           <p className="r2-nota r2-prod-ocultos">
             <Lock size={14} aria-hidden="true" />
