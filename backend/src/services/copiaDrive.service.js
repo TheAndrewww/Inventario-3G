@@ -156,8 +156,11 @@ const pedir = async (ruta, { cuerpo, cabeceras = {}, tope, leer }) => {
 const pedirLista = (ruta, cuerpo, clave) => pedir(ruta, {
     cuerpo,
     tope: tiempos.lista,
-    leer: async (res) => {
-        const datos = await res.json();
+    leer: async (res, control) => {
+        // 24-dic-2026 · El puro `abort` de Node se pierde a veces a medio cuerpo: la espera también termina con el reloj.
+        const datos = await Promise.race([res.json(), new Promise((_, no) => {
+            control.signal.addEventListener('abort', () => no(control.signal.reason), { once: true });
+        })]);
         return ES_FECHA.test(datos?.indice) && datos[clave] && typeof datos[clave] === 'object' ? datos : null;
     }
 });

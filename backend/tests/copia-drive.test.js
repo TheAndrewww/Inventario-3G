@@ -382,6 +382,13 @@ test('pausa de la copia: lo que dijo la puerta, con tope de 15 s; quien puede es
     }
 });
 
+test('una lista que se queda a medio cuerpo termina a su tiempo, aunque el corte no llegue a la lectura', async () => {
+    poner('solo');
+    C._reiniciarCopiaDrive({ lista: 40 });
+    copia.responder = () => new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('{"indice":')) }), { headers: { 'Content-Type': 'application/json' } });
+    await assert.rejects(C.hijosDeCopia([OBRA]), (e) => e.temporal === true);
+});
+
 test('dos pausas: si no se pueden abrir archivos (almacén u ocupado), las listas siguen; un 429 o una falla de red detiene todo', async () => {
     poner('solo');
     const listar = () => C.driveParaMostrar(() => { throw new Error('no'); }).files.list(consulta(OBRA));
