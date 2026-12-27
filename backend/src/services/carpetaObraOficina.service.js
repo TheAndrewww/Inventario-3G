@@ -11,6 +11,7 @@ import { PDFiumLibrary } from '@hyzyla/pdfium';
 import { obtenerCarpetaProduccion } from '../controllers/produccion.controller.js';
 import { obtenerArchivoProduccion } from './driveProduccion.service.js';
 import { abrirArchivoB2, leerIdB2, produccionB2Encendida } from './produccionB2.service.js';
+import { MS_MEMORIA_COPIA } from './copiaDrive.service.js';
 
 const CATEGORIAS = ['manufactura', 'herreria', 'ticket'];
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -35,9 +36,11 @@ export async function carpetaDeObra({ id }, controlador = obtenerCarpetaProducci
     .filter((a) => CATEGORIAS.includes(a.categoria) && /^(application\/pdf|image\/(jpeg|png|webp))$/.test(a.mimeType || ''))
     .map((a) => ({ id: String(a.id), nombre: a.nombre, categoria: a.categoria, mimeType: a.mimeType, modificado: a.modificado || a.creado || null }))
     .sort((a, b) => CATEGORIAS.indexOf(a.categoria) - CATEGORIAS.indexOf(b.categoria) || String(b.modificado).localeCompare(String(a.modificado)));
-  lista.set(Number(id), { hasta: Date.now() + 10 * 60000, archivos });
+  // 23-dic-2026 · Una lista que salió de la copia de Drive (COPIA_DRIVE) dice de cuándo es. Esa, o una incompleta, solo 30 s.
+  const { copiaDel, avisoDrive } = r.body.data || {};
+  lista.set(Number(id), { hasta: Date.now() + (copiaDel || avisoDrive ? MS_MEMORIA_COPIA : 10 * 60000), archivos });
   if (lista.size > 200) lista.delete(lista.keys().next().value);
-  return { archivos, mensaje: r.body.data?.mensaje || r.body.data?.aviso || null };
+  return { archivos, mensaje: r.body.data?.mensaje || r.body.data?.aviso || avisoDrive || null, ...(copiaDel ? { copiaDel } : {}) };
 }
 
 /** Lee el archivo completo con las mismas reglas que el tablero (B2 en obras de 2027 con la bandera; si no, Drive). */

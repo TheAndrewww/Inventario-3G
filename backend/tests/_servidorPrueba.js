@@ -1,7 +1,7 @@
 /**
  * Servidor de prueba por un socket local (sin puertos de red), como en puerta-produccion.test.js.
  * servir(app) → { pedir(metodo, ruta, { headers, cuerpo }), cerrar() }; la respuesta trae { status, headers, texto,
- * json (si es JSON), cuerpo (Buffer) }.
+ * json (si es JSON), cuerpo (Buffer) }. Si el servidor la corta a la mitad: { status, headers, texto, cortada: true }.
  */
 import http from 'node:http';
 import os from 'node:os';
@@ -20,6 +20,9 @@ export const servir = async (app, etiqueta = 'calidad') => {
         const req = http.request({ socketPath: socket, path: ruta, method: metodo, headers: h }, (res) => {
             const partes = [];
             res.on('data', (c) => partes.push(c));
+            res.on('close', () => {
+                if (!res.complete) resolve({ status: res.statusCode, headers: res.headers, texto: Buffer.concat(partes).toString('utf8'), cortada: true });
+            });
             res.on('end', () => {
                 const buf = Buffer.concat(partes);
                 const texto = buf.toString('utf8');

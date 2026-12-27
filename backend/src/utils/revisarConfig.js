@@ -169,10 +169,14 @@ export const banderasPlanta = async () => {
     // 11-dic-2026 · Mostrar las dos banderas nuevas con su estado efectivo.
     const { BANDERA_EDICIONES_MANUALES, BANDERA_HOMONIMOS_VENTAS, respetarEdicionesManuales, revisarHomonimosVentas } =
         await import('../config/correccionesTaller.js');
+    // 23-dic-2026 · COPIA_DRIVE solo aparece si tiene algo escrito.
+    const { estadoCopiaDrive } = await import('../services/copiaDrive.service.js');
+    const copia = await estadoCopiaDrive();
     const terminal = Object.fromEntries(configTerminal().banderas.map((b) => [b.nombre, b.encendida]));
     return [
         // 23-dic-2026 · Mostrar la bandera sin exponer la configuración del origen.
         { nombre: 'PUERTA_CONECTOR', encendida: puertaConector() },
+        ...(copia ? [{ nombre: 'COPIA_DRIVE', encendida: copia.modo !== 'apagada' }] : []),
         { nombre: 'FALLA_CERRADA', encendida: fallaCerradaEncendida() },
         { nombre: 'LOGIN_LIMITE', encendida: modoLimiteLogin() === 'exigir' },
         { nombre: 'TERMINAL_EXIGIR_CODIGO', encendida: !!terminal.TERMINAL_EXIGIR_CODIGO },
@@ -329,6 +333,11 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
     const { piezaArchivosVentas } = await import('../services/archivosVentas.service.js');
     const av = piezaArchivosVentas();
     if (av) piezas.push(av);
+    // 23-dic-2026 · Archivos de Drive desde la copia: con COPIA_DRIVE vacía no aparece nada.
+    const { estadoCopiaDrive, piezaCopiaDrive } = await import('../services/copiaDrive.service.js');
+    const copiaDrive = await estadoCopiaDrive();
+    const cd = copiaDrive && piezaCopiaDrive(copiaDrive);
+    if (cd) piezas.push(cd);
     // 11-dic-2026 · El corte necesita una agenda activa para mostrar las citas de 2027.
     const { taller2027SinDrive } = await import('../config/taller2027.js');
     if (taller2027SinDrive()) {
@@ -361,6 +370,7 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
         config: { completa: config.completa, faltan: config.faltan },
         banderas: await banderasPlanta(),
         piezas,
-        terminal
+        terminal,
+        ...(copiaDrive ? { copiaDrive } : {})
     };
 };

@@ -11,6 +11,9 @@
  * de la raíz permitida y entregarlo como stream.
  */
 
+// 23-dic-2026 · Con COPIA_DRIVE, `drive` puede traer lo de la copia (ver copiaDrive.service.js).
+import { modoCopiaDrive, codigoDeError, MS_MEMORIA_COPIA } from './copiaDrive.service.js';
+
 // ---------------------------------------------------------------------------
 // Qué se oculta
 // ---------------------------------------------------------------------------
@@ -76,16 +79,19 @@ const cache = new Map();
 export const getCache = (clave) => {
     const entrada = cache.get(clave);
     if (!entrada) return undefined;
-    if (Date.now() - entrada.ts > TTL_CACHE_MS) {
+    if (Date.now() - entrada.ts > (entrada.ms ?? TTL_CACHE_MS)) {
         cache.delete(clave);
         return undefined;
     }
     return entrada.valor;
 };
 
-export const setCache = (clave, valor) => {
-    cache.set(clave, { ts: Date.now(), valor });
+export const setCache = (clave, valor, ms) => {
+    cache.set(clave, { ts: Date.now(), valor, ms });
 };
+
+// 23-dic-2026 · Lo que salió de la copia se recuerda menos; lo de Drive, lo de siempre (undefined).
+export const msParaRecordar = (drive) => (drive.copiaDel ? MS_MEMORIA_COPIA : undefined);
 
 export const limpiarCache = () => cache.clear();
 
@@ -101,7 +107,10 @@ const CAMPOS = 'files(id, name, mimeType, webViewLink, webContentLink, iconLink,
  * @param {string} parentId
  * @param {boolean} soloCarpetas
  */
-export const listarHijos = async (drive, parentId, soloCarpetas = false) => {
+export const listarHijos = async (drive, parentId, soloCarpetas = false) =>
+    (await pedirHijos(drive, parentId, soloCarpetas)).files || [];
+
+const pedirHijos = async (drive, parentId, soloCarpetas) => {
     const filtroTipo = soloCarpetas
         ? "and mimeType = 'application/vnd.google-apps.folder'"
         : '';
@@ -115,7 +124,7 @@ export const listarHijos = async (drive, parentId, soloCarpetas = false) => {
         includeItemsFromAllDrives: true
     });
 
-    return response.data.files || [];
+    return response.data;
 };
 
 export const tipoDeArchivo = (archivo) => {
@@ -129,7 +138,7 @@ export const tipoDeArchivo = (archivo) => {
     return 'otro';
 };
 
-const mapearArchivo = (archivo, carpetaNombre = null) => {
+export const mapearArchivo = (archivo, carpetaNombre = null) => {
     const id = archivo.shortcutDetails?.targetId || archivo.id;
     return {
         id,
@@ -175,9 +184,11 @@ export const listarArchivos = async ({
 
     const archivos = [];
     let ocultos = 0;
+    let copiaDel = null; // 24-dic-2026 · la de ESTA lista: el mismo cliente puede haber usado la copia para otra cosa
 
     const recorrer = async (id, nombreCarpeta, profundidad) => {
-        const hijos = await listarHijos(drive, id, false);
+        const { files: hijos = [], deCopia, indice } = await pedirHijos(drive, id, false);
+        if (deCopia) copiaDel = indice;
 
         for (const hijo of hijos) {
             const esCarpeta = hijo.mimeType === 'application/vnd.google-apps.folder';
@@ -204,8 +215,8 @@ export const listarArchivos = async ({
 
     archivos.sort((a, b) => (PESO_TIPO[a.tipo] - PESO_TIPO[b.tipo]) || a.nombre.localeCompare(b.nombre, 'es'));
 
-    const resultado = { archivos, ocultos };
-    setCache(claveCache, resultado);
+    const resultado = { archivos, ocultos, ...(copiaDel ? { copiaDel } : {}) };
+    setCache(claveCache, resultado, msParaRecordar({ copiaDel }));
     return resultado;
 };
 
@@ -250,14 +261,16 @@ export const obtenerArchivo = async ({
                 supportsAllDrives: true
             })).data;
         } catch (error) {
+            // 23-dic-2026 · Con COPIA_DRIVE, una falla pasajera se dice y no se recuerda como «no permitido».
+            if (modoCopiaDrive() && codigoDeError(error) !== 404) throw error;
             console.log(`⛔ [${etiqueta}] Archivo ${archivoId} no accesible: ${error.message}`);
-            setCache(claveCache, false);
+            setCache(claveCache, false, msParaRecordar(drive));
             return null;
         }
 
         if (esExcluido(actual.name)) {
             console.log(`⛔ [${etiqueta}] Archivo excluido: "${actual.name}"`);
-            setCache(claveCache, false);
+            setCache(claveCache, false, msParaRecordar(drive));
             return null;
         }
 
@@ -273,32 +286,42 @@ export const obtenerArchivo = async ({
                     supportsAllDrives: true
                 })).data;
                 padre = meta.parents?.[0];
-            } catch {
+            } catch (error) {
+                if (modoCopiaDrive() && codigoDeError(error) !== 404) throw error;
                 break;
             }
         }
 
         if (!dentro) {
             console.log(`⛔ [${etiqueta}] Archivo ${archivoId} fuera de la carpeta permitida`);
-            setCache(claveCache, false);
+            setCache(claveCache, false, msParaRecordar(drive));
             return null;
         }
 
         permitido = { nombre: actual.name, mimeType: actual.mimeType };
-        setCache(claveCache, permitido);
+        setCache(claveCache, permitido, msParaRecordar(drive));
     }
 
     if (permitido === false) return null;
 
-    const respuesta = await drive.files.get(
-        { fileId: archivoId, alt: 'media', supportsAllDrives: true },
-        { responseType: 'stream' }
-    );
+    let respuesta;
+    try {
+        respuesta = await drive.files.get(
+            { fileId: archivoId, alt: 'media', supportsAllDrives: true },
+            { responseType: 'stream' }
+        );
+    } catch (error) {
+        // 24-dic-2026 · Con COPIA_DRIVE, un archivo que no está (o del que no se guardó copia) es «no disponible», no una falla.
+        if (modoCopiaDrive() && codigoDeError(error) === 404) return null;
+        throw error;
+    }
 
     return {
         nombre: permitido.nombre,
         mimeType: permitido.mimeType,
-        stream: respuesta.data
+        stream: respuesta.data,
+        // Un documento de Google sale de la copia como xlsx, docx o pptx: valen el nombre y el tipo de la copia.
+        ...(respuesta.deCopia ? { nombre: respuesta.nombre, mimeType: respuesta.mimeType, deCopia: true, copiaDel: respuesta.indice } : {})
     };
 };
 
