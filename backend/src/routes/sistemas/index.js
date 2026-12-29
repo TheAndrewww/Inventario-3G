@@ -5,6 +5,7 @@
  *   GET /api/inicio3g/v1/pendientes   alcance «inicio.leer»  órdenes por autorizar y solicitudes de cambio (D2)
  *   GET /api/inicio3g/v1/resumen      alcance «inicio.leer»  números para «El negocio»
  *   GET /api/inicio3g/v1/agenda       alcance «inicio.leer»  los avisos que Planta manda solo (D3, utils/agendaPlanta.js)
+ *   GET /api/inicio3g/v1/metricas     alcance «inicio.leer»  peticiones, tiempos, fallas, errores y uso de la IA (29-dic-2026)
  *   GET /api/sistemas/v1/llaves       alcance «llaves.leer»  llaves y enlaces vivos, solo metadatos (B8; lo lee Cuentas 3G)
  *   GET /api/inicio3g/v1/llaves       el mismo de arriba (el contrato acepta los dos prefijos)
  *   POST /api/sistemas/v1/bitacora-avisos  alcance «bitacora.escribir»  avisos de Carla y Julia a Producción (B1 · PLA-14)
@@ -83,6 +84,7 @@ import { leerContextoSalidas } from './salidas.js';
 import { leerEtapas, esCierreDeSofia, cerrarEtapaSofia } from './etapasSofia.js';
 import { panelCalidad } from '../../utils/banderasCalidad.js';
 import { recibirSugerencias } from '../../services/calidad.service.js';
+import { medidor } from '../../utils/medicion.js';
 
 export const ALCANCE_CALIDAD = 'calidad.sugerir';
 export const ALCANCE_REABRIR = 'produccion.reabrir';
@@ -587,6 +589,8 @@ export const crearPuertas = ({ env = process.env, anotar, leerFallas, listarDriv
         const { agendaPlanta } = await import('../../utils/agendaPlanta.js');
         return agendaPlanta();
     }));
+    // 29-dic-2026 · Peticiones, tiempos, fallas, errores y uso de la IA para el panel de Sistemas (utils/medicion.js).
+    router.get(`${PREFIJO_INICIO}/metricas`, ...leer('inicio.leer', async () => medidor.reporte()));
     router.get(`${PREFIJO_SISTEMAS}/llaves`, ...leer('llaves.leer', async () => llavesPlanta(registro)));
     router.get(`${PREFIJO_INICIO}/llaves`, ...leer('llaves.leer', async () => llavesPlanta(registro)));
 
