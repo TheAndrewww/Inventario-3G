@@ -11,6 +11,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { sequelize } from './src/config/database.js';
 import { registrarError, ultimosErrores } from './src/utils/diagnostico.js';
+import { encenderMedidor, medidor } from './src/utils/medicion.js';
 import './src/models/index.js'; // Importar modelos y relaciones
 import { iniciarCronJobs } from './src/utils/cronJobs.js';
 import { ejecutarAutoMigracion } from './src/utils/autoMigrate.js';
@@ -33,6 +34,10 @@ const PORT = process.env.PORT || 5000;
 // confiar en ese único salto hace que req.ip sea la del cliente y no la del
 // proxy. Sin esto, el límite de intentos al entrar contaría a todos como uno.
 app.set('trust proxy', 1);
+
+// 29-dic-2026 · Peticiones, tiempos, fallas y uso de la IA para el panel de Sistemas del Inicio. Antes de atender nada.
+await encenderMedidor();
+app.use(medidor.medir);
 
 // Middlewares
 
