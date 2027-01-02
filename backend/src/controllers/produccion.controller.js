@@ -14,7 +14,7 @@ import { panelCalidad } from '../utils/banderasCalidad.js';
 import { reabrirManufacturaPorFalla, ErrorReapertura } from '../services/reaperturaManufactura.service.js';
 import { anioValido, ANIO_BASE } from '../utils/aniosTaller.js';
 // 10-dic-2026 · El tablero usa el mismo interruptor y refresco que la agenda.
-import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
+import { taller2027SinDrive, driveNoEntra, avisosSinDrive } from '../config/taller2027.js';
 import { sincronizarSheetsAutomatico } from '../jobs/sincronizarSheets.job.js';
 import {
     avisarArchivosNuevos,
@@ -104,6 +104,8 @@ export const obtenerDashboard = async (req, res) => {
                 coloresAreas: COLORES_AREAS,
                 ...(negocio.length ? { calendarioLaboral: { festivosNegocio: negocio } } : {}),
                 ...(taller2027SinDrive() ? { taller2027SinDrive: true } : {}),
+                // 2-ene-2027 · La revisión manual puede estar apagada aunque todavía se use el Índice.
+                ...(avisosSinDrive() && driveNoEntra() ? { driveNoEntra: true } : {}),
                 // 11-dic-2026 · Solo administración ve la revisión y la pide cuando está encendida.
                 ...(respetarEdicionesManuales() && req.usuario?.rol === 'administrador' ? { correccionesTaller: true } : {})
             }
@@ -1075,14 +1077,13 @@ export const previewProyectosSheets = async (req, res) => {
 
 import googleDriveService, { seReviso } from '../services/googleDrive.service.js';
 import {
-    listarArchivosProduccion,
     obtenerArchivoProduccion,
     esExcluido as esExcluidoProduccion
 } from '../services/driveProduccion.service.js';
 // N.º 38 (junta del 5-dic) · la producción de las obras de 2027 en B2 (TALLER_PRODUCCION_B2, apagada = como hoy)
 // 11-dic-2026 · Las dos rutas pueden comprobar la liga de Drive en obras históricas que usan B2.
 import {
-    vaAB2, planosGuardados, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida, esObraDe2027, carpetaDriveViva
+    vaAB2, planosGuardados, planosDeVentana, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida, esObraDe2027, carpetaDriveViva
 } from '../services/produccionB2.service.js';
 // TAL-06 (10-dic): se comparte la lectura de Ventas con el calendario.
 import {
@@ -1102,6 +1103,25 @@ const veSusPlanos = (t) => Boolean(t?.valido && t.tipo === 'propio' && AREAS_VEN
  * los accesos directos (sin liga de descarga) y los que se ocultan por su nombre.
  */
 const planosPorServidor = (proyecto, terminal) => {
+    // 2-ene-2027 · En solo, ni los accesos directos ni una pantalla sin código propio deben abrir Google.
+    if (avisosSinDrive()) {
+        const modo = modoCopiaDrive();
+        const listas = {};
+        for (const area of AREAS_VEN_PLANOS) {
+            const campo = `archivos_${area}`;
+            if (!proyecto[campo]) continue;
+            const propio = veSusPlanos(terminal) && terminal.area === area;
+            listas[campo] = proyecto[campo].map(a => {
+                if (a.almacen === 'b2') return { ...a, reintentar: true };
+                const plano = modo === 'solo' ? { ...a, link: null, linkDescarga: null } : a;
+                if (modo && propio && a.linkDescarga && !esExcluidoProduccion(a.nombre)) {
+                    return { ...plano, porServidor: true, reintentar: true };
+                }
+                return modo === 'solo' ? { ...plano, sinLiga: propio ? 'acceso' : 'codigo' } : a;
+            });
+        }
+        return listas;
+    }
     if (!modoCopiaDrive() || !veSusPlanos(terminal)) return {};
     const campo = `archivos_${terminal.area}`;
     if (!proyecto[campo]) return {};
@@ -1432,9 +1452,13 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             drive_sync_at: proyecto.drive_sync_at
         };
 
+        // 2-ene-2027 · Solo la ventana de la obra pide Ventas. No se consulta la copia al cargar el tablero.
+        const ventana = req.query?.ventas === '1';
+        const sinLigas = avisosSinDrive() && modoCopiaDrive() === 'solo';
+        const conCopia = ventana && sinLigas && driveNoEntra();
         if (enB2) {
             // Lo de B2 con la misma forma que lo de Drive (y lo de Drive primero, si Operación le ligó carpeta)
-            const { archivos, ocultos, aviso, avisoDrive, copiaDel } = await listarCarpetaB2(proyecto);
+            const { archivos, ocultos, aviso, avisoDrive, copiaDel } = await listarCarpetaB2(proyecto, { ventana });
             guardados = guardados.filter((g) => !archivos.some((a) => a.id === g.id));
             return res.json({
                 success: true,
@@ -1443,20 +1467,21 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     carpeta: {
                         id: proyecto.drive_folder_id || null,
                         nombre: proyecto.nombre,
-                        link: proyecto.drive_folder_id ? `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}` : null,
+                        link: !sinLigas && proyecto.drive_folder_id ? `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}` : null,
                         almacen: 'b2'
                     },
                     archivos: [...guardados.map((a) => ({ ...a, almacen: 'drive' })), ...archivos],
                     ocultos,
                     ...(aviso ? { aviso } : {}),
                     ...(guardados.length ? { avisoDrive: SOLO_LO_GUARDADO } : avisoDrive ? { avisoDrive } : {}),
+                    ...(conCopia && avisoDrive ? { lecturaIncompleta: true } : {}),
                     ...(copiaDel ? { copiaDel } : {})
                 }, promesaVentas)
             });
         }
 
         // 2-ene-2027 · Los PDF registrados se ven con o sin liga. Abrirlos conserva sus permisos de siempre.
-        if (driveNoEntra()) guardados = planosGuardados(proyecto);
+        if (driveNoEntra() && !proyecto.drive_folder_id) guardados = planosGuardados(proyecto, sinLigas);
         if (!proyecto.drive_folder_id) {
             return res.json({
                 success: true,
@@ -1471,9 +1496,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             });
         }
 
-        const { archivos, ocultos, copiaDel } = driveNoEntra()
-            ? { archivos: guardados, ocultos: 0, copiaDel: null }
-            : await listarArchivosProduccion(proyecto.drive_folder_id);
+        // 2-ene-2027 · También las obras antiguas sin carpeta nueva pueden tener planos en la copia.
+        const { archivos, ocultos, copiaDel, avisoDrive } = await planosDeVentana(proyecto, { ventana });
 
         res.json({
             success: true,
@@ -1482,10 +1506,11 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                 carpeta: {
                     id: proyecto.drive_folder_id,
                     nombre: proyecto.nombre,
-                    link: `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}`
+                    link: sinLigas ? null : `https://drive.google.com/drive/folders/${proyecto.drive_folder_id}`
                 },
                 archivos,
                 ocultos,
+                ...(avisoDrive ? { avisoDrive, lecturaIncompleta: true } : {}),
                 ...(copiaDel ? { copiaDel } : {})
             }, promesaVentas)
         });
@@ -1551,6 +1576,14 @@ export const verPlanoTerminal = async (req, res) => {
         });
         archivo.stream.pipe(res);
     } catch (error) {
+        // 2-ene-2027 · La terminal puede volver a pedir el plano si la copia está ocupada o se cortó la red.
+        if (avisosSinDrive()) {
+            const estado = error.temporal ? error.estado : error.status;
+            const pasajero = error.codigo === 'RED' || error.motivo === 'ocupado' || [408, 429, 502, 503, 504].includes(estado)
+                || (error.temporal && estado == null && error.motivo !== 'sin configurar');
+            if (!res.headersSent) res.status(pasajero ? 503 : 500).json({ success: false, message: 'No se pudo abrir el plano' });
+            return;
+        }
         console.error('Error en verPlanoTerminal:', error.message);
         if (!res.headersSent) res.status(500).json({ success: false, message: 'No se pudo abrir el plano' });
     }

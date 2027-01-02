@@ -172,7 +172,8 @@ export default function VistaTablero({
     { texto: 'TV Herrería', icono: Monitor, href: '/herreria-tv?diseno=3g', nuevaPestana: true, titulo: 'Vista TV - Herrería' },
     '-',
     { texto: sincronizando ? 'Actualizando…' : textoTraer, icono: Database, alHacer: sincronizarSheets, deshabilitado: sincronizando, titulo: tituloTraer },
-    { texto: sincronizando ? 'Actualizando…' : 'Actualizar carpetas de Drive', icono: Cloud, alHacer: sincronizarDrive, deshabilitado: sincronizando, titulo: 'Actualizar carpetas y archivos desde Google Drive' },
+    // 2-ene-2027 · Si Planta dejó de revisar carpetas, se omite la acción.
+    sincronizarDrive && { texto: sincronizando ? 'Actualizando…' : 'Actualizar carpetas de Drive', icono: Cloud, alHacer: sincronizarDrive, deshabilitado: sincronizando, titulo: 'Actualizar carpetas y archivos desde Google Drive' },
     descarga && { texto: 'Descargar producciones…', icono: Download, alHacer: () => setDescargando(true), titulo: 'Los PDF de manufactura y herrería de varias obras, en un ZIP' },
     '-',
     { texto: 'Ordenar filtros…', icono: ArrowUpDown, alHacer: () => setOrdenando(true) },

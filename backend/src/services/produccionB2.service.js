@@ -48,7 +48,7 @@ import {
 import { mapearArchivo } from './driveCarpetas.service.js';
 import { esExcluido as esExcluidoProduccion, categorizar, listarArchivosProduccion } from './driveProduccion.service.js';
 // 10-dic-2026 · Los documentos nuevos de cualquier obra usan B2 desde el corte.
-import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
+import { taller2027SinDrive, driveNoEntra, avisosSinDrive } from '../config/taller2027.js';
 // 23-dic-2026 · COPIA_DRIVE vacía = como siempre.
 import { modoCopiaDrive, codigoDeError } from './copiaDrive.service.js';
 
@@ -506,15 +506,36 @@ export const sincronizarObraB2 = async (proyecto, {
 };
 
 // 2-ene-2027 · Usar las ligas de la obra aunque ya no tenga carpeta. Los reemplazos conservan sus anteriores.
-export const planosGuardados = (proyecto) => [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket]
+export const planosGuardados = (proyecto, sinLigas = false) => [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket]
     .flatMap(lista => lista || [])
     .flatMap(a => [a, ...(a.anteriores || []).map(anterior => ({ ...anterior, anterior: true }))])
     .filter(a => a.almacen !== 'b2' && !leerIdB2(a.id) && !esExcluidoProduccion(a.nombre))
     .map(a => ({
         ...mapearArchivo({ id: a.id, name: a.nombre, mimeType: 'application/pdf', webViewLink: a.link, size: a.tamaño, createdTime: a.creado },
-            a.anterior ? CARPETA_ANTERIORES : null),
+            a.anterior ? CARPETA_ANTERIORES : null, sinLigas),
         categoria: a.anterior ? 'anterior' : categorizar(a.nombre)
     }));
+
+// 2-ene-2027 · Algunas obras nunca anotaron sus planos. Solo la ventana completa la lista, sin cambiar lo registrado.
+export const planosDeVentana = async (proyecto, { ventana = false, env = process.env, listarDrive = listarArchivosProduccion } = {}) => {
+    if (!driveNoEntra(env)) return { avisoDrive: null, ...await listarDrive(proyecto.drive_folder_id) };
+    const sinLigas = avisosSinDrive(env) && modoCopiaDrive(env) === 'solo';
+    const archivos = planosGuardados(proyecto, sinLigas);
+    const base = { archivos, ocultos: 0, copiaDel: null, avisoDrive: null };
+    if (!ventana || !sinLigas || !proyecto.drive_folder_id) return base;
+    try {
+        const copia = await listarDrive(proyecto.drive_folder_id);
+        const vistos = new Set(archivos.map(a => a.id));
+        for (const a of copia.archivos) {
+            if (vistos.has(a.id)) continue;
+            archivos.push(a);
+            vistos.add(a.id);
+        }
+        return { ...base, ocultos: copia.ocultos, copiaDel: copia.copiaDel };
+    } catch {
+        return { ...base, avisoDrive: 'No se pudo leer la copia de los planos. Intenta de nuevo.' };
+    }
+};
 
 const TIPO_POR_EXTENSION = [
     [/\.pdf$/i, 'pdf', 'application/pdf'],
@@ -550,10 +571,12 @@ const archivoDeVentana = (proyecto, o, subcarpeta) => {
  * Drive (con `aviso`), nada de lo que ya se veía desaparece; sin ella, lanza ErrorB2.
  */
 export const listarCarpetaB2 = async (proyecto, {
-    env = process.env, cliente = null, listarDrive = listarArchivosProduccion, esExcluido = esExcluidoProduccion
+    env = process.env, cliente = null, listarDrive = listarArchivosProduccion, esExcluido = esExcluidoProduccion, ventana = false
 } = {}) => {
     // 2-ene-2027 · El listado de B2 se combina en memoria con la base, incluso sin liga de Drive.
     const soloGuardados = driveNoEntra(env);
+    // 2-ene-2027 · El ZIP y las consultas de otros sistemas siguen usando solo lo anotado.
+    const conCopia = ventana && soloGuardados && avisosSinDrive(env) && modoCopiaDrive(env) === 'solo';
     const cfg = configB2(env);
     let deB2 = null;
     let fallaB2 = null;
@@ -574,9 +597,9 @@ export const listarCarpetaB2 = async (proyecto, {
     let avisoDrive = null;
     if (soloGuardados || proyecto.drive_folder_id) {
         try {
-            const deDrive = soloGuardados
-                ? { archivos: planosGuardados(proyecto), ocultos: 0, copiaDel: null }
-                : await listarDrive(proyecto.drive_folder_id);
+            // 2-ene-2027 · La fecha y el aviso acompañan a los planos anteriores aunque haya otros más recientes.
+            const deDrive = await planosDeVentana(proyecto, { ventana, env, listarDrive });
+            if (deDrive?.avisoDrive) avisoDrive = deDrive.avisoDrive;
             archivos = (deDrive?.archivos || []).map((a) => ({ ...a, almacen: 'drive' }));
             // 10-dic-2026 · Los originales históricos se siguen viendo en Anteriores.
             if (deB2?.reemplazosDrive) {
@@ -614,9 +637,13 @@ export const listarCarpetaB2 = async (proyecto, {
             archivos.push({ ...archivo, id: a.id });
             visibles.add(a.id);
         }
-        if (fallaB2) return { archivos, ocultos, aviso: 'No se pudo leer B2. Se muestra lo guardado en la obra.' };
+        // 2-ene-2027 · Si falla una parte se conserva la otra, con su fecha y un aviso visible.
+        if (fallaB2 && conCopia) {
+            avisoDrive = avisoDrive ? 'No se pudieron leer todos los planos. Intenta de nuevo.'
+                : 'No se pudieron leer los planos nuevos. Intenta de nuevo.';
+        } else if (fallaB2) return { archivos, ocultos, aviso: 'No se pudo leer B2. Se muestra lo guardado en la obra.' };
     }
-    const aviso = fallaB2 ? 'No se pudo leer lo guardado de 2027 (B2): por ahora solo se ve lo de la carpeta de Drive.' : avisoDrive;
+    const aviso = fallaB2 && !conCopia ? 'No se pudo leer lo guardado de 2027 (B2): por ahora solo se ve lo de la carpeta de Drive.' : avisoDrive;
     // `avisoDrive` va aparte porque la ventana de la obra sí lo enseña.
     return { archivos, ocultos, ...(aviso ? { aviso } : {}), ...(avisoDrive ? { avisoDrive } : {}), ...(copiaDel ? { copiaDel } : {}) };
 };

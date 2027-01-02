@@ -13,6 +13,8 @@
 
 // 23-dic-2026 · Con COPIA_DRIVE, `drive` puede traer lo de la copia (ver copiaDrive.service.js).
 import { modoCopiaDrive, codigoDeError, MS_MEMORIA_COPIA } from './copiaDrive.service.js';
+// 2-ene-2027 · En Planta, la copia se abre dentro del sistema.
+import { avisosSinDrive } from '../config/taller2027.js';
 
 // ---------------------------------------------------------------------------
 // Qué se oculta
@@ -138,7 +140,8 @@ export const tipoDeArchivo = (archivo) => {
     return 'otro';
 };
 
-export const mapearArchivo = (archivo, carpetaNombre = null) => {
+// 2-ene-2027 · Los archivos que solo se abren aquí no necesitan ligas a Google.
+export const mapearArchivo = (archivo, carpetaNombre = null, sinLigas = false) => {
     const id = archivo.shortcutDetails?.targetId || archivo.id;
     return {
         id,
@@ -146,8 +149,8 @@ export const mapearArchivo = (archivo, carpetaNombre = null) => {
         tipo: tipoDeArchivo(archivo),
         mimeType: archivo.shortcutDetails?.targetMimeType || archivo.mimeType,
         subcarpeta: carpetaNombre,
-        link: archivo.webViewLink || `https://drive.google.com/file/d/${id}/view`,
-        linkPreview: `https://drive.google.com/file/d/${id}/preview`,
+        link: sinLigas ? null : archivo.webViewLink || `https://drive.google.com/file/d/${id}/view`,
+        linkPreview: sinLigas ? null : `https://drive.google.com/file/d/${id}/preview`,
         thumbnail: archivo.thumbnailLink || null,
         tamaño: archivo.size ? Number(archivo.size) : null,
         creado: archivo.createdTime,
@@ -178,7 +181,9 @@ export const listarArchivos = async ({
     categorizar = null,
     prefijoCache = 'archivos'
 }) => {
-    const claveCache = `${prefijoCache}:${carpetaId}`;
+    // 2-ene-2027 · Al pasar a solo no se debe reutilizar una lista de Drive sin fecha.
+    const sinLigas = prefijoCache === 'produccion' && avisosSinDrive() && modoCopiaDrive() === 'solo';
+    const claveCache = `${sinLigas ? 'produccion-copia' : prefijoCache}:${carpetaId}`;
     const enCache = getCache(claveCache);
     if (enCache !== undefined) return enCache;
 
@@ -205,7 +210,7 @@ export const listarArchivos = async ({
                 continue;
             }
 
-            const archivo = mapearArchivo(hijo, nombreCarpeta);
+            const archivo = mapearArchivo(hijo, nombreCarpeta, sinLigas);
             if (categorizar) archivo.categoria = categorizar(hijo.name);
             archivos.push(archivo);
         }
@@ -249,6 +254,8 @@ export const obtenerArchivo = async ({
     etiqueta = 'DRIVE'
 }) => {
     const raices = Array.isArray(raizId) ? raizId.filter(Boolean) : [raizId];
+    // 2-ene-2027 · Un plano de Planta rechazado no debe dejar su nombre ni su número en el registro.
+    const omitirDatos = etiqueta === 'PRODUCCION' && avisosSinDrive();
     const claveCache = `permitido:${raices.join('+')}:${archivoId}`;
     let permitido = getCache(claveCache);
 
@@ -263,13 +270,13 @@ export const obtenerArchivo = async ({
         } catch (error) {
             // 23-dic-2026 · Con COPIA_DRIVE, una falla pasajera se dice y no se recuerda como «no permitido».
             if (modoCopiaDrive() && codigoDeError(error) !== 404) throw error;
-            console.log(`⛔ [${etiqueta}] Archivo ${archivoId} no accesible: ${error.message}`);
+            if (!omitirDatos) console.log(`⛔ [${etiqueta}] Archivo ${archivoId} no accesible: ${error.message}`);
             setCache(claveCache, false, msParaRecordar(drive));
             return null;
         }
 
         if (esExcluido(actual.name)) {
-            console.log(`⛔ [${etiqueta}] Archivo excluido: "${actual.name}"`);
+            if (!omitirDatos) console.log(`⛔ [${etiqueta}] Archivo excluido: "${actual.name}"`);
             setCache(claveCache, false, msParaRecordar(drive));
             return null;
         }
@@ -293,7 +300,7 @@ export const obtenerArchivo = async ({
         }
 
         if (!dentro) {
-            console.log(`⛔ [${etiqueta}] Archivo ${archivoId} fuera de la carpeta permitida`);
+            if (!omitirDatos) console.log(`⛔ [${etiqueta}] Archivo ${archivoId} fuera de la carpeta permitida`);
             setCache(claveCache, false, msParaRecordar(drive));
             return null;
         }

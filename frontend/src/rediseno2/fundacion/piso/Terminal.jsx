@@ -164,6 +164,12 @@ export function VisorPlano({ planos = [], elegido, alElegir, alCerrar, obra, tem
         : (
           <div key={actual.id} className="r2-visor-plano-marco r2-visor-plano-aviso" role="status">
             <p>{actual.aviso || 'Abriendo el plano…'}</p>
+            {/* 2-ene-2027 · Se puede volver a pedir el plano sin cerrar el visor. */}
+            {actual.reintentar && (
+              <button type="button" className="r2-boton-piso r2-boton-piso--principal" onClick={actual.reintentar}>
+                <RotateCw size={24} aria-hidden="true" /><span>Reintentar</span>
+              </button>
+            )}
             {actual.src && (
               <a className="r2-boton-piso r2-boton-piso--principal" href={actual.src} download={`${actual.nombre}.pdf`}>
                 <ExternalLink size={24} aria-hidden="true" /><span>Abrir el plano</span>

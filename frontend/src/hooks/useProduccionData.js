@@ -27,6 +27,8 @@ export const useProduccionData = ({
     const [ultimaSync, setUltimaSync] = useState(null);
     // 10-dic-2026 · El texto de «Traer obras» sigue la bandera del servidor.
     const [traerDesdeOperacion, setTraerDesdeOperacion] = useState(false);
+    // 2-ene-2027 · Solo el servidor sabe si aún se pueden actualizar las carpetas.
+    const [driveNoEntra, setDriveNoEntra] = useState(false);
     // 11-dic-2026 · Solo el tablero autorizado recibe la opción de revisar propuestas.
     const [correccionesTaller, setCorreccionesTaller] = useState(false);
 
@@ -144,6 +146,7 @@ export const useProduccionData = ({
 
             if (response.success && mountedRef.current) {
                 setTraerDesdeOperacion(response.data.taller2027SinDrive === true);
+                setDriveNoEntra(response.data.driveNoEntra === true);
                 setCorreccionesTaller(response.data.correccionesTaller === true);
                 // C9 · PLA-07: festivos del negocio que manda el servidor (si no manda, solo los oficiales)
                 ponerFestivosNegocio(response.data.calendarioLaboral?.festivosNegocio);
@@ -438,7 +441,8 @@ export const useProduccionData = ({
         correccionesTaller,
         cargarDatos,
         sincronizarSheets,
-        sincronizarDrive,
+        // 2-ene-2027 · El menú solo recibe las acciones disponibles.
+        sincronizarDrive: driveNoEntra ? null : sincronizarDrive,
         completarEtapa,
         regresarEtapa,
         reabrirManufactura,

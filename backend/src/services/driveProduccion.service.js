@@ -57,7 +57,8 @@ export const driveDelZip = () => (modoCopiaDrive() ? driveParaMostrar(authentica
  * Listar los archivos de la carpeta de producción de un proyecto.
  * @param {string} carpetaId - drive_folder_id del proyecto
  * @param {{ drive?: Object|null }} [opciones] - El cliente del ZIP (driveDelZip); sin él, uno propio
- * @returns {Promise<{archivos: Array, ocultos: number}>}
+ * 2-ene-2027 · La ventana necesita la fecha si se leyó la copia.
+ * @returns {Promise<{archivos: Array, ocultos: number, copiaDel?: string}>}
  */
 export const listarArchivosProduccion = async (carpetaId, { drive = null } = {}) => {
     return listarArchivos({
