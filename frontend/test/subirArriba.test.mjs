@@ -223,7 +223,10 @@ it('Dirección abre en Lista y en Tarjetas conserva carpeta, avance, plazo y con
     assert.match(lista, /Obra Álamo/);
     assert.match(lista, /70%/);
     assert.match(lista, /Fecha máxima/);
-    assert.match(lista, /Etapas y acciones/);
+    // 2-ene-2027 (el dueño): las etapas se ven sin tocar nada; solo las acciones quedan en su botón.
+    assert.match(lista, /<ol class="r2-dir-pasos"[^>]*>.*Manufactura.*Terminada.*Herrería.*En curso.*<\/ol><div[^>]*hidden=""><button>Pausar/);
+    assert.match(lista, /aria-expanded="false"[^>]*>.*Acciones/);
+    assert.doesNotMatch(lista, /Etapas y acciones/);
     const html = tablero({ activo: false }, { ...datos, vistaInicial: 'tarjetas' });
     assert.match(html, /Abrir carpeta de Obra Álamo/);
     assert.match(html, /<progress .*value="70"/);
