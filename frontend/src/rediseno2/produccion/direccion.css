@@ -72,6 +72,20 @@
 :root[data-diseno="3g"] .r2-dir-pasos li[data-estado="pronto"] { border-color: var(--g3-aviso); }
 :root[data-diseno="3g"] .r2-dir-pasos li[data-estado="tarde"] { border-color: var(--g3-mal); }
 
+/* En la lista cada etapa tiene su columna: se comparan las obras de arriba abajo, aunque a una no le toque herrería. */
+:root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos {
+  grid-auto-flow: row; grid-template-columns: repeat(6,minmax(0,1fr)); padding: 0 14px 10px; background: none; font-size: .8125rem;
+}
+@media (min-width: 861px) {
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos li { grid-row: 1; }
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="diseno"] { grid-column: 1; }
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="compras"] { grid-column: 2; }
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="manufactura"] { grid-column: 3; }
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="herreria"] { grid-column: 4; }
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="instalacion"] { grid-column: 5; }
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="completado"] { grid-column: 6; }
+}
+
 /* Con espacio suficiente, la botonera comparte línea con las pestañas de Planta. */
 @media (min-width: 1000px) {
   :root[data-diseno="3g"][data-g3-marco] .r2-columna--marco:has(.r2-prod-direccion) { display: block; }
@@ -91,6 +105,7 @@
   :root[data-diseno="3g"] .r2-dir-identidad,
   :root[data-diseno="3g"] .r2-dir-fila > button { grid-column: 1 / -1; }
   :root[data-diseno="3g"] .r2-dir-pasos { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
   :root[data-diseno="3g"] .r2-dir-detalle .flex { flex-wrap: wrap; }
   :root[data-diseno="3g"] .r2-dir-avance > div { flex-wrap: wrap; gap: 2px 6px; }
 }

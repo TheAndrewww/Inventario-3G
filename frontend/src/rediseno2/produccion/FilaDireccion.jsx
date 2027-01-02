@@ -19,7 +19,7 @@ function Pasos({ pasos }) {
         const fecha = hecha ? paso.hechoEn : paso.fechaLimite;
         const estado = hecha ? 'Terminada' : paso.activo ? 'En curso' : paso.simple ? 'Directa' : 'Pendiente';
         return (
-          <li key={paso.clave} data-estado={paso.estado}>
+          <li key={paso.clave} data-etapa={paso.clave} data-estado={paso.estado}>
             <strong>{paso.nombre}</strong>
             <span title={fecha ? fechaExacta(fecha) : undefined}>{estado}{fecha && ` · ${fechaCorta(fecha)}`}</span>
             {paso.activo && <TextoTono tono={plazo.tono}>{plazo.texto}</TextoTono>}
@@ -51,7 +51,7 @@ export function FilaDireccion({ proyecto: p, onAbrirCarpeta, aviso, pie, tarjeta
     <Boton tamano="chico" iconoDerecha={tarjeta ? ChevronRight : abierto ? ChevronUp : ChevronDown}
       alHacer={() => abrir(!abierto)} aria-expanded={abierto} aria-controls={tarjeta ? undefined : id}
       aria-haspopup={tarjeta ? 'dialog' : undefined}>
-      {abierto && !tarjeta ? 'Ocultar detalle' : 'Etapas y acciones'}
+      {tarjeta ? 'Etapas y acciones' : abierto ? 'Ocultar acciones' : 'Acciones'}
     </Boton>
   );
   return (
@@ -102,10 +102,11 @@ export function FilaDireccion({ proyecto: p, onAbrirCarpeta, aviso, pie, tarjeta
           </CajonCuerpo>
         </Cajon>
       ) : (
-        <div id={id} className="r2-dir-detalle" hidden={!abierto}>
-          {abierto && <Pasos pasos={pasos} />}
-          {pie}
-        </div>
+        // 2-ene-2027 (el dueño) · Las etapas van siempre a la vista. Las acciones siguen en su botón: un toque ahí completa al instante.
+        <>
+          <Pasos pasos={pasos} />
+          <div id={id} className="r2-dir-detalle" hidden={!abierto}>{pie}</div>
+        </>
       )}
     </div>
   );
