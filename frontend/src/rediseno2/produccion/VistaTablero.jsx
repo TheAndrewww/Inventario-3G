@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { marco } from '../../marco/enMarco';
-import { FilaDireccion, TarjetaDireccion } from './FilaDireccion';
+import { EncabezadoDireccion, FilaDireccion, TarjetaDireccion } from './FilaDireccion';
 import { Segmentado } from '../fundacion/piezas/Pestanas';
 import { Selector } from '../fundacion/piezas/Campos';
 import { Plus, Monitor, Database, Cloud, FolderOpen, ArrowUpDown, Upload, Download, LayoutGrid, List } from '../../iconos-3g';
@@ -229,6 +229,7 @@ export default function VistaTablero({
                 {!tarjetas && g.nota && <span className="r2-prod-grupo-nota">{g.nota}</span>}
               </h2>
               <div className="r2-prod-grupo-lista">
+                {direccion && !tarjetas && <EncabezadoDireccion />}
                 {g.filas.map(({ p }) => (
                   <article key={p.id} className={clases('r2-prod-tarjeta', p.prioridad === 1 && 'r2-prod-tarjeta--urgente')}>
                     {!direccion && p.prioridad === 1 && <span className="r2-prod-tarjeta-prioridad">Prioridad urgente</span>}

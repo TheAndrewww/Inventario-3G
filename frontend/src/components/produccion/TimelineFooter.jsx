@@ -89,13 +89,13 @@ const TimelineFooter = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa,
     if (soloBotones) {
         return (
             <>
-                {puedeRegresar && (
+                {!puedeRegresar ? <span aria-hidden="true" /> : (
                     <Boton tamano="chico" icono={ChevronLeft} alHacer={handleRegresar} deshabilitado={regresarLoading}
-                        aria-label={`Regresar ${proyecto.nombre} a la etapa anterior`}>Regresar</Boton>
+                        title="Regresar a la etapa anterior" aria-label={`Regresar ${proyecto.nombre} a la etapa anterior`}>Regresar</Boton>
                 )}
                 {onTogglePausa && (
                     <Boton tamano="chico" icono={isPaused ? Play : Pause} alHacer={handleTogglePausa} deshabilitado={pauseLoading}
-                        aria-label={`${isPaused ? 'Reanudar' : 'Pausar'} ${proyecto.nombre}`}>{isPaused ? 'Reanudar' : 'Pausar'}</Boton>
+                        title={isPaused ? 'Reanudar' : 'Pausar'} aria-label={`${isPaused ? 'Reanudar' : 'Pausar'} ${proyecto.nombre}`}>{isPaused ? 'Reanudar' : 'Pausar'}</Boton>
                 )}
             </>
         );
