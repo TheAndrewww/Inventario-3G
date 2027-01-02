@@ -45,6 +45,45 @@ DB_PASSWORD=tu_password
 JWT_SECRET=tu_secret_key
 ```
 
+<!-- 2-ene-2027 · Cambiar la lectura histórica y las revisiones de carpetas de forma independiente. -->
+### Hojas de 2026 y carpetas de producción
+
+Las dos variables del backend vienen vacías. Solo `1` activa cada cambio. Reinicia el backend al cambiar
+cualquiera de ellas y revisa `/salud` con sesión de administración. El detalle muestra las dos banderas y la
+fuente de las hojas en la pieza `hojas`.
+
+- Para leer la copia de las hojas, confirma que Operación tenga el Índice y el Calendario de 2026 al día y
+  que el acceso de `planta` tenga `hojas.leer`. Operación también necesita `HOJAS_LIBROS_PLANTA` con los
+  identificadores de esos dos libros separados por coma (y los de otros que usen con IMPORTRANGE). Vacía, contesta 403
+  a todo. Publica y configura primero Operación. Reutiliza `OPERACION_URL` y `LLAVE_HACIA_OPERACION` y pon
+  `HOJAS_PROPIAS=1`. El Taller solo lee. Conserva los mismos libros y rangos y consulta los comentarios en
+  la misma puerta. No requiere credenciales de Google para las hojas. La agenda de 2027 conserva su propia bandera.
+- Si la configuración está incompleta, el servicio arranca, salud avisa y la lectura falla. La pieza `hojas` recuerda
+  la última lectura que falló de cada libro, con su código y su hora, hasta que ese libro se vuelve a leer bien. No hace
+  peticiones nuevas: después de encender, espera una vuelta (cinco minutos) antes de revisarla. Una caída temporal
+  admite dos reintentos de lectura. No hay regreso automático a Google. Si faltan los comentarios aún sale el
+  calendario. El barrido sigue leyendo las doce pestañas de 2026 y la marca de entrega en la columna E.
+  Con cualquiera de las fuentes, si un mes con obras activas llega vacío, el registro indica el mes, sus obras quedan
+  como estaban y los demás meses siguen. Revisa el origen.
+- Antes de poner `TALLER_DRIVE_NO_ENTRA=1`, confirma que los planos y tickets históricos estén registrados
+  en las obras. La revisión inicial, la de diez minutos y las manuales quedan apagadas. La ventana muestra
+  lo registrado y lo de B2 según el corte. Los cambios hechos directamente en PRODUCCIÓN dejan de entrar.
+  Los archivos que solo estaban en la carpeta quedan fuera de la lista. Sus ligas siguen sujetas a los permisos
+  y a la disponibilidad de Drive o de `COPIA_DRIVE`.
+- Con `TALLER_DRIVE_NO_ENTRA=1`, si alguien borra o mete un renglón en el Índice, los planos registrados siguen a su
+  obra por el nombre dentro de la misma pestaña. Un nombre corregido en su renglón los conserva. Si no se sabe de quién
+  son, la obra queda sin planos y el registro dice cuáles salieron: súbelos otra vez desde la obra. Cuando cambia el
+  tipo, EXTENSIVO o PREMIUM, las marcas de Manufactura y Herrería se calculan con los planos registrados.
+- Subir producción, tickets y reportes conserva los destinos que deciden `TALLER_2027_SIN_DRIVE` y las
+  banderas de B2. Si corresponde guardar en Drive, el sistema todavía necesita acceso para esa subida.
+  Los planos y tickets se anotan al subirlos. Los reportes siguen en Calidad. La consulta de Ventas es independiente.
+
+**Para volver atrás**, comprueba primero los permisos de lectura de Google y que el Índice y el Calendario
+originales estén al día con los cambios de la copia. Vacía `HOJAS_PROPIAS` para regresar a Sheets y a la
+exportación de comentarios de Drive. Vacía `TALLER_DRIVE_NO_ENTRA` para que las carpetas vuelvan a actualizar
+las ligas y las listas. Puedes revertir una sola bandera. Reinicia el backend y verifica el detalle de `/salud`.
+Los cambios de bandera no copian datos entre servicios.
+
 <!-- 10-dic-2026 · Configuración y consultas históricas para el corte del Taller. -->
 ### Taller 2027 sin Drive
 

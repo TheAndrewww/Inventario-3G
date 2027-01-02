@@ -1,16 +1,12 @@
-import { google } from 'googleapis';
-import path from 'path';
+// 2-ene-2027 · El cambio de fuente es el mismo para ambos libros.
+import { clienteHojas, ErrorHojas } from './clienteHojas.service.js';
 import { obtenerComentariosPorHoja, letraColumna } from './calendarioComentarios.service.js';
-import { fileURLToPath } from 'url';
 import {
   idDelAnio, avisarSinConfigurar, indiceMes, fuenteDelMes, modoAgendaOperacion, sinEquipoAgenda, agendaDesdeTaller, mesesAdelante
 } from '../utils/aniosTaller.js';
 import { mesDeOperacionOError, mesComoHoja, equiposComoHoja, anunciosComoHoja, ensayarMes } from './agendaOperacion.service.js';
 // 11-dic-2026 · La agenda puede estar en ensayo y el corte seguir protegiendo los meses nuevos de Google.
-import { taller2027SinDrive } from '../config/taller2027.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { taller2027SinDrive, hojasPropias } from '../config/taller2027.js';
 
 // El libro CALENDARIO de cada año (frente 03, 3-dic-2026): TALLER_CALENDARIO_POR_ANIO; 2026 es el de siempre. Un año sin
 // configurar no lee el libro de otro año: se enseña vacío y se avisa (utils/aniosTaller.js).
@@ -49,40 +45,8 @@ const avisoFueraDeLaVentana = () => `La agenda de Operación sirve de ${agendaDe
 let sheetsDePrueba = null;
 export const _ponerSheetsParaPrueba = (cliente) => { sheetsDePrueba = cliente; cacheCalendario.clear(); };
 
-/**
- * Autenticar con Google Sheets API usando Service Account
- */
-const authenticate = async () => {
-  if (sheetsDePrueba) return sheetsDePrueba;
-  try {
-    let authConfig;
-
-    // En producción, usar variable de entorno
-    if (process.env.GOOGLE_CREDENTIALS_JSON) {
-      const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS_JSON);
-      authConfig = {
-        credentials,
-        scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-      };
-    }
-    // En desarrollo, usar archivo local
-    else {
-      authConfig = {
-        keyFile: path.join(__dirname, '../../google-credentials.json'),
-        scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-      };
-    }
-
-    const auth = new google.auth.GoogleAuth(authConfig);
-    const client = await auth.getClient();
-    const sheets = google.sheets({ version: 'v4', auth: client });
-
-    return sheets;
-  } catch (error) {
-    console.error('Error al autenticar con Google Sheets:', error);
-    throw new Error('No se pudo autenticar con Google Sheets API');
-  }
-};
+// 2-ene-2027 · En pruebas se conserva el cliente en memoria.
+const authenticate = async () => sheetsDePrueba || clienteHojas();
 
 /**
  * Detectar tipo de proyecto por color de fondo (columnas A,C,E,G,I,K,M)
@@ -221,7 +185,8 @@ const mesFueraDeLaVentana = (mes, anio) => ({
 
 export const leerCalendarioMes = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) => {
   const anioLibro = Number(anio) || anioDeHoy();
-  const claveCache = `${anioLibro}|${String(mes).toUpperCase()}`;
+  // 2-ene-2027 · No mezclar calendarios de dos fuentes.
+  const claveCache = `${hojasPropias() ? 'propias|' : ''}${anioLibro}|${String(mes).toUpperCase()}`;
   const guardado = cacheCalendario.get(claveCache);
   if (guardado && Date.now() - guardado.t < CACHE_CAL_MS) return guardado.valor;
   // Etapa T: los meses de la agenda de Operación (con TALLER_AGENDA_OPERACION vacía, agendaDelMes da null: lo de siempre).
@@ -486,6 +451,8 @@ export const leerCalendarioMes = async (mes = 'NOVIEMBRE', anio = anioDeHoy()) =
 
   } catch (error) {
     console.error('❌ Error al leer calendario:', error);
+    // 2-ene-2027 · Conservar el código de la puerta y evitar otro ciclo de reintentos.
+    if (error instanceof ErrorHojas) throw error;
 
     // Error específico cuando no se encuentra la pestaña del mes
     if (error.message && error.message.includes('Unable to parse range')) {
@@ -689,6 +656,8 @@ export const obtenerDistribucionEquipos = async (mes = 'NOVIEMBRE', anio = anioD
     };
   } catch (error) {
     console.error('❌ Error al obtener distribución de equipos:', error);
+    // 2-ene-2027 · Conservar el código de la puerta y evitar otro ciclo de reintentos.
+    if (error instanceof ErrorHojas) throw error;
 
     // Error específico cuando no se encuentra la pestaña del mes
     if (error.message && error.message.includes('Unable to parse range')) {
@@ -809,6 +778,8 @@ export const leerAnunciosCalendario = async (mes, anio = anioDeHoy()) => {
 
   } catch (error) {
     console.error('❌ Error al leer anuncios del calendario:', error);
+    // 2-ene-2027 · Conservar el código de la puerta y evitar otro ciclo de reintentos.
+    if (error instanceof ErrorHojas) throw error;
 
     if (error.message && error.message.includes('Unable to parse range')) {
       throw new Error(`La pestaña "${mes}" no existe en el Google Sheet`);

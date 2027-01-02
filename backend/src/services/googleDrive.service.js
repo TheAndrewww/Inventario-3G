@@ -5,7 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { idDelAnio, avisarSinConfigurar, leerLlave, ANIO_BASE } from '../utils/aniosTaller.js';
 // 10-dic-2026 · La revisión de documentos también incluye B2 en obras antiguas.
-import { taller2027SinDrive } from '../config/taller2027.js';
+import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
 // 23-dic-2026 · Con COPIA_DRIVE, una falla de Drive no borra las ligas guardadas. Vacía = como siempre.
 import { modoCopiaDrive, codigoDeError } from './copiaDrive.service.js';
 
@@ -605,6 +605,8 @@ export const guardarClasificacion = async (proyecto, clasificacion, { carpeta, p
     // proyecto, el diseñador acaba de subir sus planos minutos antes, y ese es
     // justamente el aviso que el grupo necesita. Así que en la primera pasada
     // se avisa solo lo subido hace poco y el resto solo se anota.
+    // 2-ene-2027 · Una clasificación de carpeta no puede sustituir los archivos registrados en el Taller.
+    if (driveNoEntra()) return noSeReviso(proyecto, 'la revisión de Drive está apagada');
     const esPrimerSync = primeraVez ?? (!proyecto.drive_sync_at || !proyecto.drive_folder_id);
     // Los tickets llevan su propia lista, más nueva que las otras dos: null
     // significa que este proyecto todavía no la tiene registrada.
@@ -736,6 +738,8 @@ export const carpetaQueSeQueda = async (proyecto, encontrada, mesHint = null) =>
  * @returns {Promise<Object>} - Resultado de la sincronización
  */
 export const sincronizarProyecto = async (proyecto) => {
+    // 2-ene-2027 · Ni una revisión manual puede cambiar la liga, las listas o la fecha de la obra.
+    if (driveNoEntra()) return noSeReviso(proyecto, 'la revisión de Drive está apagada');
     const antes = proyecto.drive_sync_at;
     const resultado = await revisarProyecto(proyecto);
     if (seReviso(resultado)) intentosSinRevisar.delete(proyecto.id);

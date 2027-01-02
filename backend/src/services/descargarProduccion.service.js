@@ -16,7 +16,9 @@
 import { setTimeout as esperar } from 'node:timers/promises';
 import { driveDelZip, listarArchivosProduccion, obtenerArchivoProduccion } from './driveProduccion.service.js';
 import { clasificarNombrePDF } from './googleDrive.service.js';
-import { abrirArchivoB2, leerIdB2, listarCarpetaB2, produccionB2Encendida, vaAB2, CARPETA_ANTERIORES } from './produccionB2.service.js';
+// 2-ene-2027 · El ZIP y la ventana deben ofrecer los mismos planos.
+import { driveNoEntra } from '../config/taller2027.js';
+import { abrirArchivoB2, leerIdB2, planosGuardados, listarCarpetaB2, produccionB2Encendida, vaAB2, CARPETA_ANTERIORES } from './produccionB2.service.js';
 import { nombreLibre } from './subirProduccion.service.js';
 import { esperaDeCopia } from './copiaDrive.service.js';
 
@@ -89,7 +91,8 @@ export const obrasDelRango = (proyectos, { desde, hasta }, obraIds = new Map(), 
         obra_id: obraIds.get(p.id) || null,
         fecha: fechaDeObra(p),
         etapa: p.etapa_actual,
-        conCarpeta: Boolean(p.drive_folder_id) || vaAB2(p, env),
+        // 2-ene-2027 · También se pueden descargar planos registrados sin carpeta.
+        conCarpeta: Boolean(p.drive_folder_id) || vaAB2(p, env) || (driveNoEntra(env) && planosGuardados(p).length > 0),
         // Los nombres de sus planos en la última lectura de la carpeta: para buscar por ellos («malla»). El ZIP lee la carpeta.
         archivos: [p.archivos_manufactura, p.archivos_herreria].flatMap((l) => (Array.isArray(l) ? l : [])).map((a) => a?.nombre).filter(Boolean)
     }))
@@ -109,6 +112,8 @@ const conTiempo = (promesa, ms) => {
 /** La carpeta de la obra como la ve la ventana del tablero; null si no tiene ninguna ligada. */
 const listarCarpeta = async (proyecto, drive) => {
     if (vaAB2(proyecto)) return listarCarpetaB2(proyecto, { listarDrive: (id) => listarArchivosProduccion(id, { drive }) });
+    // 2-ene-2027 · Drive solo recibe las peticiones de los archivos elegidos para el ZIP.
+    if (driveNoEntra()) return { archivos: planosGuardados(proyecto) };
     return proyecto.drive_folder_id ? listarArchivosProduccion(proyecto.drive_folder_id, { drive }) : null;
 };
 
