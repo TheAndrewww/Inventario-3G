@@ -13,7 +13,10 @@ let P;
 before(async () => {
   const { build } = createRequire(join(RAIZ, 'package.json'))('esbuild');
   const r = await build({
-    entryPoints: [join(RAIZ, 'src/rediseno2/piso/obrasPiso.js')], bundle: true, write: false, format: 'esm', platform: 'node',
+    // 2-ene-2027 · Se prueba la petición del visor sin navegador ni red.
+    stdin: { contents: `export * from './src/rediseno2/piso/obrasPiso.js';
+      export { cargarPlano } from './src/rediseno2/piso/usePlanosB2.js';`, resolveDir: RAIZ },
+    bundle: true, write: false, format: 'esm', platform: 'node',
     logLevel: 'silent', jsx: 'automatic', loader: { '.js': 'jsx', '.css': 'empty' }, define: { 'import.meta.env': '{}' },
     banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(join(RAIZ, 'package.json'))});` },
   });
@@ -23,6 +26,91 @@ before(async () => {
 const DRIVE = { id: 'planoprueba0001', nombre: 'OBRA - PATRONES.pdf', link: 'https://drive.google.com/file/d/planoprueba0001/view' };
 const POR_SERVIDOR = { ...DRIVE, porServidor: true };
 const con = (status) => ({ response: { status } });
+
+// 2-ene-2027 · Los avisos no abren una liga guardada ni generan una nueva.
+it('en solo se explica qué hacer con un código de fábrica o un acceso directo', () => {
+  for (const [sinLiga, texto] of [
+    ['codigo', 'Para ver este plano, cierra sesión y entra con el código nuevo de tu área.'],
+    ['acceso', 'Este plano no está en el sistema. Pide que lo suban de nuevo.'],
+  ]) {
+    for (const archivo of [{ ...DRIVE, sinLiga }, { sinLiga }]) {
+      assert.equal(P.ligaPlano(archivo), null);
+      assert.equal(P.sePideAlServidor(archivo), false);
+      const plano = P.planoParaVisor(archivo, 0);
+      assert.deepEqual([plano.src, plano.aviso], [null, texto]);
+    }
+  }
+});
+
+// 2-ene-2027 · Con el reloj simulado se comprueban los dos intentos extra y el botón del visor.
+it('espera por ocupado y por red, se detiene y al tocar Reintentar pide otra vez', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const mapa = new Map();
+  const archivo = { ...POR_SERVIDOR, reintentar: true };
+  let veces = 0;
+  const pedir = async () => {
+    veces++;
+    if (veces === 2) throw new Error('Sin red');
+    if (veces <= 3) throw con(503);
+    return new Blob();
+  };
+  const esperar = async ms => {
+    t.mock.timers.tick(ms);
+    await new Promise(r => setImmediate(r));
+    return P.planoParaVisor(archivo, 0, { cargados: Object.fromEntries(mapa) });
+  };
+  P.cargarPlano(mapa, 1, archivo, pedir, () => {});
+  await esperar(0);
+  assert.equal((await esperar(4999)).aviso, P.TEXTO_ABRIENDO_PLANO);
+  assert.equal(veces, 1);
+  assert.equal((await esperar(1)).aviso, P.TEXTO_ABRIENDO_PLANO);
+  assert.equal(veces, 2);
+  const error = await esperar(10000);
+  assert.match(error.aviso, /No se pudo/);
+  await esperar(60000);
+  assert.equal(veces, 3);
+  error.reintentar();
+  error.reintentar();
+  const abierto = await esperar(0);
+  assert.equal(veces, 4);
+  assert.match(abierto.src, /^blob:/);
+  URL.revokeObjectURL(abierto.src);
+});
+
+// 2-ene-2027 · La espera de una visita anterior no vuelve a pedir ni sustituye el plano al reabrir.
+it('cerrar y abrir durante la espera deja solo la petición nueva', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const mapa = new Map();
+  const archivo = { ...POR_SERVIDOR, reintentar: true };
+  let veces = 0;
+  const abrir = () => P.cargarPlano(mapa, 1, archivo, async () => {
+    if (++veces === 1) throw con(429);
+    return new Blob();
+  }, () => {});
+  abrir();
+  await new Promise(r => setImmediate(r));
+  mapa.clear();
+  abrir();
+  await new Promise(r => setImmediate(r));
+  const abierto = mapa.get(archivo.id);
+  t.mock.timers.tick(20000);
+  await new Promise(r => setImmediate(r));
+  assert.equal(veces, 2);
+  assert.equal(mapa.get(archivo.id), abierto);
+  URL.revokeObjectURL(abierto.src);
+});
+
+// 2-ene-2027 · Sin la marca se mantiene el error anterior. Un rechazo definitivo no se repite.
+it('sin bandera, con 403 o con 404 pide una sola vez y no ofrece reintentar', async () => {
+  for (const [archivo, estado] of [[POR_SERVIDOR, 503], [{ ...POR_SERVIDOR, reintentar: true }, 403], [{ ...POR_SERVIDOR, reintentar: true }, 404]]) {
+    const mapa = new Map();
+    let veces = 0;
+    P.cargarPlano(mapa, 1, archivo, async () => { veces++; throw con(estado); }, () => {});
+    await new Promise(r => setImmediate(r));
+    assert.equal(veces, 1);
+    assert.deepEqual(mapa.get(archivo.id), { error: P.motivoPlano(con(estado), archivo) });
+  }
+});
 
 describe('la fecha de la copia', () => {
   it('se dice en una línea, con el día y el mes', () => {

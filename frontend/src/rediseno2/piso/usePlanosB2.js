@@ -8,9 +8,50 @@ import { useEffect, useRef, useState } from 'react';
 import { motivoPlano, sePideAlServidor } from './obrasPiso';
 
 const soltar = (memoria) => {
-  for (const v of memoria.values()) if (v.src) URL.revokeObjectURL(v.src);
+  // 2-ene-2027 · Al cerrar tampoco deben quedar reintentos pendientes.
+  for (const v of memoria.values()) {
+    if (v.espera) clearTimeout(v.espera);
+    if (v.src) URL.revokeObjectURL(v.src);
+  }
   memoria.clear();
 };
+
+// 2-ene-2027 · Dos esperas para que pase el apuro de la copia, que puede durar 15 segundos.
+const esperas = [5000, 10000];
+const pasajero = (error) => error?.response
+  ? [408, 429, 502, 503, 504].includes(error.response.status)
+  : error?.code !== 'ERR_CANCELED' && error?.name !== 'AbortError';
+
+// 2-ene-2027 · Cada intento pertenece al visor que lo pidió. Reintentar sustituye el error por una petición nueva.
+export function cargarPlano(mapa, obraId, archivo, abrirPlano, actualizar) {
+  const { id } = archivo;
+  const turno = { cargando: true };
+  mapa.set(id, turno);
+  actualizar();
+  const pedir = async (intento) => {
+    if (mapa.get(id) !== turno) return;
+    try {
+      const blob = await abrirPlano(obraId, archivo);
+      if (mapa.get(id) !== turno) return;
+      mapa.set(id, { src: URL.createObjectURL(blob) });
+    } catch (error) {
+      if (mapa.get(id) !== turno) return;
+      if (archivo.reintentar && pasajero(error) && intento < esperas.length) {
+        turno.espera = setTimeout(() => pedir(intento + 1), esperas[intento]);
+        return;
+      }
+      const fallo = { error: motivoPlano(error, archivo) };
+      if (archivo.reintentar && ![403, 404].includes(error?.response?.status)) {
+        fallo.reintentar = () => {
+          if (mapa.get(id) === fallo) cargarPlano(mapa, obraId, archivo, abrirPlano, actualizar);
+        };
+      }
+      mapa.set(id, fallo);
+    }
+    actualizar();
+  };
+  Promise.resolve().then(() => pedir(0));
+}
 
 /**
  * visor: { obraId, id } | null · lista: los planos de esa obra (de la terminal) · abrirPlano(obraId, archivo) → Promise<Blob>.
@@ -26,18 +67,8 @@ export function usePlanosB2(visor, lista, abrirPlano) {
 
   useEffect(() => {
     if (!idB2 || !abrirPlano || memoria.current.has(idB2)) return;
-    const mapa = memoria.current;
-    mapa.set(idB2, { cargando: true });
-    setVuelta((n) => n + 1);
-    Promise.resolve()
-      .then(() => abrirPlano(obraId, actual))
-      .then((blob) => {
-        const src = URL.createObjectURL(blob);
-        // Si el visor se cerró mientras llegaba, no se guarda
-        if (mapa.get(idB2)?.cargando) mapa.set(idB2, { src }); else URL.revokeObjectURL(src);
-      })
-      .catch((error) => { if (mapa.get(idB2)?.cargando) mapa.set(idB2, { error: motivoPlano(error, actual) }); })
-      .finally(() => setVuelta((n) => n + 1));
+    // 2-ene-2027 · Sin la marca del servidor se mantiene un solo intento.
+    cargarPlano(memoria.current, obraId, actual, abrirPlano, () => setVuelta((n) => n + 1));
   }, [idB2, obraId, abrirPlano]); // eslint-disable-line react-hooks/exhaustive-deps -- `actual` es el plano de idB2
 
   // Visor cerrado: se suelta la memoria (y al salir de la pantalla también)

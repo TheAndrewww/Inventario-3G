@@ -85,7 +85,8 @@ let copia;
 let registros;
 const originales = [[globalThis, 'fetch'], [console, 'log'], [console, 'warn'], [console, 'error'],
     [ProduccionProyecto, 'findByPk'], [ProduccionProyecto, 'findAll']].map(([o, k]) => [o, k, o[k]]);
-const VARIABLES = ['COPIA_DRIVE', ...Object.keys(ENV_COPIA), ...Object.keys(ENV_B2_DE_MENTIRA), 'TALLER_2027_SIN_DRIVE', 'TALLER_ARCHIVOS_VENTAS',
+// 2-ene-2027 · Cada prueba empieza sin los avisos ni el corte de Drive.
+const VARIABLES = ['COPIA_DRIVE', 'TALLER_AVISOS_SIN_DRIVE', 'TALLER_DRIVE_NO_ENTRA', ...Object.keys(ENV_COPIA), ...Object.keys(ENV_B2_DE_MENTIRA), 'TALLER_2027_SIN_DRIVE', 'TALLER_ARCHIVOS_VENTAS',
     'TALLER_VENTAS_POR_ANIO'];
 const poner = (modo) => Object.assign(process.env, ENV_COPIA, { COPIA_DRIVE: modo });
 
@@ -1278,4 +1279,176 @@ test('salud: vacía es idéntica; encendida dice el modo y qué falta, sin direc
     process.env.COPIA_DRIVE = 'no';
     const apagada = await leer();
     assert.deepEqual([apagada.copiaDrive.modo, apagada.piezas.some((p) => p.id === 'copia-drive')], ['apagada', false]);
+});
+
+// 2-ene-2027 · La comprobación de salud comparte hasta un intento fallido durante un minuto.
+test('salud consulta la fecha una vez por minuto, solo con la bandera', async t => {
+    poner('solo');
+    let ahora = Date.now();
+    t.mock.method(Date, 'now', () => ahora);
+    copia.responder = () => Response.json({ listo: true, indice: INDICE, areas: ['prueba'] });
+    const leer = () => cuerpoSalud({ detalle: true });
+    const pieza = r => r.piezas.find(p => p.id === 'copia-drive');
+    assert.equal(pieza(await leer()).mensaje, 'Configurada');
+    assert.equal(copia.pedidos.length, 0);
+    process.env.TALLER_AVISOS_SIN_DRIVE = '1';
+    const [salud, otra] = await Promise.all([leer(), leer()]);
+    assert.deepEqual(salud.copiaDrive, { modo: 'solo', malEscrita: false, faltan: [], listo: true, indice: INDICE });
+    assert.equal(pieza(otra).estado, 'ok');
+    assert.ok(pieza(otra).mensaje.includes(INDICE));
+    const { opciones } = copia.de('estado')[0];
+    assert.equal(opciones.method, 'GET');
+    assert.ok(opciones.headers.Authorization === `Bearer ${ENV_COPIA.LLAVE_HACIA_OPERACION}`);
+    assert.equal(opciones.headers['X-3G-Origen'], 'planta');
+    ahora += 59999;
+    await leer();
+    assert.equal(copia.pedidos.length, 1);
+    ahora++;
+    copia.responder = () => falla(403);
+    assert.equal(pieza(await leer()).estado, 'mal');
+    assert.equal(pieza(await leer()).estado, 'mal');
+    assert.equal(copia.pedidos.length, 2);
+    assert.equal(C.esperaDeCopia(), 0);
+});
+
+// 2-ene-2027 · Un fallo o una respuesta a medias no deben colgar salud ni anunciar que está lista.
+test('salud distingue una copia lista de una que no se puede leer en solo y en respaldo', async () => {
+    process.env.TALLER_AVISOS_SIN_DRIVE = '1';
+    for (const modo of ['solo', 'respaldo']) {
+        poner(modo);
+        for (const respuesta of [() => falla(404), () => falla(503, 'ocupado', { 'Retry-After': '0' }),
+            () => Response.json({ listo: false }), () => Response.json({ listo: true, indice: 'ayer' }),
+            () => { throw new Error(); }, () => new Promise(() => {}), () => new Response(new ReadableStream())]) {
+            C._reiniciarCopiaDrive({ estado: 10 });
+            copia.responder = respuesta;
+            const antes = copia.pedidos.length;
+            const salud = await cuerpoSalud({ detalle: true });
+            assert.equal(salud.copiaDrive.listo, false);
+            assert.equal(salud.piezas.find(p => p.id === 'copia-drive').estado, modo === 'solo' ? 'mal' : 'aviso');
+            assert.equal(copia.pedidos.length, antes + 1);
+        }
+    }
+});
+
+// 2-ene-2027 · El tablero distingue el corte de Drive del origen de las obras.
+test('tablero omite la marca de revisión salvo con ambas banderas', async t => {
+    t.mock.method(ProduccionProyecto, 'obtenerResumenDashboard', async () => ({ proyectos: [], resumen: {}, estadisticas: {} }));
+    t.mock.method(ProduccionProyecto, 'pronosticosVigentes', async () => new Map());
+    const leer = async () => (await respuestaJson(produccion.obtenerDashboard, {})).data;
+    const antes = await leer();
+    process.env.TALLER_DRIVE_NO_ENTRA = '1';
+    assert.deepEqual(await leer(), antes);
+    process.env.TALLER_AVISOS_SIN_DRIVE = '1';
+    assert.deepEqual(await leer(), { ...antes, driveNoEntra: true });
+    delete process.env.TALLER_DRIVE_NO_ENTRA;
+    assert.deepEqual(await leer(), antes);
+    assert.equal(copia.pedidos.length, 0);
+});
+
+// 2-ene-2027 · Se distingue el código de fábrica de un acceso directo en las dos listas de la terminal.
+test('terminal en solo evita las ligas y no cambia la obra ni consulta carpetas', async () => {
+    poner('solo');
+    const obra = obraDeTerminal();
+    const antes = JSON.stringify(obra);
+    ProduccionProyecto.findByPk = async () => obra;
+    ProduccionProyecto.findAll = async () => [obra];
+    const leer = async terminal => (await respuestaJson(produccion.obtenerArchivosDrive, { params: obra, terminal })).data.archivos.manufactura;
+    const fabrica = { ...PROPIO, tipo: 'de_fabrica' };
+    const anterior = await leer(fabrica);
+    process.env.TALLER_AVISOS_SIN_DRIVE = '1';
+    const propios = await leer(PROPIO);
+    const area = await respuestaJson(produccion.obtenerPorArea, { params: { area: PROPIO.area }, terminal: PROPIO });
+    assert.deepEqual(area.data.proyectos[0].archivos_manufactura, propios);
+    assert.deepEqual([propios[0].porServidor, propios[0].reintentar, propios[2].reintentar], [true, true, true]);
+    assert.equal(propios[3].sinLiga, 'acceso');
+    assert.equal(propios[4].porServidor, undefined);
+    const viejos = await leer(fabrica);
+    assert.equal(viejos[0].sinLiga, 'codigo');
+    assert.ok([...propios, ...viejos].every(a => !a.link && !a.linkDescarga));
+    poner('respaldo');
+    assert.equal((await leer(PROPIO))[3].link, anterior[3].link);
+    assert.equal((await leer(fabrica))[0].link, anterior[0].link);
+    assert.equal(JSON.stringify(obra), antes);
+    assert.equal(copia.pedidos.length, 0);
+});
+
+// 2-ene-2027 · Solo los fallos pasajeros invitan a insistir y el registro no copia datos del plano.
+test('la terminal distingue una copia ocupada de un plano no disponible', async () => {
+    poner('solo');
+    process.env.TALLER_AVISOS_SIN_DRIVE = '1';
+    ProduccionProyecto.findByPk = async () => obraDeTerminal();
+    const pedir = async archivo => {
+        let estado;
+        const res = { status(n) { estado = n; return res; }, json() {} };
+        await produccion.verPlanoTerminal({ params: { id: '7' }, terminal: PROPIO, query: { archivo } }, res);
+        return estado;
+    };
+    assert.equal(await pedir(PEDIDO), 404);
+    copia.responder = () => falla(503, 'ocupado');
+    assert.equal(await pedir(PLANO), 503);
+    C._reiniciarCopiaDrive();
+    copia.responder = () => falla(403, PLANO);
+    assert.equal(await pedir(PLANO), 500);
+    assert.ok(registros.every(r => !r.includes(PLANO) && !r.includes(ARBOL[PEDIDO].nombre)));
+});
+
+// 2-ene-2027 · La misma obra puede no tener lista en la terminal y sí tener planos en la ventana.
+test('solo la ventana completa los planos desde la copia, respeta los filtros y conserva la fecha', async () => {
+    poner('solo');
+    process.env.TALLER_DRIVE_NO_ENTRA = '1';
+    const drive = driveCaido();
+    _ponerDriveParaPrueba(drive);
+    const obra = obraDeTerminal({ tipo_proyecto: 'MTO', archivos_manufactura: null, archivos_herreria: [] });
+    const antes = JSON.stringify(obra);
+    ProduccionProyecto.findByPk = async () => obra;
+    const leer = async (query = { ventas: '1' }) => (await respuestaJson(produccion.obtenerCarpetaProduccion, { params: obra, query })).data;
+    const apagada = await leer();
+    assert.deepEqual(apagada.archivos, []);
+    process.env.TALLER_AVISOS_SIN_DRIVE = '1';
+    poner('respaldo');
+    assert.deepEqual(await leer(), apagada);
+    poner('solo');
+    assert.deepEqual((await leer({})).archivos, []);
+    const ficha = await respuestaJson(produccion.obtenerArchivosDrive, { params: obra, terminal: PROPIO });
+    assert.deepEqual(ficha.data.archivos.manufactura, []);
+    assert.deepEqual((await armarZip(1)).indice, { 'OBRA 1': ['No hay planos anotados en Planta'] });
+    assert.equal(copia.pedidos.length, 0);
+    const r = await leer();
+    assert.equal(r.copiaDel, INDICE);
+    assert.ok(r.archivos.some(a => a.id === PLANO));
+    assert.ok(!r.archivos.some(a => a.id === PEDIDO));
+    assert.equal(r.ocultos, 1);
+    assert.ok(!r.carpeta.link && r.archivos.every(a => !a.link && !a.linkPreview));
+    assert.equal(JSON.stringify(obra), antes);
+    assert.equal(drive.pedidos.length, 0);
+});
+
+// 2-ene-2027 · Cuando falta una parte se muestra lo demás sin duplicar planos ni perder la fecha.
+test('la ventana mezcla lo anotado, lo nuevo y la copia, y avisa si falla alguna lectura', async () => {
+    poner('solo');
+    Object.assign(process.env, { TALLER_AVISOS_SIN_DRIVE: '1', TALLER_DRIVE_NO_ENTRA: '1' });
+    const obra = obraDeTerminal({ tipo_proyecto: 'GTIA', archivos_manufactura: [deDrive(PLANO, 'Plano.pdf')] });
+    const env = { ...ENV_B2_DE_MENTIRA, TALLER_2027_SIN_DRIVE: '1', COPIA_DRIVE: 'solo', TALLER_AVISOS_SIN_DRIVE: '1', TALLER_DRIVE_NO_ENTRA: '1' };
+    const cliente = { listar: async ruta => [{ clave: ruta + 'Nuevo.pdf' }] };
+    const leer = () => listarCarpetaB2(obra, { env, cliente, ventana: true });
+    await listarCarpetaB2(obra, { env, cliente });
+    assert.equal(copia.pedidos.length, 0);
+    const r = await leer();
+    assert.equal(r.copiaDel, INDICE);
+    assert.equal(r.archivos.filter(a => a.id === PLANO).length, 1);
+    assert.ok(r.archivos.some(a => a.almacen === 'b2'));
+    assert.ok(r.archivos.some(a => a.id === FOTO));
+    const sinNuevos = await listarCarpetaB2(obra, { env, cliente: { listar: async () => { throw new Error(); } }, ventana: true });
+    assert.equal(sinNuevos.copiaDel, INDICE);
+    assert.match(sinNuevos.avisoDrive, /No se pudieron leer/);
+    limpiarCache();
+    copia.responder = () => falla(503, 'ocupado');
+    const parcial = await leer();
+    assert.ok(parcial.archivos.some(a => a.id === PLANO) && parcial.archivos.some(a => a.almacen === 'b2'));
+    assert.match(parcial.avisoDrive, /No se pudo leer/);
+    assert.equal(parcial.copiaDel, undefined);
+    ProduccionProyecto.findByPk = async () => obraDeTerminal({ archivos_manufactura: [], archivos_herreria: [] });
+    const { data } = await respuestaJson(produccion.obtenerCarpetaProduccion, { params: obra, query: { ventas: '1' } });
+    assert.equal(data.lecturaIncompleta, true);
+    assert.match(data.avisoDrive, /No se pudo leer/);
 });

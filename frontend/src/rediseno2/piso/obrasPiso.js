@@ -254,7 +254,8 @@ export function nombreCortoPlano(nombreArchivo, nombreObra, nombreArea) {
  * 23-dic-2026 · Uno de Drive con `porServidor` (COPIA_DRIVE) se pide igual que uno de B2.
  */
 export const sePideAlServidor = (archivo) => archivo?.almacen === 'b2' || archivo?.porServidor === true;
-export const ligaPlano = (archivo) => (sePideAlServidor(archivo)
+// 2-ene-2027 · Sin liga, el visor explica qué hacer en vez de inventar una dirección.
+export const ligaPlano = (archivo) => (archivo?.sinLiga || sePideAlServidor(archivo)
   ? null
   : archivo?.link
     ? archivo.link.replace('/view', '/preview')
@@ -296,10 +297,18 @@ export function motivoPlano(error, archivo) {
 export function planoParaVisor(archivo, i, { nombreObra, nombreArea, cargados = {}, pdfDentro = true } = {}) {
   const id = archivo?.id || `plano-${i}`;
   const base = { id, nombre: nombreCortoPlano(archivo?.nombre, nombreObra, nombreArea) };
+  // 2-ene-2027 · Cambiar de código solo ayuda si el plano se puede abrir desde Planta.
+  if (archivo?.sinLiga) {
+    const aviso = archivo.sinLiga === 'codigo'
+      ? 'Para ver este plano, cierra sesión y entra con el código nuevo de tu área.'
+      : 'Este plano no está en el sistema. Pide que lo suban de nuevo.';
+    return { ...base, src: null, aviso };
+  }
   if (!sePideAlServidor(archivo)) return { ...base, src: ligaPlano(archivo) };
   const c = cargados[id] || {};
   if (c.src) return { ...base, src: c.src, aparte: true, soloAparte: !pdfDentro, aviso: pdfDentro ? null : TEXTO_PLANO_APARTE };
-  return { ...base, src: null, aviso: c.error || TEXTO_ABRIENDO_PLANO };
+  // 2-ene-2027 · El botón vuelve a pedir solo el plano que falló.
+  return { ...base, src: null, aviso: c.error || TEXTO_ABRIENDO_PLANO, ...(c.reintentar ? { reintentar: c.reintentar } : {}) };
 }
 
 /** Lo que dice la ficha de una obra sin planos. Las de 2027 (B2) ya no tienen carpeta en Drive: no se dice «en Drive». */

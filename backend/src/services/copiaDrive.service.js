@@ -14,6 +14,8 @@
  */
 import { Readable } from 'node:stream';
 import { setTimeout as esperar } from 'node:timers/promises';
+// 2-ene-2027 · La comprobación de la lista se enciende aparte.
+import { avisosSinDrive } from '../config/taller2027.js';
 
 export const BANDERA_COPIA_DRIVE = 'COPIA_DRIVE';
 const APAGADA = new Set(['', '0', 'no', 'off', 'apagada']);
@@ -30,7 +32,7 @@ const PAUSA_DRIVE_MS = 30 * 1000;
 const PAUSA_COPIA_MS = 15 * 1000;
 // `otraVez`: cuánto se espera para insistirle a Drive; `pasoZip`: cada cuánto sale una petición del ZIP; `zipSinDrive`: cuánto
 // sigue el ZIP con la copia después de esperar a un Drive que no contestó (24-dic-2026).
-const TIEMPOS = { drive: 8000, otraVez: 500, lista: 4000, cabeceras: 20000, sinDatos: 60000, cola: 20000, reintento: 5000, pasoZip: 200, zipSinDrive: 60000 };
+const TIEMPOS = { drive: 8000, otraVez: 500, lista: 4000, cabeceras: 20000, sinDatos: 60000, cola: 20000, reintento: 5000, pasoZip: 200, zipSinDrive: 60000, estado: 1500 };
 let tiempos = TIEMPOS;
 
 const memoriaCarpetas = new Map(); // id → { hasta, indice, hijos } (solo búsquedas de carpetas)
@@ -44,6 +46,7 @@ const pausaDe = (operacion) => [pausaCopia, ...(operacion === 'archivo' ? [pausa
 /** Solo para pruebas: olvida pausas y memoria; `ajustes` acorta las esperas. */
 export const _reiniciarCopiaDrive = (ajustes = {}) => {
     memoriaCarpetas.clear();
+    estadoGuardado = null;
     pausaDrive = null;
     for (const p of [pausaCopia, pausaArchivos]) p.hasta = p.libre = 0;
     turnoDelZip = 0;
@@ -140,7 +143,9 @@ const pedir = async (ruta, { cuerpo, cabeceras = {}, tope, leer }) => {
             await esperar(demora);
             continue;
         }
-        console.warn(`[Copia de Drive] ${operacion}: ${estado ?? ''} ${motivo} (${Date.now() - inicio} ms)`);
+        // 2-ene-2027 · El motivo que llega de fuera puede contener datos del archivo.
+        const detalle = avisosSinDrive() ? '' : ` ${motivo}`;
+        console.warn(`[Copia de Drive] ${operacion}: ${estado ?? ''}${detalle} (${Date.now() - inicio} ms)`);
         // Sin red, 429 o 5xx: 15 s sin preguntarle, o menos si la puerta dijo cuánto (24-dic-2026). Una respuesta de otro
         // tipo (permiso, tamaño) no la pausa. Si lo que falla es el almacén o no hay lugar, solo descansan los archivos.
         if (estado === null || estado === 200 || estado === 429 || estado >= 500) {
@@ -527,15 +532,57 @@ export const cuidarRespuestaDeCopia = (res, archivo) => {
     res.once('close', () => archivo.stream.destroy());
 };
 
-/** Para /salud: { modo, malEscrita, faltan } o null si la variable está vacía. Solo nombres de variables, nunca su valor. */
+// 2-ene-2027 · Salud tiene su propio reloj y no debe pausar las lecturas ni repetir una petición fallida.
+let estadoGuardado = null;
+const consultarEstado = async ({ url, llave }) => {
+    const control = new AbortController();
+    const leer = async () => {
+        const res = await globalThis.fetch(`${url}${RUTA}/estado`, {
+            method: 'GET', redirect: 'error', signal: control.signal,
+            headers: { Authorization: `Bearer ${llave}`, 'X-3G-Origen': 'planta' }
+        });
+        if (!res.ok) return null;
+        const { listo, indice } = await res.json();
+        if (listo === false) return { listo, indice: null };
+        return listo === true && typeof indice === 'string' && ES_FECHA.test(indice) ? { listo, indice } : null;
+    };
+    let reloj;
+    try {
+        const tope = new Promise((resolver) => { reloj = setTimeout(() => resolver(null), tiempos.estado); });
+        return await Promise.race([leer(), tope]);
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(reloj);
+        control.abort();
+    }
+};
+
+/** Para /salud: solo nombres de variables, nunca su valor. */
 export const estadoCopiaDrive = async (env = process.env) => {
     if (!valorDe(env)) return null;
-    return { modo: modoCopiaDrive(env) || 'apagada', malEscrita: copiaDriveMalEscrita(env), faltan: (await conexion(env)).faltan };
+    const datos = await conexion(env);
+    const modo = modoCopiaDrive(env) || 'apagada';
+    const base = { modo, malEscrita: copiaDriveMalEscrita(env), faltan: datos.faltan };
+    if (!avisosSinDrive(env) || modo === 'apagada') return base;
+    // 2-ene-2027 · Las consultas simultáneas y los dos usos de salud comparten el mismo intento por minuto.
+    if (datos.faltan.length) return { ...base, listo: false, indice: null };
+    if (!estadoGuardado || estadoGuardado.hasta <= Date.now()) {
+        estadoGuardado = { hasta: Date.now() + 60000, lectura: consultarEstado(datos) };
+    }
+    const estado = await estadoGuardado.lectura;
+    return { ...base, ...(estado || { listo: false, indice: null, sinRespuesta: true }) };
 };
 
 /** La pieza de /salud, si está encendida o mal escrita. */
-export const piezaCopiaDrive = ({ modo, malEscrita, faltan }) => {
+export const piezaCopiaDrive = ({ modo, malEscrita, faltan, listo, indice, sinRespuesta }) => {
     if (modo === 'apagada' && !malEscrita) return null;
+    // 2-ene-2027 · En solo, la falta de una lista impide abrir los planos anteriores.
+    if (listo !== undefined) {
+        const mensaje = listo ? `Lista del ${indice}` : faltan.length ? 'Falta configurar la copia'
+            : sinRespuesta ? 'No se pudo consultar la copia' : 'La copia todavía no está lista';
+        return { id: 'copia-drive', nombre: 'Copia de Drive', estado: listo ? 'ok' : modo === 'solo' ? 'mal' : 'aviso', mensaje };
+    }
     const mensaje = malEscrita ? 'COPIA_DRIVE solo puede ser «respaldo» o «solo»: sigue apagada'
         : faltan.length ? `Falta ${faltan.join(', ')}: no se puede leer la copia`
             : 'Configurada';

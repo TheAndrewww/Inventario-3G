@@ -130,6 +130,16 @@ const tablero = (subida, extra = {}, celular = false) => {
   return pintarTablero({ ...TABLERO, ...extra });
 };
 
+// 2-ene-2027 · La revisión de carpetas desaparece sin quitar el refresco de obras.
+it('el tablero solo ofrece actualizar Drive cuando recibe la acción', () => {
+  for (const sincronizarDrive of [() => {}, null]) {
+    tablero({ activo: false }, { sincronizarDrive });
+    const textos = globalThis.__enc.masAcciones.map(a => a?.texto);
+    assert.equal(textos.includes('Actualizar carpetas de Drive'), Boolean(sincronizarDrive));
+    assert.ok(textos.includes('Traer obras del Índice'));
+  }
+});
+
 // 11-dic-2026 · La sección aparece únicamente cuando el servidor habilita la revisión.
 it('Muestra las propuestas pendientes solo con la bandera del servidor', () => {
   const subida = { activo: false };
