@@ -114,6 +114,14 @@ export function pasosDe(p) {
   return ['diseno', 'compras', 'manufactura', 'herreria', 'instalacion', 'completado'].map(paso);
 }
 
+/** Las mismas etapas que deja mover el pie de Planta: ni pausadas, ni cerradas, ni servicios directos. */
+export const sePuedeMover = (p, paso, permitidas = null) => {
+  if (p.pausado || p.etapa_actual === 'completado' || paso.simple || paso.clave === 'completado') return false;
+  if (permitidas && !permitidas.includes(paso.clave)) return false;
+  if (paso.clave === 'manufactura' || paso.clave === 'herreria') return Boolean(p[`tiene_${paso.clave}`] || paso.hecho);
+  return true;
+};
+
 const unirNombres = (lista) => {
   const n = lista.map((x, i) => (i === 0 ? x : x.toLowerCase()));
   return n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : n[0] || '';

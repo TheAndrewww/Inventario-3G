@@ -62,7 +62,7 @@ const STUBS = {
   ProyectoCarpetaModal: 'export default () => null;',
   marcoDireccion: 'export const marco = { suscribir: () => () => {}, enDireccion: () => !!globalThis.__direccion };',
   ProyectoTimeline: `import { createElement as h } from 'react';
-    export default ({ Fila, proyecto }) => Fila ? h(Fila, { proyecto, pie: h('button', null, 'Pausar') }) : h('div', null, 'Tarjeta de Planta');`,
+    export default ({ Fila, proyecto }) => Fila ? h(Fila, { proyecto, pie: h('button', null, 'Pausar'), acciones: h('button', null, 'Pausar'), alMoverEtapa: () => {} }) : h('div', null, 'Tarjeta de Planta');`,
   TiraFiltrosObras: 'export const TiraFiltrosObras = () => null;',
   DialogoOrdenFiltros: 'export const DialogoOrdenFiltros = () => null;',
   CajonNuevoProyecto: 'export const CajonNuevoProyecto = () => null;',
@@ -233,9 +233,12 @@ it('Dirección abre en Lista y en Tarjetas conserva carpeta, avance, plazo y con
     assert.match(lista, /Obra Álamo/);
     assert.match(lista, /70%/);
     assert.match(lista, /Fecha máxima/);
-    // 2-ene-2027 (el dueño): las etapas se ven sin tocar nada; solo las acciones quedan en su botón.
-    assert.match(lista, /<ol class="r2-dir-pasos"[^>]*>.*Manufactura.*Terminada.*Herrería.*En curso.*<\/ol><div[^>]*hidden=""><button>Pausar/);
-    assert.match(lista, /aria-expanded="false"[^>]*>.*Acciones/);
+    // 2-ene-2027 (el dueño): las etapas se ven sin tocar nada; cada una es su botón.
+    // Y también las acciones: nada que desplegar.
+    assert.match(lista, /<div class="r2-dir-acciones"><button>Pausar/);
+    assert.match(lista, /aria-label="Volver a abrir Manufactura de Obra Álamo"/);
+    assert.match(lista, /aria-label="Completar Herrería de Obra Álamo"/);
+    assert.doesNotMatch(lista, /aria-expanded|hidden=""/);
     assert.doesNotMatch(lista, /Etapas y acciones/);
     const html = tablero({ activo: false }, { ...datos, vistaInicial: 'tarjetas' });
     assert.match(html, /Abrir carpeta de Obra Álamo/);

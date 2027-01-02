@@ -142,7 +142,8 @@ const ProyectoTimeline = memo(({ proyecto, onCompletar, onRegresar, onTogglePaus
     );
     const pie = <TimelineFooter proyecto={proyecto} onCompletar={onCompletar} onRegresar={onRegresar} onTogglePausa={onTogglePausa} isPaused={containerStyles.isPaused} onCompletarSubEtapa={onCompletarSubEtapa} onToggleEtapa={onToggleEtapa} etapasPermitidas={etapasPermitidas} />;
     if (Fila) {
-        return <Fila proyecto={proyecto} onAbrirCarpeta={onAbrirCarpeta} aviso={aviso} pie={pie} />;
+        return <Fila proyecto={proyecto} onAbrirCarpeta={onAbrirCarpeta} aviso={aviso} pie={pie} alMoverEtapa={onToggleEtapa} etapasPermitidas={etapasPermitidas}
+            acciones={<TimelineFooter soloBotones proyecto={proyecto} onRegresar={onRegresar} onTogglePausa={onTogglePausa} isPaused={containerStyles.isPaused} />} />;
     }
 
     return (
