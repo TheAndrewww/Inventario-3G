@@ -27,36 +27,73 @@
 }
 :root[data-diseno="3g"] .r2-prod-direccion .r2-prod-tarjeta + .r2-prod-tarjeta { border-top: 1px solid var(--g3-linea); }
 :root[data-diseno="3g"] .r2-dir-obra { font: var(--r2-t-secundario); color: var(--g3-tinta-2); overflow-wrap: anywhere; }
+/* La Lista es una tabla: mismas columnas en el encabezado y en cada obra. */
+:root[data-diseno="3g"] .r2-prod-direccion:not(.r2-isa-tarjetas) .r2-prod-grupo-lista { container-type: inline-size; }
 :root[data-diseno="3g"] .r2-dir-fila {
-  display: grid; align-items: center; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(145px, .76fr) 128px;
-  padding: 10px 14px; gap: clamp(16px, 2.6vw, 44px);
+  display: grid; align-items: center; gap: 14px; padding: 7px 14px;
+  grid-template-columns: minmax(0,1.15fr) minmax(0,2.1fr) 104px 104px;
 }
-:root[data-diseno="3g"] .r2-dir-fila:hover { background: var(--g3-hover); }
-:root[data-diseno="3g"] .r2-dir-fila strong { font-weight: 600; color: var(--g3-tinta); }
+:root[data-diseno="3g"] .r2-prod-tarjeta .r2-dir-fila:hover { background: var(--g3-hover); }
+:root[data-diseno="3g"] .r2-dir-encabezado {
+  padding-block: 6px; font: 600 .75rem/1.3 var(--g3-f-texto); color: var(--g3-tinta-2);
+  background: var(--g3-fondo); border-bottom: 1px solid var(--g3-linea);
+}
+:root[data-diseno="3g"] .r2-dir-encabezado :is(.r2-dir-etapas,.r2-dir-acciones) span { text-align: center; }
+:root[data-diseno="3g"] .r2-dir-identidad { min-width: 0; }
 :root[data-diseno="3g"] .r2-dir-identidad button {
-  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; text-align: left; overflow-wrap: anywhere;
-  color: var(--g3-tinta); font: 650 1rem/1.3 var(--g3-f-texto); cursor: pointer;
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; cursor: pointer;
+  color: var(--g3-tinta); font: 650 .9375rem/1.35 var(--g3-f-texto);
 }
-:root[data-diseno="3g"] .r2-dir-identidad button svg { flex: none; color: var(--g3-tinta-2); }
 :root[data-diseno="3g"] .r2-dir-identidad button:hover { color: var(--g3-primario); text-decoration: underline; }
-:root[data-diseno="3g"] .r2-dir-datos { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; margin-top: 5px; font-size: .8125rem; }
+:root[data-diseno="3g"] .r2-dir-datos { display: flex; align-items: center; gap: 6px; margin-top: 1px; font-size: .8125rem; white-space: nowrap; }
+:root[data-diseno="3g"] .r2-dir-datos > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 :root[data-diseno="3g"] .r2-dir-urgente {
-  background: var(--g3-mal-suave); color: var(--g3-mal); border-radius: 6px;
-  padding: 1px 7px; font-size: .75rem; font-weight: 650;
+  flex: none; background: var(--g3-mal-suave); color: var(--g3-mal); border-radius: 5px; padding: 0 6px; font-size: .75rem; font-weight: 650;
 }
-:root[data-diseno="3g"] .r2-dir-avance { display: grid; gap: 5px; }
-:root[data-diseno="3g"] .r2-dir-avance > div { display: flex; justify-content: space-between; gap: 8px; }
-:root[data-diseno="3g"] .r2-dir-avance progress {
-  display: block; width: 100%; height: 6px; border: 0; border-radius: 6px; overflow: hidden;
-  appearance: none; background: var(--g3-linea); color: var(--g3-ok);
+:root[data-diseno="3g"] .r2-dir-etapas { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; list-style: none; margin: 0; padding: 0; }
+:root[data-diseno="3g"] .r2-dir-etapa {
+  display: grid; place-content: center; justify-items: center; width: 100%; height: 34px; padding: 0 4px; white-space: nowrap;
+  font: 500 .8125rem/1.2 var(--g3-f-texto); color: var(--g3-tinta-2); border: 1px solid transparent; border-radius: 8px;
 }
-:root[data-diseno="3g"] .r2-dir-avance progress::-webkit-progress-bar { background: var(--g3-linea); }
-:root[data-diseno="3g"] .r2-dir-avance progress::-webkit-progress-value { background: var(--g3-ok); border-radius: 6px; }
-:root[data-diseno="3g"] .r2-dir-avance progress::-moz-progress-bar { background: var(--g3-ok); }
-:root[data-diseno="3g"] .r2-dir-fechas { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-:root[data-diseno="3g"] .r2-dir-fechas > div { display: grid; align-content: start; gap: 1px; }
-:root[data-diseno="3g"] .r2-dir-fechas > div > span:first-child { font-size: .8125rem; }
-:root[data-diseno="3g"] .r2-dir-fechas .r2-plazo { white-space: normal; }
+:root[data-diseno="3g"] .r2-dir-etapa small, :root[data-diseno="3g"] .r2-dir-fila .r2-dir-acciones .r2-boton-texto { display: none; }
+:root[data-diseno="3g"] .r2-dir-marca { display: inline-flex; align-items: center; gap: 4px; }
+:root[data-diseno="3g"] .r2-dir-marca svg { flex: none; }
+:root[data-diseno="3g"] .r2-dir-marca svg, :root[data-diseno="3g"] .r2-dir-marca svg * { stroke: currentColor; }
+:root[data-diseno="3g"] button.r2-dir-etapa { cursor: pointer; background: var(--g3-superficie); border-color: var(--g3-linea-fuerte); }
+:root[data-diseno="3g"] button.r2-dir-etapa:hover { border-color: var(--g3-tinta-2); box-shadow: var(--g3-sombra-1); }
+:root[data-diseno="3g"] button.r2-dir-etapa:focus-visible { outline: 2px solid var(--g3-primario); outline-offset: 2px; }
+:root[data-diseno="3g"] button.r2-dir-etapa:disabled { cursor: default; opacity: .65; }
+:root[data-diseno="3g"] .r2-dir-etapas [data-estado="hecha"] .r2-dir-etapa { color: var(--g3-ok); }
+:root[data-diseno="3g"] .r2-dir-etapas [data-estado="curso"] .r2-dir-etapa { color: var(--g3-info); background: var(--g3-info-suave); border-color: currentColor; font-weight: 650; }
+:root[data-diseno="3g"] .r2-dir-etapas [data-estado="pronto"] .r2-dir-etapa { color: var(--g3-aviso); background: var(--g3-aviso-suave); border-color: currentColor; font-weight: 650; }
+:root[data-diseno="3g"] .r2-dir-etapas [data-estado="tarde"] .r2-dir-etapa { color: var(--g3-mal); background: var(--g3-mal-suave); border-color: currentColor; font-weight: 650; }
+:root[data-diseno="3g"] .r2-dir-etapas li .r2-dir-etapa--espera { color: var(--g3-sobre-primario, #fff); background: #147842; border-color: #147842; font-weight: 650; }
+:root[data-diseno="3g"] .r2-dir-directa { grid-column: 1 / -1; text-align: center; font-size: .8125rem; line-height: 34px; }
+:root[data-diseno="3g"] .r2-dir-fechas { display: grid; line-height: 1.3; font-size: .8125rem; }
+:root[data-diseno="3g"] .r2-dir-fechas strong { font-size: .875rem; font-weight: 600; color: var(--g3-tinta); }
+:root[data-diseno="3g"] .r2-dir-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+:root[data-diseno="3g"] .r2-dir-fila .r2-dir-acciones .r2-boton { width: 100%; min-width: 0; min-height: 34px; height: 34px; padding: 0; border-radius: 8px; box-shadow: none; }
+
+/* Sin lugar para la tabla: el nombre de la etapa va dentro de su marca y las acciones dicen qué hacen. */
+@container (max-width: 879px) {
+  :root[data-diseno="3g"] .r2-dir-encabezado { display: none; }
+  :root[data-diseno="3g"] .r2-dir-fila { grid-template-columns: minmax(0,1fr) auto; gap: 8px 14px; padding: 11px 12px; }
+  :root[data-diseno="3g"] .r2-dir-etapas { grid-column: 1 / -1; grid-row: 2; }
+  :root[data-diseno="3g"] .r2-dir-etapa { height: 46px; gap: 2px; }
+  :root[data-diseno="3g"] .r2-dir-etapa small { display: block; font: 500 .75rem/1.2 var(--g3-f-texto); color: var(--g3-tinta-2); }
+  :root[data-diseno="3g"] .r2-dir-etapa--espera small { color: inherit; }
+  :root[data-diseno="3g"] .r2-dir-fechas { text-align: right; }
+  :root[data-diseno="3g"] .r2-dir-acciones { grid-column: 1 / -1; grid-row: 3; }
+  :root[data-diseno="3g"] .r2-dir-acciones > span:empty { display: none; }
+  :root[data-diseno="3g"] .r2-dir-acciones > :only-child, :root[data-diseno="3g"] .r2-dir-acciones > span:empty + .r2-boton { grid-column: 1 / -1; }
+  :root[data-diseno="3g"] .r2-dir-fila .r2-dir-acciones .r2-boton-texto { display: inline; }
+}
+@container (max-width: 519px) {
+  :root[data-diseno="3g"] .r2-dir-etapas { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  :root[data-diseno="3g"] .r2-dir-etapas > li { grid-column: span 2; }
+  :root[data-diseno="3g"] .r2-dir-etapas > li:nth-child(n+4) { grid-column: span 3; }
+  :root[data-diseno="3g"] .r2-dir-identidad button { white-space: normal; }
+}
 :root[data-diseno="3g"] .r2-dir-pronostico { margin: 0 14px 10px; }
 :root[data-diseno="3g"] .r2-dir-detalle[hidden] { display: none; }
 :root[data-diseno="3g"] .r2-dir-pasos {
@@ -72,37 +109,6 @@
 :root[data-diseno="3g"] .r2-dir-pasos li[data-estado="pronto"] { border-color: var(--g3-aviso); }
 :root[data-diseno="3g"] .r2-dir-pasos li[data-estado="tarde"] { border-color: var(--g3-mal); }
 
-/* Regresar y Pausar en el renglón; cada etapa es un botón. */
-:root[data-diseno="3g"] .r2-dir-acciones { display: flex; flex-direction: column; gap: 5px; }
-:root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos li:has(> .r2-dir-etapa) { padding-top: 0; }
-:root[data-diseno="3g"] .r2-dir-etapa {
-  display: grid; align-content: start; width: 100%; height: 100%; min-height: 44px; padding: 5px 8px; text-align: left; cursor: pointer;
-  color: inherit; background: var(--g3-superficie); border: 1px solid var(--g3-linea-fuerte); border-top: 0; border-radius: 0 0 8px 8px;
-}
-:root[data-diseno="3g"] .r2-dir-etapa:hover { background: var(--g3-hover); border-color: var(--g3-tinta-2); }
-:root[data-diseno="3g"] .r2-dir-etapa:focus-visible { outline: 2px solid var(--g3-primario); outline-offset: 2px; }
-:root[data-diseno="3g"] .r2-dir-etapa:disabled { cursor: default; opacity: .65; }
-:root[data-diseno="3g"] .r2-dir-etapa strong { display: flex; align-items: center; gap: 5px; }
-:root[data-diseno="3g"] .r2-dir-etapa svg { flex: none; }
-:root[data-diseno="3g"] li[data-estado="hecha"] .r2-dir-etapa strong svg,
-:root[data-diseno="3g"] .r2-dir-etapa--espera strong svg { color: var(--g3-ok); }
-:root[data-diseno="3g"] .r2-dir-etapa--espera { background: var(--g3-ok-suave); border-color: var(--g3-ok); }
-:root[data-diseno="3g"] .r2-dir-deshacer { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; text-decoration: underline; color: var(--g3-tinta); }
-
-/* En la lista cada etapa tiene su columna: se comparan las obras de arriba abajo, aunque a una no le toque herrería. */
-:root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos {
-  grid-auto-flow: row; grid-template-columns: repeat(6,minmax(0,1fr)); padding: 0 14px 10px; background: none; font-size: .8125rem;
-}
-@media (min-width: 861px) {
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos li { grid-row: 1; }
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="diseno"] { grid-column: 1; }
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="compras"] { grid-column: 2; }
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="manufactura"] { grid-column: 3; }
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="herreria"] { grid-column: 4; }
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="instalacion"] { grid-column: 5; }
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos [data-etapa="completado"] { grid-column: 6; }
-}
-
 /* Con espacio suficiente, la botonera comparte línea con las pestañas de Planta. */
 @media (min-width: 1000px) {
   :root[data-diseno="3g"][data-g3-marco] .r2-columna--marco:has(.r2-prod-direccion) { display: block; }
@@ -116,17 +122,8 @@
 }
 @media (max-width: 860px) {
   :root[data-diseno="3g"][data-g3-marco] .r2-columna--marco:has(.r2-prod-direccion) { --r2-relleno: 10px; }
-  :root[data-diseno="3g"] .r2-dir-fila {
-    grid-template-columns: minmax(0, 1fr) minmax(112px, .65fr); gap: 10px 14px; padding: 12px;
-  }
-  :root[data-diseno="3g"] .r2-dir-identidad,
-  :root[data-diseno="3g"] .r2-dir-acciones { grid-column: 1 / -1; }
-  :root[data-diseno="3g"] .r2-dir-acciones { flex-direction: row; }
-  :root[data-diseno="3g"] .r2-dir-acciones .r2-boton { flex: 1; }
   :root[data-diseno="3g"] .r2-dir-pasos { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-  :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
   :root[data-diseno="3g"] .r2-dir-detalle .flex { flex-wrap: wrap; }
-  :root[data-diseno="3g"] .r2-dir-avance > div { flex-wrap: wrap; gap: 2px 6px; }
 }
 @media (max-width: 720px) {
   :root[data-diseno="3g"][data-g3-marco] .r2-prod-direccion .r2-prod-tira {

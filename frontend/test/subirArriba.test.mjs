@@ -233,6 +233,7 @@ it('Dirección abre en Lista y en Tarjetas conserva carpeta, avance, plazo y con
     assert.match(lista, /Obra Álamo/);
     assert.match(lista, /70%/);
     assert.match(lista, /Fecha máxima/);
+    assert.equal(lista.match(/r2-dir-encabezado/g).length, 1, 'los nombres de las etapas, una sola vez por grupo');
     // 2-ene-2027 (el dueño): las etapas se ven sin tocar nada; cada una es su botón.
     // Y también las acciones: nada que desplegar.
     assert.match(lista, /<div class="r2-dir-acciones"><button>Pausar/);
