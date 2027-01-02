@@ -96,6 +96,14 @@ describe('planoParaVisor', () => {
 });
 
 describe('el visor del plano', () => {
+  // 2-ene-2027 · El botón solo se ofrece cuando el visor puede pedir el plano de nuevo.
+  it('muestra Reintentar en lugar de una página vacía al fallar la lectura', () => {
+    const plano = { id: ID_B2, nombre: 'Base', src: null, aviso: 'No se pudo abrir el plano.' };
+    assert.doesNotMatch(pintarVisor({ planos: [plano], elegido: ID_B2 }), /Reintentar/);
+    const html = pintarVisor({ planos: [{ ...plano, reintentar() {} }], elegido: ID_B2 });
+    assert.match(html, /<button[^>]*>.*Reintentar/);
+    assert.doesNotMatch(html, /<iframe/);
+  });
   it('Drive: el de hoy (un iframe con la liga de Drive, sin «Abrir aparte»)', () => {
     const html = pintarVisor({ planos: [{ id: 'abc', nombre: 'Patrones', src: 'https://drive.google.com/file/d/abc/preview' }], elegido: 'abc' });
     assert.match(html, /<iframe class="r2-visor-plano-marco" src="https:\/\/drive\.google\.com\/file\/d\/abc\/preview" title="Patrones" allow="autoplay"><\/iframe>/);

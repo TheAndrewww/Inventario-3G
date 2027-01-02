@@ -17,7 +17,7 @@ import { setTimeout as esperar } from 'node:timers/promises';
 import { driveDelZip, listarArchivosProduccion, obtenerArchivoProduccion } from './driveProduccion.service.js';
 import { clasificarNombrePDF } from './googleDrive.service.js';
 // 2-ene-2027 · El ZIP y la ventana deben ofrecer los mismos planos.
-import { driveNoEntra } from '../config/taller2027.js';
+import { driveNoEntra, avisosSinDrive } from '../config/taller2027.js';
 import { abrirArchivoB2, leerIdB2, planosGuardados, listarCarpetaB2, produccionB2Encendida, vaAB2, CARPETA_ANTERIORES } from './produccionB2.service.js';
 import { nombreLibre } from './subirProduccion.service.js';
 import { esperaDeCopia } from './copiaDrive.service.js';
@@ -252,17 +252,22 @@ export async function* entradasDelZip({
             faltaron.push(`${p.nombre}${a ? ` · ${a.nombre}` : ''}: ${nota}`);
             filas.push([...deObra, a ? AREAS[a.area] : '', a?.nombre, '', '', '', nota]);
         };
+        // 2-ene-2027 · Al avisar de lecturas fallidas no se registran datos de la obra.
+        const soloAnotados = avisosSinDrive() && driveNoEntra();
         if (error) {
-            console.error(`❌ Descargar producciones: no se pudo leer la carpeta de la obra ${p.id}:`, error.message);
+            if (!soloAnotados) console.error(`❌ Descargar producciones: no se pudo leer la carpeta de la obra ${p.id}:`, error.message);
             falta('No se pudo leer su carpeta');
             continue;
         }
         if (!carpeta) { falta('No tiene carpeta ligada en Planta'); continue; }
-        if (carpeta.aviso) falta(carpeta.aviso);
+        // 2-ene-2027 · El ZIP conoce lo registrado en Planta. Una lectura fallida no es una lista vacía.
+        if (carpeta.aviso) falta(soloAnotados ? 'No se pudieron leer todos los planos' : carpeta.aviso);
 
         const pdfs = pdfDeProduccion(carpeta.archivos, areas);
         if (!pdfs.length) {
-            filas.push([...deObra, '', '', '', '', '', ['Sin PDF de producción en su carpeta', notaDeCopia(carpeta.copiaDel)].filter(Boolean).join('. ')]);
+            if (soloAnotados && carpeta.aviso) continue;
+            const nota = soloAnotados ? 'No hay planos anotados en Planta' : 'Sin PDF de producción en su carpeta';
+            filas.push([...deObra, '', '', '', '', '', [nota, notaDeCopia(carpeta.copiaDel)].filter(Boolean).join('. ')]);
             continue;
         }
         cuenta.obras++;
@@ -280,7 +285,7 @@ export async function* entradasDelZip({
         for await (const { x: a, valor: leido, error: falla } of enOrden(pdfs, leer, topes.enParalelo)) {
             if (cancelado()) return;
             if (falla) {
-                console.error(`❌ Descargar producciones: no se pudo leer un PDF de la obra ${p.id}:`, falla.message);
+                if (!soloAnotados) console.error(`❌ Descargar producciones: no se pudo leer un PDF de la obra ${p.id}:`, falla.message);
                 falta('No se pudo leer el PDF', a);
                 continue;
             }

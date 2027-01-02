@@ -46,7 +46,8 @@ export default function VistaCarpeta({
         )}
         {/* 28-oct · lo propio de quien abre (Producción: «Calidad», solo con PANEL_CALIDAD; apagado no pinta nada) */}
         {extra}
-        {contenido === 'sin-carpeta' ? (
+        {/* 2-ene-2027 · Si falló la lectura se enseña el aviso, sin decir que la carpeta está vacía. */}
+        {datos?.lecturaIncompleta && !archivos.length ? null : contenido === 'sin-carpeta' ? (
           <Vacio icono={FolderOpen} titulo="Sin carpeta" texto={datos?.mensaje || 'Todavía no hay carpeta para este proyecto'} compacto />
         ) : contenido === 'vacia' ? (
           <Vacio icono={FolderOpen} titulo="Carpeta vacía" texto="La carpeta no tiene archivos que puedas ver" compacto />
