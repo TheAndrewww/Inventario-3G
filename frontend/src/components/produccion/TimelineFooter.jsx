@@ -2,12 +2,13 @@ import React, { memo, useState } from 'react';
 import { CheckCircle2, RefreshCw, ChevronRight, ChevronLeft, Pause, Play, Snowflake } from '../../iconos-3g';
 import { ETAPAS_CONFIG, ETAPAS_ORDEN, usaTimelineSimplificado } from './constants';
 import { confirmarG3, pedirTextoG3 } from '../../diseno-3g/dialogosG3';
+import { Boton } from '../../rediseno2/fundacion/piezas/Boton';
 
 /**
  * Footer de la tarjeta de proyecto
  * Muestra: estado sub-etapas, mensaje completado, botón avanzar, botón pausar
  */
-const TimelineFooter = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa, onCompletarSubEtapa, onToggleEtapa, etapasPermitidas = null, isPaused }) => {
+const TimelineFooter = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa, onCompletarSubEtapa, onToggleEtapa, etapasPermitidas = null, isPaused, soloBotones = false }) => {
     const [loading, setLoading] = useState(false);
     const [regresarLoading, setRegresarLoading] = useState(false);
     const [pauseLoading, setPauseLoading] = useState(false);
@@ -83,6 +84,22 @@ const TimelineFooter = memo(({ proyecto, onCompletar, onRegresar, onTogglePausa,
 
     // Puede regresar si no está en diseño o pendiente
     const puedeRegresar = onRegresar && !isPaused && !['pendiente', 'diseno'].includes(proyecto.etapa_actual);
+
+    // 2-ene-2027 · La Lista de Dirección lleva Regresar y Pausar en el renglón, con sus mismas confirmaciones.
+    if (soloBotones) {
+        return (
+            <>
+                {puedeRegresar && (
+                    <Boton tamano="chico" icono={ChevronLeft} alHacer={handleRegresar} deshabilitado={regresarLoading}
+                        aria-label={`Regresar ${proyecto.nombre} a la etapa anterior`}>Regresar</Boton>
+                )}
+                {onTogglePausa && (
+                    <Boton tamano="chico" icono={isPaused ? Play : Pause} alHacer={handleTogglePausa} deshabilitado={pauseLoading}
+                        aria-label={`${isPaused ? 'Reanudar' : 'Pausar'} ${proyecto.nombre}`}>{isPaused ? 'Reanudar' : 'Pausar'}</Boton>
+                )}
+            </>
+        );
+    }
 
     // Lógica para Controles de Producción (Sub-etapas)
     const esEtapaProduccion = proyecto.etapa_actual === 'produccion' && !timelineSimplificado;

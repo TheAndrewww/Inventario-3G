@@ -1,16 +1,17 @@
 // En Dirección se consulta primero el resumen. Las acciones y sus confirmaciones son las de Planta.
-import { useId, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, FolderOpen } from '../../iconos-3g';
+import { useState } from 'react';
+import { CheckCircle2, ChevronRight, Circle, FolderOpen } from '../../iconos-3g';
 import { Boton } from '../fundacion/piezas/Boton';
 import { Cajon, CajonCabecera, CajonCuerpo } from '../fundacion/piezas/Cajon';
 import { TipoTrabajo } from '../fundacion/piezas/Estado';
 import { fechaCorta, fechaExacta } from '../fundacion/formato';
-import { atrasoDe, calcularPorcentaje, citaDe, etapaDe, fechaMaximaDe, pasosDe, problemaDe, textoDias } from './obras';
+import { atrasoDe, calcularPorcentaje, citaDe, etapaDe, fechaMaximaDe, pasosDe, problemaDe, sePuedeMover, textoDias } from './obras';
 import { FechaMaxima, TextoTono } from './PiezasObra';
+import { BotonEtapa } from './EtapaDireccion';
 import './direccion.css';
 import { ResumenTarjeta } from './TarjetaDireccion';
 
-function Pasos({ pasos }) {
+function Pasos({ pasos, proyecto, alMover, permitidas }) {
   return (
     <ol className="r2-dir-pasos" aria-label="Avance por etapa">
       {pasos.filter((paso) => paso.estado !== 'noaplica').map((paso) => {
@@ -18,11 +19,18 @@ function Pasos({ pasos }) {
         const plazo = textoDias(paso.dias);
         const fecha = hecha ? paso.hechoEn : paso.fechaLimite;
         const estado = hecha ? 'Terminada' : paso.activo ? 'En curso' : paso.simple ? 'Directa' : 'Pendiente';
-        return (
-          <li key={paso.clave} data-etapa={paso.clave} data-estado={paso.estado}>
-            <strong>{paso.nombre}</strong>
+        const mueve = Boolean(alMover) && sePuedeMover(proyecto, paso, permitidas);
+        const Marca = hecha ? CheckCircle2 : Circle;
+        const dentro = (
+          <>
+            <strong>{mueve && <Marca size={15} aria-hidden="true" />}{paso.nombre}</strong>
             <span title={fecha ? fechaExacta(fecha) : undefined}>{estado}{fecha && ` · ${fechaCorta(fecha)}`}</span>
             {paso.activo && <TextoTono tono={plazo.tono}>{plazo.texto}</TextoTono>}
+          </>
+        );
+        return (
+          <li key={paso.clave} data-etapa={paso.clave} data-estado={paso.estado}>
+            {mueve ? <BotonEtapa proyecto={proyecto} paso={paso} alMover={alMover}>{dentro}</BotonEtapa> : dentro}
           </li>
         );
       })}
@@ -34,9 +42,8 @@ export function TarjetaDireccion(props) {
   return <FilaDireccion {...props} tarjeta />;
 }
 
-export function FilaDireccion({ proyecto: p, onAbrirCarpeta, aviso, pie, tarjeta = false }) {
+export function FilaDireccion({ proyecto: p, onAbrirCarpeta, aviso, pie, acciones, alMoverEtapa, etapasPermitidas = null, tarjeta = false }) {
   const [abierto, abrir] = useState(false);
-  const id = useId();
   const atraso = atrasoDe(p);
   const pasos = pasosDe(p);
   const etapa = etapaDe(p);
@@ -47,11 +54,9 @@ export function FilaDireccion({ proyecto: p, onAbrirCarpeta, aviso, pie, tarjeta
   const resumen = repetido ? '' : problema.texto;
   const cita = citaDe(p);
   const urgente = p.prioridad === 1 || (atraso.esUrgente && !p.pausado && p.etapa_actual !== 'completado');
-  const control = (
-    <Boton tamano="chico" iconoDerecha={tarjeta ? ChevronRight : abierto ? ChevronUp : ChevronDown}
-      alHacer={() => abrir(!abierto)} aria-expanded={abierto} aria-controls={tarjeta ? undefined : id}
-      aria-haspopup={tarjeta ? 'dialog' : undefined}>
-      {tarjeta ? 'Etapas y acciones' : abierto ? 'Ocultar acciones' : 'Acciones'}
+  const control = tarjeta && (
+    <Boton tamano="chico" iconoDerecha={ChevronRight} alHacer={() => abrir(!abierto)} aria-expanded={abierto} aria-haspopup="dialog">
+      Etapas y acciones
     </Boton>
   );
   return (
@@ -84,7 +89,7 @@ export function FilaDireccion({ proyecto: p, onAbrirCarpeta, aviso, pie, tarjeta
             <div><span>Fecha máxima</span><FechaMaxima info={fechaMaximaDe(p)} /></div>
             {cita && <div><span>Cita</span><strong title={fechaExacta(cita)}>{fechaCorta(cita)}</strong></div>}
           </div>
-          {control}
+          <div className="r2-dir-acciones">{acciones}</div>
         </div>
       )}
       {p.pronostico_whatsapp?.texto && <p className="r2-dir-pronostico">
@@ -102,11 +107,8 @@ export function FilaDireccion({ proyecto: p, onAbrirCarpeta, aviso, pie, tarjeta
           </CajonCuerpo>
         </Cajon>
       ) : (
-        // 2-ene-2027 (el dueño) · Las etapas van siempre a la vista. Las acciones siguen en su botón: un toque ahí completa al instante.
-        <>
-          <Pasos pasos={pasos} />
-          <div id={id} className="r2-dir-detalle" hidden={!abierto}>{pie}</div>
-        </>
+        // 2-ene-2027 (el dueño) · Etapas y acciones siempre a la vista: nada que desplegar en la Lista.
+        <Pasos pasos={pasos} proyecto={p} alMover={alMoverEtapa} permitidas={etapasPermitidas} />
       )}
     </div>
   );

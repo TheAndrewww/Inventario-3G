@@ -28,7 +28,7 @@
 :root[data-diseno="3g"] .r2-prod-direccion .r2-prod-tarjeta + .r2-prod-tarjeta { border-top: 1px solid var(--g3-linea); }
 :root[data-diseno="3g"] .r2-dir-obra { font: var(--r2-t-secundario); color: var(--g3-tinta-2); overflow-wrap: anywhere; }
 :root[data-diseno="3g"] .r2-dir-fila {
-  display: grid; align-items: center; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(145px, .76fr) 162px;
+  display: grid; align-items: center; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(145px, .76fr) 128px;
   padding: 10px 14px; gap: clamp(16px, 2.6vw, 44px);
 }
 :root[data-diseno="3g"] .r2-dir-fila:hover { background: var(--g3-hover); }
@@ -72,6 +72,23 @@
 :root[data-diseno="3g"] .r2-dir-pasos li[data-estado="pronto"] { border-color: var(--g3-aviso); }
 :root[data-diseno="3g"] .r2-dir-pasos li[data-estado="tarde"] { border-color: var(--g3-mal); }
 
+/* Regresar y Pausar en el renglón; cada etapa es un botón. */
+:root[data-diseno="3g"] .r2-dir-acciones { display: flex; flex-direction: column; gap: 5px; }
+:root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos li:has(> .r2-dir-etapa) { padding-top: 0; }
+:root[data-diseno="3g"] .r2-dir-etapa {
+  display: grid; align-content: start; width: 100%; height: 100%; min-height: 44px; padding: 5px 8px; text-align: left; cursor: pointer;
+  color: inherit; background: var(--g3-superficie); border: 1px solid var(--g3-linea-fuerte); border-top: 0; border-radius: 0 0 8px 8px;
+}
+:root[data-diseno="3g"] .r2-dir-etapa:hover { background: var(--g3-hover); border-color: var(--g3-tinta-2); }
+:root[data-diseno="3g"] .r2-dir-etapa:focus-visible { outline: 2px solid var(--g3-primario); outline-offset: 2px; }
+:root[data-diseno="3g"] .r2-dir-etapa:disabled { cursor: default; opacity: .65; }
+:root[data-diseno="3g"] .r2-dir-etapa strong { display: flex; align-items: center; gap: 5px; }
+:root[data-diseno="3g"] .r2-dir-etapa svg { flex: none; }
+:root[data-diseno="3g"] li[data-estado="hecha"] .r2-dir-etapa strong svg,
+:root[data-diseno="3g"] .r2-dir-etapa--espera strong svg { color: var(--g3-ok); }
+:root[data-diseno="3g"] .r2-dir-etapa--espera { background: var(--g3-ok-suave); border-color: var(--g3-ok); }
+:root[data-diseno="3g"] .r2-dir-deshacer { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; text-decoration: underline; color: var(--g3-tinta); }
+
 /* En la lista cada etapa tiene su columna: se comparan las obras de arriba abajo, aunque a una no le toque herrería. */
 :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos {
   grid-auto-flow: row; grid-template-columns: repeat(6,minmax(0,1fr)); padding: 0 14px 10px; background: none; font-size: .8125rem;
@@ -103,7 +120,9 @@
     grid-template-columns: minmax(0, 1fr) minmax(112px, .65fr); gap: 10px 14px; padding: 12px;
   }
   :root[data-diseno="3g"] .r2-dir-identidad,
-  :root[data-diseno="3g"] .r2-dir-fila > button { grid-column: 1 / -1; }
+  :root[data-diseno="3g"] .r2-dir-acciones { grid-column: 1 / -1; }
+  :root[data-diseno="3g"] .r2-dir-acciones { flex-direction: row; }
+  :root[data-diseno="3g"] .r2-dir-acciones .r2-boton { flex: 1; }
   :root[data-diseno="3g"] .r2-dir-pasos { grid-auto-flow: row; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   :root[data-diseno="3g"] .r2-dir-obra > .r2-dir-pasos { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
   :root[data-diseno="3g"] .r2-dir-detalle .flex { flex-wrap: wrap; }
