@@ -3,6 +3,8 @@
  * Corre periódicamente para actualizar información de archivos de proyectos
  */
 
+// 2-ene-2027 · La revisión de Drive se apaga sin afectar la del Índice.
+import { driveNoEntra } from '../config/taller2027.js';
 import { ProduccionProyecto } from '../models/index.js';
 import { Op } from 'sequelize';
 import googleDriveService, { intentosSinRevisar } from '../services/googleDrive.service.js';
@@ -17,6 +19,8 @@ import { subirProduccionEncendida, subidaEnCurso, empezarRevision } from '../ser
  * @param {number} options.limite - Límite de proyectos a sincronizar
  */
 export const sincronizarProyectosConDrive = async (options = {}) => {
+    // 2-ene-2027 · También se respeta si se llama la vuelta directamente.
+    if (driveNoEntra()) return;
     const { soloSinCarpeta = false, limite = 50 } = options;
 
     console.log('🔄 Iniciando sincronización automática con Google Drive...');
@@ -167,6 +171,8 @@ export const sincronizarProyectosConDrive = async (options = {}) => {
  * @param {number} intervaloMinutos - Intervalo en minutos (default: 10)
  */
 export const iniciarJobSincronizacion = (intervaloMinutos = 10) => {
+    // 2-ene-2027 · Evitar tanto la primera revisión como el intervalo.
+    if (driveNoEntra()) return;
     console.log(`📅 Programando sincronización de Drive cada ${intervaloMinutos} minutos`);
 
     // Ejecutar una vez al iniciar (después de 1 minuto para dar tiempo a que arranque el servidor)

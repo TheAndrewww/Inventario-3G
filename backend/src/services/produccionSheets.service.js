@@ -1,20 +1,21 @@
 // 11-dic-2026 · Comparar la E leída con la última etapa corregida en el Taller.
 import { conCorreccionDeEtapa, compararFuenteEtapa } from './correccionesTaller.service.js';
 import { respetarEdicionesManuales } from '../config/correccionesTaller.js';
-import { google } from 'googleapis';
-import path from 'path';
-import { fileURLToPath } from 'url';
+// 2-ene-2027 · El cambio de fuente es el mismo para ambos libros.
+import { clienteHojas, ErrorHojas } from './clienteHojas.service.js';
 import { ProduccionProyecto } from '../models/index.js';
+import { hojasPropias, driveNoEntra } from '../config/taller2027.js';
+import { sequelize } from '../config/database.js';
 import { Op } from 'sequelize';
 import {
     empatePorObra, columnaId3G, ultimaColumnaConEncabezado, letraColumna, renglonesBK, idsPorRenglon, guardarObraIdProyecto,
     obraIdsDeMes
 } from './obraId.service.js';
-import { calidadDetieneCierre, proyectoCerradoPorElAval } from './calidad.service.js';
+import { calidadDetieneCierre, proyectoCerradoPorElAval, claveNombre } from './calidad.service.js';
+// 2-ene-2027 · Las mismas reglas que usaba la revisión de Drive para las marcas y para reconocer una obra renombrada.
+import { usaTimelineSimplificado } from './reaperturaManufactura.service.js';
+import { guardadaSigueSiendoDeLaObra } from './googleDrive.service.js';
 import { idDelAnio, avisarSinConfigurar, llaveDeRenglon, prefijoDePestana, ANIO_BASE } from '../utils/aniosTaller.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // El libro ÍNDICE de cada año (frente 03, 3-dic-2026): TALLER_INDICE_POR_ANIO; 2026 es el de siempre. En 2027 no habrá
 // ÍNDICE (las obras llegan de los pedidos de Operación, obrasOperacion.service.js): un año sin configurar no lee el libro de
@@ -30,40 +31,8 @@ export const _ponerSheetsParaPrueba = (cliente) => { sheetsDePrueba = cliente; }
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
     'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
 
-/**
- * Autenticar con Google Sheets API usando Service Account
- */
-const authenticate = async () => {
-    if (sheetsDePrueba) return sheetsDePrueba;
-    try {
-        let authConfig;
-
-        // En producción, usar variable de entorno
-        if (process.env.GOOGLE_CREDENTIALS_JSON) {
-            const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS_JSON);
-            authConfig = {
-                credentials,
-                scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-            };
-        }
-        // En desarrollo, usar archivo local
-        else {
-            authConfig = {
-                keyFile: path.join(__dirname, '../../google-credentials.json'),
-                scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-            };
-        }
-
-        const auth = new google.auth.GoogleAuth(authConfig);
-        const client = await auth.getClient();
-        const sheets = google.sheets({ version: 'v4', auth: client });
-
-        return sheets;
-    } catch (error) {
-        console.error('Error al autenticar con Google Sheets:', error);
-        throw new Error('No se pudo autenticar con Google Sheets API');
-    }
-};
+// 2-ene-2027 · En pruebas se conserva el cliente en memoria.
+const authenticate = async () => sheetsDePrueba || clienteHojas();
 
 /**
  * Meses en español para parseo de fechas
@@ -197,6 +166,8 @@ export const leerProyectosProduccion = async (mes = null, opciones = {}) => {
 
     } catch (error) {
         console.error('❌ Error al leer proyectos de producción:', error);
+        // 2-ene-2027 · Conservar el código de la puerta y evitar otro ciclo de reintentos.
+        if (error instanceof ErrorHojas) throw error;
 
         if (error.message?.includes('Unable to parse range')) {
             throw new Error(`La pestaña "${mes}" no existe en el Google Sheet de producción`);
@@ -339,6 +310,121 @@ export const recuperarPorSubetapas = async (existente, etapaFinalCambios, nombre
     return cambios;
 };
 
+// 2-ene-2027 · Sin la revisión de Drive, las marcas salen de los planos registrados y del tipo de la obra.
+const CAMPOS_TIPO = ['tipo_proyecto', 'es_extensivo', 'es_premium'];
+const marcasDeProduccion = (obra) => {
+    const pasa = !usaTimelineSimplificado(obra);
+    return {
+        tiene_manufactura: pasa && Boolean(obra.archivos_manufactura?.length),
+        tiene_herreria: pasa && Boolean(obra.archivos_herreria?.length)
+    };
+};
+
+/** Las marcas que cambian junto con el tipo, EXTENSIVO o PREMIUM (Índice y Libro). Vacía TALLER_DRIVE_NO_ENTRA: {}. */
+export const marcasSiCambiaElTipo = (existente, cambios) => {
+    if (!driveNoEntra() || !CAMPOS_TIPO.some(campo => campo in cambios)) return {};
+    const obra = Object.fromEntries([...CAMPOS_TIPO, 'archivos_manufactura', 'archivos_herreria']
+        .map(campo => [campo, campo in cambios ? cambios[campo] : existente[campo]]));
+    return Object.fromEntries(Object.entries(marcasDeProduccion(obra))
+        .filter(([campo, valor]) => Boolean(existente[campo]) !== valor));
+};
+
+const datosDeObraNueva = (proyecto) => ({
+    nombre: proyecto.nombre,
+    fecha_entrada: proyecto.fechaIngreso,
+    fecha_limite: proyecto.fechaEntrega,
+    etapa_actual: proyecto.estaEntregado ? 'completado' : 'diseno',
+    spreadsheet_row_id: proyecto.spreadsheetRowId,
+    tipo_proyecto: proyecto.tipoProyecto ? proyecto.tipoProyecto.toUpperCase() : null,
+    es_extensivo: proyecto.esExtensivo,
+    es_premium: proyecto.esPremium,
+    prioridad: 3,
+    activo: true
+});
+
+const SIN_PLANOS = { drive_folder_id: null, drive_sync_at: null, archivos_manufactura: [], archivos_herreria: [], archivos_ticket: [] };
+const nombresDePlanos = (planos) => [planos.archivos_manufactura, planos.archivos_herreria].flatMap(lista => lista || []).map(a => a.nombre);
+
+/**
+ * 2-ene-2027 · TALLER_DRIVE_NO_ENTRA: la llave es el renglón. Si alguien borra o mete uno, las obras suben o bajan, y ya no
+ * hay revisión de Drive que corrija sus listas. Antes de recorrer la pestaña, cada obra que cambia de nombre toma la
+ * carpeta, las listas y las marcas de la que tenía ese nombre. Todo se guarda junto: si algo falla, no se mueve nada.
+ *  - Un nombre corregido en su mismo renglón conserva sus planos si comparte una palabra que ninguna otra obra del mes usa
+ *    (TOLDO o el apellido repetido no bastan).
+ *  - Si no se sabe de quién son, la obra queda sin planos y se avisa.
+ */
+const moverPlanosConElNombre = async (proyectos, mes, prefijo) => {
+    const resultado = { creadas: 0, movidas: new Set() };
+    const leer = (opciones) => ProduccionProyecto.findAll({
+        where: { spreadsheet_row_id: { [Op.like]: `${prefijo}\\_%` } }, order: [['id', 'ASC']], ...opciones
+    });
+    const guardadas = new Map((await leer({ attributes: ['id', 'nombre', 'activo', 'spreadsheet_row_id'] })).map(o => [o.spreadsheet_row_id, o]));
+    const igual = (p) => guardadas.get(p.spreadsheetRowId)?.nombre === p.nombre && guardadas.get(p.spreadsheetRowId).activo;
+    if (proyectos.every(igual)) return resultado;
+
+    const enHoja = new Map(proyectos.map(p => [p.spreadsheetRowId, claveNombre(p.nombre)]));
+    const avisos = [];
+    await sequelize.transaction(async (transaction) => {
+        // La foto se toma completa antes del primer cambio
+        const previas = (await leer({ transaction, lock: transaction.LOCK.UPDATE })).map(obra => ({
+            obra,
+            nombre: obra.nombre,
+            clave: claveNombre(obra.nombre),
+            activa: obra.activo,
+            seVa: enHoja.get(obra.spreadsheet_row_id) !== claveNombre(obra.nombre),
+            planos: Object.fromEntries(Object.keys(SIN_PLANOS).map(campo => [campo, obra[campo]]))
+        }));
+        const porRenglon = new Map(previas.map(o => [o.obra.spreadsheet_row_id, o]));
+        const sigueIgual = ([renglon, clave]) => porRenglon.get(renglon)?.activa && porRenglon.get(renglon).clave === clave;
+        const llegaron = new Set([...enHoja].filter(r => !sigueIgual(r)).map(([, clave]) => clave));
+        const tomadas = new Set();
+        const sustituidas = new Set();
+
+        for (const p of proyectos) {
+            const clave = claveNombre(p.nombre);
+            const previa = porRenglon.get(p.spreadsheetRowId);
+            const mismoNombre = previa?.clave === clave;
+            if (mismoNombre && previa.activa) continue;
+
+            // Primero la que dejó su renglón. Dos obras con el mismo nombre no toman los planos de la misma
+            const iguales = previas.filter(o => o.clave === clave && !tomadas.has(o));
+            const origen = iguales.find(o => o.activa && o.seVa)
+                || (mismoNombre ? previa : iguales.find(o => previa && o.activa) || iguales.find(o => o.seVa));
+            if (origen === previa) continue; // reaparece en su renglón, o es una obra nueva sin planos que tomar
+            if (!origen && previa.activa && !llegaron.has(previa.clave)) {
+                const otras = [...previas.filter(o => o.activa), ...proyectos.filter(o => o !== p)]
+                    .map(o => o.nombre).filter(nombre => claveNombre(nombre) !== previa.clave);
+                if (guardadaSigueSiendoDeLaObra(p.nombre, previa.nombre, { name: otras.join(' ') })) continue;
+            }
+
+            const planos = origen?.planos || SIN_PLANOS;
+            const marcas = marcasDeProduccion({
+                ...planos, tipo_proyecto: p.tipoProyecto || previa?.obra.tipo_proyecto, es_extensivo: p.esExtensivo, es_premium: p.esPremium
+            });
+            if (origen) tomadas.add(origen);
+            if (previa) {
+                sustituidas.add(previa);
+                await previa.obra.update({ nombre: p.nombre, ...planos, ...marcas }, { transaction });
+                resultado.movidas.add(p.spreadsheetRowId);
+            } else {
+                await ProduccionProyecto.create({ ...datosDeObraNueva(p), ...planos, ...marcas }, { transaction });
+                resultado.creadas++;
+            }
+            if (!origen && (previa.planos.drive_folder_id || nombresDePlanos(previa.planos).length)) {
+                avisos.push(`"${p.nombre}" (${mes}, fila ${p.filaOriginal}) ocupa el renglón que era de "${previa.nombre}" y quedó sin planos: hay que subir los suyos.`);
+            }
+        }
+        for (const o of sustituidas) {
+            // Un renglón dado de baja puede guardar la lista vieja de una obra que sigue en otro renglón: esa no se avisa
+            const repetida = !o.activa && previas.some(otra => otra.activa && otra.clave === o.clave);
+            const nombres = tomadas.has(o) || repetida ? [] : nombresDePlanos(o.planos);
+            if (nombres.length) avisos.push(`Ninguna obra de ${mes} tomó los planos de "${o.nombre}": ${nombres.join(', ')}.`);
+        }
+    });
+    for (const aviso of avisos) console.warn(`⚠️ [Índice] ${aviso}`);
+    return resultado;
+};
+
 /**
  * Sincronizar proyectos de un solo mes con la base de datos.
  * Función interna, no exportada.
@@ -356,11 +442,20 @@ const sincronizarMes = async (mes, anio = anioDeHoy()) => {
     // Las llaves de la pestaña empiezan así: «MES» en 2026 (la de siempre) y «AAAA-MES» en otro año
     const prefijo = prefijoDePestana(mes, anio);
 
+    // 2-ene-2027 · Una pestaña vacía que ya tenía obras solo se avisa: sus obras quedan como estaban y siguen los demás meses.
+    if (resultado.success && !resultado.sinLibro && !resultado.data.length) {
+        const guardada = await ProduccionProyecto.findOne({
+            attributes: ['id'], where: { activo: true, spreadsheet_row_id: { [Op.like]: `${prefijo}\\_%` } }
+        }).catch(() => null);
+        if (guardada) console.warn(`⚠️ El Índice de ${mes} ${anio} llegó vacío y ya tenía obras: se dejan como estaban.`);
+    }
     if (!resultado.success || resultado.data.length === 0) {
         return { creados: 0, actualizados: 0, total: 0 };
     }
 
-    let creados = 0;
+    // 2-ene-2027 · Con la bandera vacía no se consulta ni se mueve nada.
+    const movimiento = driveNoEntra() ? await moverPlanosConElNombre(resultado.data, mes, prefijo) : null;
+    let creados = movimiento?.creadas ?? 0;
     let actualizados = 0;
     const diferencias = [];
     const id3g = { guardados: 0, conflictos: 0 };
@@ -451,6 +546,7 @@ const sincronizarMes = async (mes, anio = anioDeHoy()) => {
                 if (existente.es_premium !== proyecto.esPremium) {
                     cambios.es_premium = proyecto.esPremium;
                 }
+                Object.assign(cambios, marcasSiCambiaElTipo(existente, cambios));
 
                 if (Object.keys(cambios).length > 0) {
                     await existente.update(cambios, transaction ? { transaction } : undefined);
@@ -460,25 +556,14 @@ const sincronizarMes = async (mes, anio = anioDeHoy()) => {
             if (Object.keys(cambios).length > 0) {
                 actualizados++;
                 console.log(`📝 Actualizado: "${proyecto.nombre}" (${mes}) - Cambios: ${Object.keys(cambios).join(', ')}`);
-            }
+            } else if (movimiento?.movidas.has(proyecto.spreadsheetRowId)) actualizados++;
             if (propuesta) diferencias.push({ proyectoId: existente.id, ...propuesta });
             if (conCorrecciones && (lecturasDelIndice.get(existente.id)?.momento ?? 0) <= leidoEn) {
                 lecturasDelIndice.set(existente.id, { entregado: Boolean(proyecto.estaEntregado), momento: leidoEn });
             }
             await guardarId(existente.id, proyecto);
         } else {
-            const nuevo = await ProduccionProyecto.create({
-                nombre: proyecto.nombre,
-                fecha_entrada: proyecto.fechaIngreso,
-                fecha_limite: proyecto.fechaEntrega,
-                etapa_actual: proyecto.estaEntregado ? 'completado' : 'diseno',
-                spreadsheet_row_id: proyecto.spreadsheetRowId,
-                tipo_proyecto: proyecto.tipoProyecto ? proyecto.tipoProyecto.toUpperCase() : null,
-                es_extensivo: proyecto.esExtensivo,
-                es_premium: proyecto.esPremium,
-                prioridad: 3,
-                activo: true
-            });
+            const nuevo = await ProduccionProyecto.create(datosDeObraNueva(proyecto));
             creados++;
             if (conCorrecciones) lecturasDelIndice.set(nuevo.id, { entregado: Boolean(proyecto.estaEntregado), momento: leidoEn });
             console.log(`✨ Creado: "${proyecto.nombre}" (${mes}) - ${proyecto.tipoProyecto || 'sin tipo'}`);
@@ -541,6 +626,10 @@ export const paresDeLaSincronizacion = (ahora = new Date(), { soloHistorico = fa
     if (soloHistorico && anio > ANIO_BASE) {
         return MESES.map(mes => ({ anio: ANIO_BASE, mes, etiqueta: `${mes} ${ANIO_BASE}` }));
     }
+    // 2-ene-2027 · Mantener 2026 después de 2027 sin quitar otros años configurados ni repetir pestañas.
+    if (hojasPropias() && anio > ANIO_BASE + 1) {
+        for (const mes of MESES) pares.push({ anio: ANIO_BASE, mes, etiqueta: `${mes} ${ANIO_BASE}` });
+    }
     if (libroDelAnio(anio - 1)) for (const m of MESES) pares.push({ anio: anio - 1, mes: m, etiqueta: `${m} ${anio - 1}` });
     if (libroDelAnio(anio)) for (const m of MESES.slice(0, ahora.getMonth() + 1)) pares.push({ anio, mes: m, etiqueta: m });
     else avisarSinConfigurar('indice', anio, 'Las obras de ese año llegan de los pedidos de Operación (TALLER_OBRAS_DESDE_OPERACION).');
@@ -601,7 +690,8 @@ export const sincronizarConDB = async (mes = null, { anio = null, ahora = new Da
                 if (diferencias && resultado.diferencias) diferencias.push(...resultado.diferencias);
             } catch (error) {
                 // Pestaña inexistente en el spreadsheet → se omite sin cortar el bucle
-                if (error.message?.includes('no existe')) {
+                // 2-ene-2027 · Una falla de la puerta no equivale a una pestaña omitida.
+                if (!(error instanceof ErrorHojas) && error.message?.includes('no existe')) {
                     console.log(`⚠️ Pestaña "${etiqueta}" no encontrada en el spreadsheet, se omitió`);
                     continue;
                 }

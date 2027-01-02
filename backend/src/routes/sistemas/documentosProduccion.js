@@ -19,7 +19,9 @@ import { Op } from 'sequelize';
 import ProduccionProyecto from '../../models/ProduccionProyecto.js';
 import { listarArchivosProduccion, obtenerArchivoProduccion } from '../../services/driveProduccion.service.js';
 // N.º 38 (junta del 5-dic) · las obras de 2027 con TALLER_PRODUCCION_B2 tienen su producción en B2 (apagada = como hoy)
-import { vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida } from '../../services/produccionB2.service.js';
+// 2-ene-2027 · La consulta de Operación comparte la lista que ve el Taller.
+import { driveNoEntra } from '../../config/taller2027.js';
+import { vaAB2, planosGuardados, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida } from '../../services/produccionB2.service.js';
 import { mismosProyectos } from '../../services/pedidosCleanup.service.js';
 
 export const MAX_BYTES = 25 * 1024 * 1024;
@@ -42,7 +44,8 @@ export const CAMPOS_CARPETA = ['id', 'nombre', 'etapa_actual', 'drive_folder_id'
 
 async function buscarProyecto({ proyecto, nombre }) {
     // spreadsheet_row_id y fecha_entrada: para saber si la obra es de 2027 (n.º 38)
-    const atributos = CAMPOS_CARPETA;
+    // 2-ene-2027 · Solo hacen falta los planos registrados si la carpeta ya no entra.
+    const atributos = driveNoEntra() ? [...CAMPOS_CARPETA, 'archivos_manufactura', 'archivos_herreria'] : CAMPOS_CARPETA;
     if (proyecto) return ProduccionProyecto.findByPk(Number(proyecto), { attributes: atributos });
     const palabras = palabrasDeNombre(nombre);
     if (!palabras.length) return null;
@@ -76,6 +79,8 @@ export async function documentosDeProyecto(p, listarDrive = listarArchivosProduc
         const { archivos, aviso } = await listarCarpetaB2(p, { listarDrive });
         return { archivos: archivos.filter((a) => a.categoria !== 'ticket'), aviso };
     }
+    // 2-ene-2027 · Mantener la exclusión de tickets sin listar la carpeta.
+    if (driveNoEntra()) return { archivos: planosGuardados(p).filter(a => a.categoria !== 'ticket') };
     if (!p.drive_folder_id) return { archivos: [], aviso: 'La obra no tiene carpeta de producción ligada.' };
     const { archivos } = await listarDrive(p.drive_folder_id);
     return { archivos: archivos.filter((a) => a.categoria !== 'ticket') };

@@ -163,7 +163,7 @@ export const banderasPlanta = async () => {
     const { carpetaEstable } = await import('../services/googleDrive.service.js');
     const { modoAgendaOperacion } = await import('./aniosTaller.js');
     // 11-dic-2026 · Salud muestra si el corte se encendió en este proceso.
-    const { BANDERA_TALLER_2027, taller2027SinDrive } = await import('../config/taller2027.js');
+    const { BANDERA_TALLER_2027, taller2027SinDrive, hojasPropias, driveNoEntra } = await import('../config/taller2027.js');
     // TAL-06 (10-dic): se lee la misma bandera que usan el calendario y el tablero.
     const { BANDERA_ARCHIVOS_VENTAS, archivosVentasEncendida } = await import('../services/archivosVentas.service.js');
     // 11-dic-2026 · Mostrar las dos banderas nuevas con su estado efectivo.
@@ -220,6 +220,9 @@ export const banderasPlanta = async () => {
         { nombre: 'TALLER_PRODUCCION_B2', encendida: produccionB2Encendida() },
         // 11-dic-2026 · Se muestra el estado del corte junto al de B2.
         { nombre: BANDERA_TALLER_2027, encendida: taller2027SinDrive() },
+        // 2-ene-2027 · El origen de las hojas y la entrada de archivos se eligen por separado.
+        { nombre: 'HOJAS_PROPIAS', encendida: hojasPropias() },
+        { nombre: 'TALLER_DRIVE_NO_ENTRA', encendida: driveNoEntra() },
         // Junta de faltantes (10-dic-2026), TAL-01: solo cuenta con TALLER_PRODUCCION_B2 encendida.
         { nombre: 'TALLER_TICKETS_B2', encendida: ticketsB2Encendida() },
         { nombre: 'TALLER_SUBIR_PRODUCCION_ARRIBA', encendida: subirProduccionArriba() },
@@ -319,6 +322,17 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
         const texto = 'TERMINAL_EXIGIR_CODIGO=1 sin TERMINAL_CODIGOS: no se exige';
         if (t && t.estado === 'ok') { t.estado = 'aviso'; t.mensaje = texto; } else if (t) t.mensaje += ` · ${texto}`;
     }
+    // 2-ene-2027 · La falta de acceso se avisa sin detener el arranque ni enseñar valores.
+    const { hojasPropias, taller2027SinDrive } = await import('../config/taller2027.js');
+    const { faltanParaHojas, ultimaFallaDeHojas } = await import('../services/clienteHojas.service.js');
+    const faltan = hojasPropias() ? faltanParaHojas() : [];
+    // 2-ene-2027 · También se avisa si la última lectura de un libro falló (por ejemplo, si Operación no lo permite).
+    const falla = hojasPropias() ? ultimaFallaDeHojas() : null;
+    const textoFalla = falla && `Operación no entregó ${falla.comentarios ? 'los comentarios' : 'las hojas'} en la última lectura (${falla.codigo}, ${isoMexico(falla.cuando).slice(0, 16).replace('T', ' ')}).${falla.codigo === 403 ? ' Revisa HOJAS_LIBROS_PLANTA en Operación.' : ''}`;
+    piezas.push({
+        id: 'hojas', nombre: 'Hojas del Taller', estado: faltan.length || falla ? 'aviso' : 'ok',
+        mensaje: faltan.length ? `Operación sin configurar. Revisa ${faltan.join(', ')}.` : textoFalla || (hojasPropias() ? 'Operación' : 'Google')
+    });
     // E1 · PLA-23: la entrada con Cuentas 3G, solo si CUENTAS3G_MODO pide encenderla (apagado: no aparece).
     const { piezaCuentas3g } = await import('../services/cuentas3g.service.js');
     const c3g = piezaCuentas3g();
@@ -339,7 +353,6 @@ export const cuerpoSalud = async ({ detalle = false, piezasExtra = [] } = {}) =>
     const cd = copiaDrive && piezaCopiaDrive(copiaDrive);
     if (cd) piezas.push(cd);
     // 11-dic-2026 · El corte necesita una agenda activa para mostrar las citas de 2027.
-    const { taller2027SinDrive } = await import('../config/taller2027.js');
     if (taller2027SinDrive()) {
         const { modoAgendaOperacion } = await import('./aniosTaller.js');
         if (modoAgendaOperacion() !== 'encendida') {

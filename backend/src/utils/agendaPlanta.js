@@ -7,6 +7,8 @@
  * interruptor: { variable, encendido } | null, silencio, ultimaVez, proximaVez }. Los ids de los que ya estaban en la
  * foto fechada del Inicio (datos/agenda.js) son los mismos. Destinos por su papel, nunca teléfonos ni ids de grupo.
  */
+// 2-ene-2027 · No anunciar revisiones que el Taller dejó de programar.
+import { driveNoEntra } from '../config/taller2027.js';
 import { isoMexico } from './revisarConfig.js';
 
 const ZONA = 'America/Mexico_City';
@@ -168,7 +170,9 @@ export const agendaPlanta = async ({ ahora = new Date() } = {}) => {
         if (nombre.startsWith('PLANTA_SEGUIMIENTO:')) return piezas.has(nombre.split(':')[1]);
         return true;
     };
-    const envios = ENVIOS.filter((e) => !e.soloCon || encendida(e.soloCon)).map((e) => {
+    // 2-ene-2027 · Los demás avisos, incluidos los de tickets, siguen activos.
+    const envios = ENVIOS.filter(e => e.id !== 'pla-drive-10min' || !driveNoEntra())
+        .filter((e) => !e.soloCon || encendida(e.soloCon)).map((e) => {
         const ultima = e.id === 'pla-avisos-cola' ? ultimoDeLaCola : (corridas.get(e.id) || null);
         let proxima = e.cron ? siguienteEjecucion(e.cron, ahora) : null;
         if (!proxima && e.cadaMs && ultima) proxima = new Date(new Date(ultima).getTime() + e.cadaMs);

@@ -10,6 +10,7 @@ import {
     leerTicketsAbiertos, leerObrasAbiertas, indiceDeObras, duenoDelTicket
 } from './produccion.js';
 import { texto, reservado, anterior, nombreArchivo } from './filtrosConector.js';
+import { driveNoEntra } from '../../config/taller2027.js';
 
 const DINERO = 'conector.dinero';
 const conImportes = (req) => req.puerta?.alcances.includes(DINERO);
@@ -345,7 +346,9 @@ async function produccion(req) {
 async function carpeta(req, listarDrive) {
     const { CAMPOS_CARPETA, documentosDeProyecto } = await import('./documentosProduccion.js');
     const p = permitido(await ProduccionProyecto.findOne({
-        where: { ...visibles, id: Number(req.params.id) }, attributes: [...CAMPOS_CARPETA, 'obra_id'], raw: true
+        where: { ...visibles, id: Number(req.params.id) }, attributes: [...CAMPOS_CARPETA, 'obra_id',
+            // 2-ene-2027 · Sin Drive, los planos salen de lo que ya guardó la ficha.
+            ...(driveNoEntra() ? ['archivos_manufactura', 'archivos_herreria'] : [])], raw: true
     }));
     // 23-dic-2026 · Partir del listado de las pantallas y aplicar las mismas reservas al listar y descargar.
     const { archivos, aviso } = await documentosDeProyecto(p, listarDrive);
@@ -367,7 +370,8 @@ async function contenido(req, res, lista) {
     if (a.origen === 'drive') return res.status(409).json({ error: 'Consulta este archivo en Drive.', driveId: a.driveId });
     const { abrirArchivoB2, leerIdB2 } = await import('../../services/produccionB2.service.js');
     const { MAX_BYTES } = await import('./documentosProduccion.js');
-    permitido(leerIdB2(a.id)?.proyectoId === lista.proyecto.id);
+    // 2-ene-2027 · Sin Drive, un plano puede venir de otro renglón de la misma obra: la lista ya lo autorizó.
+    permitido(driveNoEntra() ? leerIdB2(a.id) : leerIdB2(a.id)?.proyectoId === lista.proyecto.id);
     const { stream } = permitido(await abrirArchivoB2(a.id));
     res.set('Content-Type', a.mime || 'application/octet-stream');
     res.set('Content-Disposition', 'attachment');

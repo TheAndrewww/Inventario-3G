@@ -61,9 +61,9 @@ import { ProduccionProyecto, Configuracion } from '../models/index.js';
 import { sequelize } from '../config/database.js';
 import { PREFIJO_OPERACION, idDelAnio, ANIO_BASE } from '../utils/aniosTaller.js';
 import { guardarObraIdProyecto, ES_ID3G } from './obraId.service.js';
-import { recuperarPorSubetapas } from './produccionSheets.service.js';
+import { recuperarPorSubetapas, marcasSiCambiaElTipo } from './produccionSheets.service.js';
 // 10-dic-2026 · Los refrescos del corte consultan los pedidos y el Libro juntos.
-import { taller2027SinDrive } from '../config/taller2027.js';
+import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
 
 export const BANDERA_OBRAS_OPERACION = 'TALLER_OBRAS_DESDE_OPERACION';
 const SI = new Set(['1', 'true', 'si', 'sí', 'on', 'encendida']);
@@ -170,6 +170,7 @@ export const obraDePedido = (p, { desde = DESDE_POR_OMISION, env = process.env }
  * Qué cambia en una obra que ya existe. Pura. Solo nombre, fechas, tipo y carpeta: nunca etapas, marcas, archivos ni
  * `activo`. Una fecha o carpeta que no viene no borra la que hay. Si la carpeta cambia, la siguiente revisión de Drive la
  * toma como nueva (sin avisar toda la carpeta otra vez).
+ * 2-ene-2027 · Con TALLER_DRIVE_NO_ENTRA no hay revisión que ponga tiene_manufactura y tiene_herreria: cambian con el tipo.
  */
 export const cambiosDeObra = (existente, obra) => {
     const cambios = {};
@@ -179,7 +180,8 @@ export const cambiosDeObra = (existente, obra) => {
     // Frente 09: un pedido que llegó sin la llave `libro` no borra la letra A/B/C que la obra ya tomó del libro
     const tipo = obra.sinLibro && !obra.tipo_proyecto && LETRAS.has(existente.tipo_proyecto) ? existente.tipo_proyecto : obra.tipo_proyecto;
     if ((existente.tipo_proyecto || null) !== tipo) cambios.tipo_proyecto = tipo;
-    if (obra.carpetaId && existente.drive_folder_id !== obra.carpetaId) {
+    // 2-ene-2027 · Un cambio de carpeta en el pedido no sustituye la liga guardada del Taller.
+    if (!driveNoEntra() && obra.carpetaId && existente.drive_folder_id !== obra.carpetaId) {
         cambios.drive_folder_id = obra.carpetaId;
         cambios.drive_sync_at = null;
     }
@@ -188,6 +190,7 @@ export const cambiosDeObra = (existente, obra) => {
         if (!!existente.es_extensivo !== obra.libro.extensivo) cambios.es_extensivo = obra.libro.extensivo;
         if (!!existente.es_premium !== obra.libro.premium) cambios.es_premium = obra.libro.premium;
     }
+    Object.assign(cambios, marcasSiCambiaElTipo(existente, cambios));
     return cambios;
 };
 

@@ -20,6 +20,8 @@
  */
 import { createHash } from 'node:crypto';
 import { Op } from 'sequelize';
+// 2-ene-2027 · Distinguir las lecturas que ya se reintentaron.
+import { ErrorHojas } from './clienteHojas.service.js';
 import { leerCalendarioMes } from './googleSheets.service.js';
 import { ProduccionProyecto, AvisoWhatsApp, Configuracion } from '../models/index.js';
 import { isWhatsAppEnabled } from './whatsapp.service.js';
@@ -271,6 +273,8 @@ const conReintento = async (fn, etiqueta, intentos = 3) => {
     let ultimo;
     for (let i = 1; i <= intentos; i++) {
         try { return await fn(); } catch (e) {
+            // 2-ene-2027 · Las hojas propias ya agotaron sus intentos en el cliente.
+            if (e instanceof ErrorHojas) throw e;
             ultimo = e;
             if (i < intentos) {
                 console.warn(`⏳ Calendario ${etiqueta}: ${e.message} — reintento ${i}/${intentos - 1}`);

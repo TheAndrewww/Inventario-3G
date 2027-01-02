@@ -32,7 +32,7 @@ import { anotarCorrida } from '../utils/agendaPlanta.js';
 // TAL-01 (10-dic-2026): los tickets de 2027 usan el mismo almacén que sus planos.
 import { configB2, esObraDe2027, guardarPDFEnObraB2, produccionB2Encendida } from './produccionB2.service.js';
 // 10-dic-2026 · Los tickets nuevos del corte conservan la obra original y solo se guardan en B2.
-import { taller2027SinDrive } from '../config/taller2027.js';
+import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
 
 const MINUTOS_ENTRE_VUELTAS = 10;
 const DIAS_REINTENTANDO = 7;
@@ -138,7 +138,8 @@ export const carpetaDelProyecto = async (proyecto, { buscar = buscarCarpetaProye
             : await buscar(proyecto);
         if (carpeta) {
             carpetaId = carpeta.id;
-            if (proyectoObj) await proyectoObj.update({ drive_folder_id: carpeta.id });
+            // 2-ene-2027 · La búsqueda sirve para entregar el PDF, sin ligar la obra por nombre.
+            if (proyectoObj && !driveNoEntra()) await proyectoObj.update({ drive_folder_id: carpeta.id });
         }
     }
     return { carpetaId, proyectoObj };

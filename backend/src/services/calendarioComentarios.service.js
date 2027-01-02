@@ -1,3 +1,6 @@
+// 2-ene-2027 · Operación ya entrega los comentarios anclados a su celda.
+import { hojasPropias } from '../config/taller2027.js';
+import { leerComentariosPropios } from './clienteHojas.service.js';
 import { google } from 'googleapis';
 import zlib from 'zlib';
 import path from 'path';
@@ -101,8 +104,28 @@ const decodificarXml = (texto = '') => texto
  * El export a XLSX conserva la referencia real (ref="H30").
  */
 export const obtenerComentariosPorHoja = async (spreadsheetId = idDelAnio('calendario', ANIO_BASE)) => {
-  const guardado = cache.get(spreadsheetId);
+  // 2-ene-2027 · Separar los comentarios de la copia de los exportados antes del cambio.
+  const propias = hojasPropias();
+  const clave = propias ? `propias|${spreadsheetId}` : spreadsheetId;
+  const guardado = cache.get(clave);
   if (guardado && Date.now() - guardado.ts < TTL_CACHE_MS) return guardado.data;
+
+  // 2-ene-2027 · Conservar el primer comentario del hilo. Si falla, la cita aún se puede mostrar.
+  if (propias) {
+    try {
+      const datos = {};
+      for (const { pestana, celda, texto, creado, resuelto } of await leerComentariosPropios(spreadsheetId)) {
+        if (!pestana || !/^[A-Z]+\d+$/i.test(celda) || !texto) continue;
+        const hoja = datos[pestana.toUpperCase()] ??= {};
+        hoja[celda.toUpperCase()] ??= { texto: texto.trim(), fecha: creado || null, resuelto: Boolean(resuelto) };
+      }
+      cache.set(clave, { data: datos, ts: Date.now() });
+      return datos;
+    } catch {
+      console.warn('No se pudieron leer los comentarios de Operación. El calendario sigue sin comentarios.');
+      return {};
+    }
+  }
 
   const drive = await authenticateDrive();
   const res = await drive.files.export(

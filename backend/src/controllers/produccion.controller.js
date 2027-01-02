@@ -14,7 +14,7 @@ import { panelCalidad } from '../utils/banderasCalidad.js';
 import { reabrirManufacturaPorFalla, ErrorReapertura } from '../services/reaperturaManufactura.service.js';
 import { anioValido, ANIO_BASE } from '../utils/aniosTaller.js';
 // 10-dic-2026 · El tablero usa el mismo interruptor y refresco que la agenda.
-import { taller2027SinDrive } from '../config/taller2027.js';
+import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
 import { sincronizarSheetsAutomatico } from '../jobs/sincronizarSheets.job.js';
 import {
     avisarArchivosNuevos,
@@ -1077,14 +1077,12 @@ import googleDriveService, { seReviso } from '../services/googleDrive.service.js
 import {
     listarArchivosProduccion,
     obtenerArchivoProduccion,
-    categorizar,
     esExcluido as esExcluidoProduccion
 } from '../services/driveProduccion.service.js';
-import { mapearArchivo } from '../services/driveCarpetas.service.js';
 // N.º 38 (junta del 5-dic) · la producción de las obras de 2027 en B2 (TALLER_PRODUCCION_B2, apagada = como hoy)
 // 11-dic-2026 · Las dos rutas pueden comprobar la liga de Drive en obras históricas que usan B2.
 import {
-    vaAB2, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida, esObraDe2027, carpetaDriveViva
+    vaAB2, planosGuardados, listarCarpetaB2, abrirArchivoB2, leerIdB2, produccionB2Encendida, esObraDe2027, carpetaDriveViva
 } from '../services/produccionB2.service.js';
 // TAL-06 (10-dic): se comparte la lectura de Ventas con el calendario.
 import {
@@ -1118,7 +1116,11 @@ const planosPorServidor = (proyecto, terminal) => {
  * no se pudo revisar (`sinRevisar`) la obra enseña los planos que ya tenía guardados en lugar de «no tiene carpeta». Una obra
  * que pasa por B2 puede traer las dos: se guardó lo de B2, pero su carpeta de Drive no se pudo buscar.
  */
-const buscarSuCarpeta = async (proyecto) => {
+const buscarSuCarpeta = async (proyecto, enB2) => {
+    // 2-ene-2027 · Ambas ventanas evitan hasta comprobar la liga si se trabaja con lo registrado.
+    if (driveNoEntra()) return null;
+    const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto) && modoCopiaDrive() !== 'solo';
+    if ((proyecto.drive_folder_id || enB2) && !(recuperarHistorico && await faltaCarpetaHistorica(proyecto))) return null;
     const resultado = await conLimiteDeDrive(
         googleDriveService.sincronizarProyecto(proyecto),
         { success: false, message: 'Drive no contestó a tiempo' }
@@ -1127,15 +1129,6 @@ const buscarSuCarpeta = async (proyecto) => {
 };
 
 const SOLO_LO_GUARDADO = 'No se pudo revisar su carpeta en Drive: se muestran los planos que ya estaban registrados.';
-/** Los planos de Drive guardados en la obra, con la forma de la ventana (los de B2 los lista su carpeta). */
-const planosGuardados = (proyecto) => [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket]
-    .flatMap((lista) => lista || [])
-    .filter((a) => a.almacen !== 'b2' && !leerIdB2(a.id) && !esExcluidoProduccion(a.nombre))
-    .map((a) => ({
-        ...mapearArchivo({ id: a.id, name: a.nombre, mimeType: 'application/pdf', webViewLink: a.link, size: a.tamaño, createdTime: a.creado }),
-        categoria: categorizar(a.nombre)
-    }));
-
 // 11-dic-2026 · Las ventanas dan un segundo a la comprobación extra de la liga histórica.
 const faltaCarpetaHistorica = async (proyecto) => {
     if (!proyecto.drive_folder_id) return true;
@@ -1180,9 +1173,10 @@ export const obtenerArchivosDrive = async (req, res) => {
         // Drive; sus listas las guarda la revisión de cada 10 minutos (y la subida, en el momento).
         // 11-dic-2026 · Los PDF guardados siguen visibles mientras se intenta recuperar la liga histórica.
         const enB2 = vaAB2(proyecto);
-        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto) && modoCopiaDrive() !== 'solo';
-        if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
-            const { encontrada, sinRevisar } = await buscarSuCarpeta(proyecto);
+        // 2-ene-2027 · Cuando no hay revisión, se conservan las listas de la obra.
+        const revision = await buscarSuCarpeta(proyecto, enB2);
+        if (revision) {
+            const { encontrada, sinRevisar } = revision;
             const conGuardados = sinRevisar && [proyecto.archivos_manufactura, proyecto.archivos_herreria].some((l) => l?.length);
             if (!encontrada && !enB2 && !conGuardados) {
                 return res.json({
@@ -1231,6 +1225,8 @@ export const obtenerArchivosDrive = async (req, res) => {
  * Forzar sincronización con Drive de un proyecto
  */
 export const sincronizarProyectoDrive = async (req, res) => {
+    // 2-ene-2027 · Tampoco hay revisión de carpetas a petición de la pantalla.
+    if (driveNoEntra()) return res.json({ success: false, message: 'La revisión de Drive está apagada.' });
     try {
         const { id } = req.params;
 
@@ -1296,6 +1292,8 @@ export const sincronizarProyectoDrive = async (req, res) => {
  * Sincronizar todos los proyectos activos con Drive
  */
 export const sincronizarTodosDrive = async (req, res) => {
+    // 2-ene-2027 · Tampoco hay revisión de carpetas a petición de la pantalla.
+    if (driveNoEntra()) return res.json({ success: false, message: 'La revisión de Drive está apagada.' });
     try {
         console.log('🔄 Iniciando sincronización masiva con Drive...');
 
@@ -1402,14 +1400,15 @@ export const obtenerCarpetaProduccion = async (req, res) => {
 
         // Si todavía no se le conoce carpeta, se intenta ubicar en Drive.
         // 11-dic-2026 · Una obra antigua puede mostrar Drive y B2 aunque su liga se haya perdido.
-        const recuperarHistorico = taller2027SinDrive() && !esObraDe2027(proyecto) && modoCopiaDrive() !== 'solo';
         let guardados = [];
-        if ((!proyecto.drive_folder_id && !enB2) || (recuperarHistorico && await faltaCarpetaHistorica(proyecto))) {
-            const { encontrada, sinRevisar } = await buscarSuCarpeta(proyecto);
+        // 2-ene-2027 · Cuando no hay revisión, se conservan las listas de la obra.
+        const revision = await buscarSuCarpeta(proyecto, enB2);
+        if (revision) {
+            const { encontrada, sinRevisar } = revision;
             if (encontrada) await proyecto.reload();
             // En B2, si llegó hasta aquí con una liga, es que ya no sirve (faltaCarpetaHistorica).
             if (sinRevisar && (enB2 || !proyecto.drive_folder_id)) guardados = planosGuardados(proyecto);
-        } else if (enB2 && !proyecto.drive_folder_id && modoCopiaDrive() === 'solo') {
+        } else if (!driveNoEntra() && enB2 && !proyecto.drive_folder_id && modoCopiaDrive() === 'solo') {
             guardados = planosGuardados(proyecto); // ya no se busca en Drive
         }
 
@@ -1456,6 +1455,8 @@ export const obtenerCarpetaProduccion = async (req, res) => {
             });
         }
 
+        // 2-ene-2027 · Los PDF registrados se ven con o sin liga. Abrirlos conserva sus permisos de siempre.
+        if (driveNoEntra()) guardados = planosGuardados(proyecto);
         if (!proyecto.drive_folder_id) {
             return res.json({
                 success: true,
@@ -1465,12 +1466,14 @@ export const obtenerCarpetaProduccion = async (req, res) => {
                     archivos: guardados,
                     ocultos: 0,
                     // `avisoDrive` lo enseñan la ventana de la obra y la del calendario; `mensaje`, solo la primera.
-                    ...(guardados.length ? { avisoDrive: SOLO_LO_GUARDADO } : { mensaje: 'Este proyecto todavía no tiene carpeta en Drive' })
+                    ...(guardados.length ? (driveNoEntra() ? {} : { avisoDrive: SOLO_LO_GUARDADO }) : { mensaje: 'Este proyecto todavía no tiene carpeta en Drive' })
                 }, promesaVentas)
             });
         }
 
-        const { archivos, ocultos, copiaDel } = await listarArchivosProduccion(proyecto.drive_folder_id);
+        const { archivos, ocultos, copiaDel } = driveNoEntra()
+            ? { archivos: guardados, ocultos: 0, copiaDel: null }
+            : await listarArchivosProduccion(proyecto.drive_folder_id);
 
         res.json({
             success: true,
@@ -1522,14 +1525,16 @@ export const verPlanoTerminal = async (req, res) => {
                 message: `Para abrir los planos${deDrive ? '' : ' de 2027'}, esta pantalla necesita el código nuevo de su área. Avisa a administración.`
             });
         }
-        if (modoCopiaDrive() && !esIdDeObra(req.params.id)) return noEsta();
-        if (!deDrive && (!id || !produccionB2Encendida() || id.proyectoId !== Number(req.params.id))) return noEsta();
-        const proyecto = await ProduccionProyecto.findByPk(deDrive ? req.params.id : id.proyectoId);
+        if ((modoCopiaDrive() || driveNoEntra()) && !esIdDeObra(req.params.id)) return noEsta();
+        // 2-ene-2027 · Si el renglón se recorrió, su plano de B2 sigue en la carpeta de antes. Manda la lista de la obra (abajo).
+        const deOtroRenglon = !deDrive && driveNoEntra() && id && id.proyectoId !== Number(req.params.id);
+        if (!deDrive && (!id || !produccionB2Encendida() || (id.proyectoId !== Number(req.params.id) && !deOtroRenglon))) return noEsta();
+        const proyecto = await ProduccionProyecto.findByPk(deDrive || deOtroRenglon ? req.params.id : id.proyectoId);
         const lista = t.area === 'herreria' ? proyecto?.archivos_herreria : proyecto?.archivos_manufactura;
         if (!proyecto || !(lista || []).some((a) => a?.id === archivoId && (a.almacen === 'b2') !== deDrive)) return noEsta();
         const archivo = deDrive
             ? await obtenerArchivoProduccion(archivoId, { heicEnVista: true })
-            : await abrirArchivoB2(archivoId, { buscarProyecto: async () => proyecto });
+            : await abrirArchivoB2(archivoId, deOtroRenglon ? {} : { buscarProyecto: async () => proyecto });
         if (!archivo) return noEsta();
 
         // Algunos PDF están en Drive sin su tipo (los del escáner): la pantalla los abre por su nombre.

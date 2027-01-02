@@ -44,9 +44,11 @@ import {
     authenticate, clasificarArchivosPDF, clasificarNombrePDF, guardarClasificacion, anioYMesDeLaObra, buscarCarpetaProyecto,
     carpetaSePuedeListar, sePudoBuscar
 } from './googleDrive.service.js';
+// 2-ene-2027 · La ventana y las descargas comparten los archivos ya registrados.
+import { mapearArchivo } from './driveCarpetas.service.js';
 import { esExcluido as esExcluidoProduccion, categorizar, listarArchivosProduccion } from './driveProduccion.service.js';
 // 10-dic-2026 · Los documentos nuevos de cualquier obra usan B2 desde el corte.
-import { taller2027SinDrive } from '../config/taller2027.js';
+import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
 // 23-dic-2026 · COPIA_DRIVE vacía = como siempre.
 import { modoCopiaDrive, codigoDeError } from './copiaDrive.service.js';
 
@@ -403,6 +405,8 @@ export const sincronizarObraB2 = async (proyecto, {
     env = process.env, cliente = null, clasificarDrive = clasificarArchivosPDF, revisarCarpeta = carpetaDriveViva,
     guardar = guardarClasificacion, sePuedeListar = carpetaSePuedeListar
 } = {}) => {
+    // 2-ene-2027 · La revisión mixta tampoco debe reescribir una obra desde sus carpetas.
+    if (driveNoEntra(env)) return { success: false, message: 'La revisión de carpetas está apagada.' };
     const alFinalDeLaFila = async (respuesta) => {
         try { await proyecto.update({ drive_sync_at: new Date() }); } catch { /* la siguiente vuelta lo intenta otra vez */ }
         return respuesta;
@@ -501,6 +505,17 @@ export const sincronizarObraB2 = async (proyecto, {
     return sinRevisar ? { ...resultado, sinRevisar } : resultado;
 };
 
+// 2-ene-2027 · Usar las ligas de la obra aunque ya no tenga carpeta. Los reemplazos conservan sus anteriores.
+export const planosGuardados = (proyecto) => [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket]
+    .flatMap(lista => lista || [])
+    .flatMap(a => [a, ...(a.anteriores || []).map(anterior => ({ ...anterior, anterior: true }))])
+    .filter(a => a.almacen !== 'b2' && !leerIdB2(a.id) && !esExcluidoProduccion(a.nombre))
+    .map(a => ({
+        ...mapearArchivo({ id: a.id, name: a.nombre, mimeType: 'application/pdf', webViewLink: a.link, size: a.tamaño, createdTime: a.creado },
+            a.anterior ? CARPETA_ANTERIORES : null),
+        categoria: a.anterior ? 'anterior' : categorizar(a.nombre)
+    }));
+
 const TIPO_POR_EXTENSION = [
     [/\.pdf$/i, 'pdf', 'application/pdf'],
     [/\.(jpe?g)$/i, 'imagen', 'image/jpeg'],
@@ -537,6 +552,8 @@ const archivoDeVentana = (proyecto, o, subcarpeta) => {
 export const listarCarpetaB2 = async (proyecto, {
     env = process.env, cliente = null, listarDrive = listarArchivosProduccion, esExcluido = esExcluidoProduccion
 } = {}) => {
+    // 2-ene-2027 · El listado de B2 se combina en memoria con la base, incluso sin liga de Drive.
+    const soloGuardados = driveNoEntra(env);
     const cfg = configB2(env);
     let deB2 = null;
     let fallaB2 = null;
@@ -544,18 +561,22 @@ export const listarCarpetaB2 = async (proyecto, {
         if (!cfg.completa) throw new ErrorB2('El lugar de los PDF de 2027 (B2) no está configurado.', { codigo: 'SIN_CONFIG' });
         deB2 = await listarObraB2(proyecto, { cfg, cliente: cliente || crearClienteB2(cfg), conHistorico: taller2027SinDrive(env) });
     } catch (error) {
-        if (!proyecto.drive_folder_id) throw error;
+        if (!soloGuardados && !proyecto.drive_folder_id) throw error;
         fallaB2 = error;
-        console.warn(`⚠️ "${proyecto.nombre}": no se pudo leer su carpeta de B2 (${error.message}); se enseña solo lo de Drive`);
+        // 2-ene-2027 · Si se trabaja con la base, el aviso también debe reflejarlo.
+        if (soloGuardados) console.warn('No se pudo leer B2. Se muestra lo guardado en la obra.');
+        else console.warn(`⚠️ "${proyecto.nombre}": no se pudo leer su carpeta de B2 (${error.message}); se enseña solo lo de Drive`);
     }
     const { sueltos = [], anteriores = [] } = deB2 || {};
     let archivos = [];
     let ocultos = 0;
     let copiaDel = null;
     let avisoDrive = null;
-    if (proyecto.drive_folder_id) {
+    if (soloGuardados || proyecto.drive_folder_id) {
         try {
-            const deDrive = await listarDrive(proyecto.drive_folder_id);
+            const deDrive = soloGuardados
+                ? { archivos: planosGuardados(proyecto), ocultos: 0, copiaDel: null }
+                : await listarDrive(proyecto.drive_folder_id);
             archivos = (deDrive?.archivos || []).map((a) => ({ ...a, almacen: 'drive' }));
             // 10-dic-2026 · Los originales históricos se siguen viendo en Anteriores.
             if (deB2?.reemplazosDrive) {
@@ -583,6 +604,17 @@ export const listarCarpetaB2 = async (proyecto, {
             if (esExcluido(o.nombre)) { ocultos++; continue; }
             archivos.push(archivoDeVentana(proyecto, o, subcarpeta));
         }
+    }
+    // 2-ene-2027 · Una lectura incompleta de B2 tampoco oculta los archivos ya registrados.
+    if (soloGuardados) {
+        const visibles = new Set(archivos.map(a => a.id));
+        for (const a of [proyecto.archivos_manufactura, proyecto.archivos_herreria, proyecto.archivos_ticket].flatMap(l => l || [])) {
+            if (!leerIdB2(a.id) || visibles.has(a.id) || esExcluido(a.nombre)) continue;
+            const archivo = archivoDeVentana(proyecto, { nombre: a.nombre, relativo: a.clave, tamaño: a.tamaño, modificado: a.creado }, null);
+            archivos.push({ ...archivo, id: a.id });
+            visibles.add(a.id);
+        }
+        if (fallaB2) return { archivos, ocultos, aviso: 'No se pudo leer B2. Se muestra lo guardado en la obra.' };
     }
     const aviso = fallaB2 ? 'No se pudo leer lo guardado de 2027 (B2): por ahora solo se ve lo de la carpeta de Drive.' : avisoDrive;
     // `avisoDrive` va aparte porque la ventana de la obra sí lo enseña.

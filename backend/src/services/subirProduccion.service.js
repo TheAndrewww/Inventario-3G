@@ -27,10 +27,12 @@ import {
 import { avisarArchivosNuevos, avisarTicketSubido } from './avisosProduccion.service.js';
 import { limpiarCache } from './driveCarpetas.service.js';
 import { motivoLegible } from './ticketDrive.service.js';
-import { vaAB2, configB2, crearClienteB2, listarObraB2, idDeObjeto, leerIdB2, CARPETA_ANTERIORES as ANTERIORES_B2 } from './produccionB2.service.js';
+import { vaAB2, configB2, crearClienteB2, listarObraB2, entradaB2, idDeObjeto, leerIdB2, CARPETA_ANTERIORES as ANTERIORES_B2 } from './produccionB2.service.js';
 // 10-dic-2026 · Para sustituir un plano histórico se valida su carpeta y se marca en B2.
 import { CARPETA_REEMPLAZOS_DRIVE, esObraDe2027 } from './produccionB2.service.js';
-import { taller2027SinDrive } from '../config/taller2027.js';
+// 2-ene-2027 · Los proyectos que omiten producción siguen sin entrar a las pantallas del Taller.
+import { usaTimelineSimplificado } from './reaperturaManufactura.service.js';
+import { taller2027SinDrive, driveNoEntra } from '../config/taller2027.js';
 
 const SI = new Set(['1', 'true', 'si', 'sí', 'on']);
 
@@ -202,7 +204,8 @@ export const crearPDF = async (drive, carpetaId, buffer, nombre, { area, quien }
             appProperties: { origen: 'taller-subir-produccion', area: area || '' }
         },
         media: { mimeType: 'application/pdf', body: Readable.from(buffer) },
-        fields: 'id, name, webViewLink',
+        // 2-ene-2027 · La terminal necesita la liga de descarga sin esperar otra lectura de la carpeta.
+        fields: driveNoEntra() ? 'id, name, webViewLink, webContentLink, size, createdTime' : 'id, name, webViewLink',
         supportsAllDrives: true
     });
     return r.data;
@@ -226,7 +229,11 @@ export const sincronizarYAvisar = async (proyecto, {
     try {
         // Se relee la obra: si la revisión de cada 10 minutos la tocó mientras se subía, se compara contra su lista de hoy
         // y no contra la de cuando llegó la petición (así no se avisa dos veces lo mismo)
-        if (typeof proyecto?.reload === 'function') await proyecto.reload().catch(() => {});
+        // 2-ene-2027 · Si no se pudo refrescar la lista, evitar sobrescribirla desde una copia vieja.
+        if (typeof proyecto?.reload === 'function') {
+            if (driveNoEntra()) await proyecto.reload();
+            else await proyecto.reload().catch(() => {});
+        }
         const resultado = await sincronizar(proyecto);
         if (!resultado?.success) return { sincronizado: false, avisado: false, resultado };
         const nuevos = resultado.nuevos;
@@ -283,6 +290,28 @@ export const esperarRevision = async (proyectoId, maxMs = 60000) => {
     let reloj;
     await Promise.race([termina, new Promise((r) => { reloj = setTimeout(r, maxMs); })]);
     clearTimeout(reloj);
+};
+
+// 2-ene-2027 · Solo una subida confirmada cambia su área. La carpeta, las demás listas y la fecha quedan intactas.
+const registrarSubida = async (proyecto, area, entradas, movidos) => {
+    const campo = `archivos_${area}`;
+    const guardados = proyecto[campo] || [];
+    const reemplazados = new Set(movidos.map(a => a.id));
+    const vigentes = guardados.filter(a => !reemplazados.has(a.id));
+    const nuevas = entradas.filter(a => !vigentes.some(g => g.id === a.id));
+    if (!nuevas.length) return { success: false };
+
+    // 2-ene-2027 · B2 tiene su propio historial. Conservar aquí las ligas de Drive que pasaron a Anteriores.
+    const anteriores = guardados.filter(a => reemplazados.has(a.id)).flatMap(({ anteriores = [], ...a }) =>
+        a.almacen === 'b2' ? anteriores : [...anteriores, a]);
+    if (anteriores.length) nuevas[0] = { ...nuevas[0], anteriores };
+    // 2-ene-2027 · Para los mantenimientos que pasan directo solo se guarda el PDF en la obra.
+    const directo = usaTimelineSimplificado(proyecto);
+    await proyecto.update({ [campo]: [...vigentes, ...nuevas], ...(directo ? {} : { [`tiene_${area}`]: true }) });
+    if (directo) return { success: true };
+    const nuevos = { manufactura: [], herreria: [], tickets: [] };
+    nuevos[area] = nuevas.map(a => a.nombre);
+    return { success: true, nuevos };
 };
 
 /** ¿Los PDF subidos ya están en las listas de la obra (archivos_manufactura / archivos_herreria)? */
@@ -361,6 +390,8 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
         const ocupados = new Set(hijos.filter((h) => !idsReemplazados.has(h.id)).map((h) => h.name));
 
         // 1. Primero se sube lo nuevo: si Drive falla a medias, la obra nunca se queda sin su plano
+        // 2-ene-2027 · Anotar solo las respuestas de creación de esta petición.
+        const entradas = [];
         const subidos = [];
         const fallidos = [];
         for (const f of archivos) {
@@ -369,6 +400,10 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
                 const creado = await crearPDF(drive, carpetaId, f.buffer, nombre, { area, quien });
                 ocupados.add(creado.name || nombre);
                 subidos.push({ id: creado.id, nombre: creado.name || nombre, link: creado.webViewLink || null, original: f.originalname });
+                if (driveNoEntra()) entradas.push({
+                    id: creado.id, nombre: creado.name || nombre, link: creado.webViewLink || null,
+                    linkDescarga: creado.webContentLink, tamaño: creado.size, creado: creado.createdTime
+                });
             } catch (error) {
                 fallidos.push({ nombre: f.originalname, motivo: motivoLegible(error) });
             }
@@ -403,11 +438,15 @@ export const subirProduccion = async ({ proyecto, area, archivos, reemplaza = []
         try { olvidarCache(); } catch { /* solo es la caché */ }
 
         // 4. La sincronización de esa obra y el aviso al grupo, en este momento
-        const sinc = await sincronizarAvisar(proyecto);
+        // 2-ene-2027 · El aviso sale de los PDF que se acaban de guardar, sin importar otros de Drive.
+        const sinc = driveNoEntra()
+            ? await sincronizarAvisar(proyecto, { sincronizar: p => registrarSubida(p, area, entradas, movidos) })
+            : await sincronizarAvisar(proyecto);
 
         const notas = [];
         if (!sinc.sincronizado) {
-            notas.push('Quedó en la carpeta, pero el taller todavía no lo lee: lo verá en la siguiente revisión de Drive (cada 10 minutos) y entonces sale el aviso.');
+            if (driveNoEntra()) notas.push('El PDF quedó en Drive, pero no se pudo anotar en la obra. Avisa a administración.');
+            else notas.push('Quedó en la carpeta, pero el taller todavía no lo lee: lo verá en la siguiente revisión de Drive (cada 10 minutos) y entonces sale el aviso.');
         } else if (sinc.resultado && !sinc.resultado.nuevos) {
             // MTO o GTIA sin extensivo y MTO PREMIUM: la regla de siempre no los pasa por producción
             notas.push('Esta obra no pasa por producción (mantenimiento o garantía sin extensivo): el PDF quedó en su carpeta, pero no entra a las TV ni se avisa al grupo.');
@@ -466,7 +505,8 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     // «Reemplaza a…» solo señala PDF sueltos de ESTA carpeta y solo producción del área elegida (como en Drive). Uno de la
     // carpeta de Drive que Operación le ligó a la obra no se mueve desde aquí: se dice por qué (no «abre la carpeta otra vez»)
     const deDrive = reemplaza.filter(id => !leerIdB2(id));
-    const admiteHistorico = taller2027SinDrive(env) && !esObraDe2027(proyecto) && proyecto.drive_folder_id;
+    // 2-ene-2027 · Para reemplazar un plano de la base basta su liga, aunque ya no haya carpeta.
+    const admiteHistorico = taller2027SinDrive(env) && !esObraDe2027(proyecto) && (driveNoEntra(env) || proyecto.drive_folder_id);
     if (deDrive.length && !admiteHistorico) {
         throw new ErrorSubida(400, 'Ese plano está en la carpeta de Drive de la obra: desde aquí solo se reemplazan los PDF de 2027 guardados en el sistema. Súbelo sin «Reemplaza a…» o quítalo de Drive.', 'REEMPLAZA_DRIVE');
     }
@@ -474,11 +514,14 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     let historicos = [];
     let sinLecturaHistorica = false;
     if (deDrive.length) {
-        const hijos = await leerHistorico(proyecto.drive_folder_id).catch(() => {
-            console.warn('⚠️ [Subir producción] No se pudo leer la carpeta histórica de Drive para el reemplazo.');
-            sinLecturaHistorica = true;
-            return [];
-        });
+        // 2-ene-2027 · Con la revisión apagada solo se puede elegir un plano guardado de esta área.
+        const hijos = driveNoEntra(env)
+            ? (proyecto[`archivos_${area}`] || []).map(a => ({ id: a.id, name: a.nombre, mimeType: 'application/pdf' }))
+            : await leerHistorico(proyecto.drive_folder_id).catch(() => {
+                console.warn('⚠️ [Subir producción] No se pudo leer la carpeta histórica de Drive para el reemplazo.');
+                sinLecturaHistorica = true;
+                return [];
+            });
         if (!sinLecturaHistorica) {
             historicos = deDrive.map(id => hijos.find(h => h.id === id || h.shortcutDetails?.targetId === id));
             if (historicos.some(h => !h || obra.reemplazosDrive.has(h.id)
@@ -596,11 +639,16 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     }
 
     // 4. El id de lo subido (lleva su versión: se lee de la carpeta ya escrita; si no se puede, va sin id)
+    // 2-ene-2027 · Guardar la versión real de B2 sin reconstruir la lista con el resto de la carpeta.
+    const entradas = [];
     try {
         const { sueltos: ahora } = await listarObraB2(proyecto, { cfg, cliente: c });
         for (const s of subidos) {
             const o = ahora.find((x) => x.relativo === s.nombre);
-            if (o) s.id = idDeObjeto(proyecto.id, o);
+            if (o) {
+                s.id = idDeObjeto(proyecto.id, o);
+                if (driveNoEntra(env)) entradas.push(entradaB2(proyecto, o));
+            }
         }
     } catch { /* la revisión lo verá igual */ }
 
@@ -608,11 +656,16 @@ export const subirAB2 = async ({ proyecto, area, archivos, reemplaza = [], quien
     try { olvidarCache(); } catch { /* solo es la caché */ }
 
     // 6. La revisión de esa obra (ya lee B2) y el aviso al grupo, en este momento
-    const sinc = await sincronizarAvisar(proyecto);
+    // 2-ene-2027 · Si falta una versión, no apartar los anteriores ni anunciar un registro incompleto.
+    const sinc = driveNoEntra(env)
+        ? await sincronizarAvisar(proyecto, { sincronizar: async p => entradas.length === subidos.length
+            ? registrarSubida(p, area, entradas, movidos) : { success: false } })
+        : await sincronizarAvisar(proyecto);
 
     const notas = [];
     if (!sinc.sincronizado) {
-        notas.push('Quedó guardado, pero el taller todavía no lo lee: lo verá en la siguiente revisión (cada 10 minutos) y entonces sale el aviso.');
+        if (driveNoEntra(env)) notas.push('El PDF quedó en B2, pero no se pudo anotar en la obra. Avisa a administración.');
+        else notas.push('Quedó guardado, pero el taller todavía no lo lee: lo verá en la siguiente revisión (cada 10 minutos) y entonces sale el aviso.');
     } else if (sinc.resultado && !sinc.resultado.nuevos) {
         notas.push('Esta obra no pasa por producción (mantenimiento o garantía sin extensivo): el PDF quedó guardado, pero no entra a las TV ni se avisa al grupo.');
     } else if (!sinc.avisado) {
